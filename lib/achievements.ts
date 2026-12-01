@@ -69,41 +69,14 @@ export interface UserStats {
   level: number;
 }
 
-// ── Mock stats used on the Progress tab ────────────────────────────────────────
-// Replace with real DB reads when backend data is available.
-export const MOCK_STATS: UserStats = {
-  benchPressMax:  185,
-  squatMax:       275,
-  deadliftMax:    315,
-  ohpMax:         105,
-  mileBestMin:    9.2,
-  fiveKBestMin:   27,   // completed, best 27 min
-  tenKBestMin:    0,    // never completed
-  maxLogStreak:   14,
-  proteinGoalStreak: 7,
-  calorieGoalStreak: 8,
-  macroPerfectDays:  1,
-  mealLogStreak:     5,
-  sleepGoalStreak:   3,
-  everPerfectScore:  false,
-  recoveryCheckInStreak: 12,
-  mindBodyStreak:    2,
-  level:             7,
-};
-
-// Mock unlock dates keyed by badge id (only for badges that are unlocked)
-export const MOCK_UNLOCK_DATES: Record<string, string> = {
-  'bench-bronze':       '2025-02-14',
-  'squat-bronze':       '2025-01-30',
-  'deadlift-bronze':    '2025-02-28',
-  'ohp-bronze':         '2025-03-05',
-  'mile-bronze':        '2025-03-10',
-  'fivek-bronze':       '2024-11-20',
-  'fivek-silver':       '2025-01-08',
-  'streak-3':           '2025-03-01',
-  'streak-7':           '2025-03-07',
-  'protein-king':       '2025-03-15',
-  'macro-maestro':      '2025-02-22',
+// ── Starting point before any data has loaded ──────────────────────────────────
+export const EMPTY_STATS: UserStats = {
+  benchPressMax: 0, squatMax: 0, deadliftMax: 0, ohpMax: 0,
+  mileBestMin: 0, fiveKBestMin: 0, tenKBestMin: 0,
+  maxLogStreak: 0,
+  proteinGoalStreak: 0, calorieGoalStreak: 0, macroPerfectDays: 0, mealLogStreak: 0,
+  sleepGoalStreak: 0, everPerfectScore: false, recoveryCheckInStreak: 0, mindBodyStreak: 0,
+  level: 1,
 };
 
 // ── Badge definition type ───────────────────────────────────────────────────────

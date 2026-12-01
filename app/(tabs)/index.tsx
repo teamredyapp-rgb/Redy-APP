@@ -1,3 +1,8 @@
+import { DONE_BAR_ID, KeyboardDoneBar } from '@/components/KeyboardDoneBar';
+import { DEFAULT_TARGETS } from '@/lib/nutritionTargets';
+import { refreshProgress, resetProgress, useProgress } from '@/lib/progressData';
+import { STEPS_GOAL, useStepsToday } from '@/lib/useSteps';
+import { levelFromXP, rankForLevel } from '@/lib/xp';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -14,7 +19,9 @@ import {
   fetchTotalXP,
   fetchWorkoutTemplates,
   insertXPLog,
+  logWeight,
   upsertProfile,
+  type RecoveryLog,
 } from '@/lib/database';
 import { useAuth } from '@/lib/authContext';
 import { useWorkout } from '@/lib/workoutContext';
@@ -57,33 +64,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 // ─── XP System ────────────────────────────────────────────────────────────────
 
-function xpForLevel(level: number): number {
-  return Math.floor(1000 * Math.pow(1.1, level - 1));
-}
 
-function levelFromXP(xp: number): {
-  level: number; progress: number; xpIn: number; xpNeeded: number;
-} {
-  let level = 1;
-  let remaining = xp;
-  while (level < 100) {
-    const needed = xpForLevel(level);
-    if (remaining < needed) break;
-    remaining -= needed;
-    level++;
-  }
-  const xpNeeded = xpForLevel(Math.min(level, 100));
-  return { level, progress: Math.min(remaining / xpNeeded, 1), xpIn: remaining, xpNeeded };
-}
 
-function rankForLevel(level: number): { title: string; icon: string } {
-  if (level >= 100) return { title: 'Immortal',   icon: '✨' };
-  if (level >= 76)  return { title: 'Legend',     icon: '🔥' };
-  if (level >= 51)  return { title: 'Elite',       icon: '⚡' };
-  if (level >= 26)  return { title: 'Competitor', icon: '🏆' };
-  if (level >= 11)  return { title: 'Athlete',    icon: '💪' };
-  return               { title: 'Rookie',     icon: '🌱' };
-}
 
 // ─── Mode definitions ─────────────────────────────────────────────────────────
 interface GaugeMode {
@@ -92,7 +74,7 @@ interface GaugeMode {
 }
 
 const MODE_COLORS = ['#4a90e2', '#ff9500', '#ff3b30'] as const;
-const KCAL_TARGET_HOME = 2500;
+const TRAINING_SETS_TARGET = 20; // sets per day that fills the Training gauge
 
 // ─── Recovery data ────────────────────────────────────────────────────────────
 type Impact = 'positive' | 'neutral' | 'negative';
@@ -101,16 +83,6 @@ interface RecoveryIndicator {
   icon: React.ComponentProps<typeof Ionicons>['name'];
   iconColor: string; label: string; value: string; note: string; impact: Impact;
 }
-
-const RECOVERY_INDICATORS: RecoveryIndicator[] = [
-  { icon: 'moon-outline',    iconColor: '#7b8fd0', label: 'Sleep',   value: '8h 20m',    note: 'Helped your score',  impact: 'positive' },
-  { icon: 'barbell-outline', iconColor: '#5cb89a', label: 'Protein', value: '178 / 180g',note: 'Almost on target',   impact: 'neutral'  },
-  { icon: 'walk-outline',    iconColor: '#e09060', label: 'Steps',   value: '6,842',     note: 'Room to improve',    impact: 'negative' },
-];
-
-const STEPS_TODAY = 6842;
-const STEPS_GOAL  = 10000;
-const STEPS_PCT   = STEPS_TODAY / STEPS_GOAL;
 
 const IMPACT_COLOR: Record<Impact, string> = { positive: '#3ecf8e', neutral: '#8a9bba', negative: '#ff7c7c' };
 const IMPACT_ARROW: Record<Impact, string> = { positive: '↑', neutral: '→', negative: '↓' };
@@ -513,14 +485,50 @@ const glassS = StyleSheet.create({
 
 // ─── Recovery Breakdown ───────────────────────────────────────────────────────
 
-function RecoveryBreakdown() {
+function RecoveryBreakdown({ latestRecovery, proteinToday, proteinTarget, steps }: {
+  latestRecovery: RecoveryLog | null;
+  proteinToday:   number;
+  proteinTarget:  number;
+  steps:          number | null;
+}) {
+  const sleep = latestRecovery?.sleep_hours ?? null;
+  const sleepText = sleep === null ? '--' : `${Math.floor(sleep)}h${sleep % 1 ? ` ${Math.round((sleep % 1) * 60)}m` : ''}`;
+  const proteinPct = proteinTarget > 0 ? proteinToday / proteinTarget : 0;
+
+  const indicators: RecoveryIndicator[] = [
+    {
+      icon: 'moon-outline', iconColor: '#7b8fd0', label: 'Sleep', value: sleepText,
+      ...(sleep === null ? { note: 'Log it in your daily check-in', impact: 'neutral' as Impact }
+        : sleep >= 8 ? { note: 'Helped your score', impact: 'positive' as Impact }
+        : sleep >= 7 ? { note: 'Close to the 8h mark', impact: 'neutral' as Impact }
+        : { note: 'Lowered your score', impact: 'negative' as Impact }),
+    },
+    {
+      icon: 'barbell-outline', iconColor: '#5cb89a', label: 'Protein',
+      value: `${proteinToday} / ${proteinTarget}g`,
+      ...(proteinPct >= 1 ? { note: 'Target hit', impact: 'positive' as Impact }
+        : proteinPct >= 0.8 ? { note: 'Almost on target', impact: 'neutral' as Impact }
+        : { note: proteinToday === 0 ? 'Log your meals' : 'Room to improve', impact: 'negative' as Impact }),
+    },
+    {
+      icon: 'walk-outline', iconColor: '#e09060', label: 'Steps',
+      value: steps === null ? '--' : steps.toLocaleString(),
+      ...(steps === null ? { note: 'Allow motion access to track', impact: 'neutral' as Impact }
+        : steps >= STEPS_GOAL ? { note: 'Goal reached', impact: 'positive' as Impact }
+        : steps >= STEPS_GOAL * 0.7 ? { note: 'Getting there', impact: 'neutral' as Impact }
+        : { note: 'Room to improve', impact: 'negative' as Impact }),
+    },
+  ];
+
+  const stepsPct = steps === null ? 0 : Math.min(steps / STEPS_GOAL, 1);
+
   return (
     <GlassCard>
       <Text style={styles.cardLabel}>WHAT AFFECTED YOUR SCORE</Text>
-      {RECOVERY_INDICATORS.map((item, idx) => (
+      {indicators.map((item, idx) => (
         <View
           key={item.label}
-          style={[rStyles.row, idx < RECOVERY_INDICATORS.length - 1 && rStyles.rowBorder]}
+          style={[rStyles.row, idx < indicators.length - 1 && rStyles.rowBorder]}
         >
           <View style={[rStyles.iconBox, { backgroundColor: item.iconColor + '22' }]}>
             <Ionicons name={item.icon} size={18} color={item.iconColor} />
@@ -538,15 +546,19 @@ function RecoveryBreakdown() {
         <View style={rStyles.stepsHeader}>
           <Text style={rStyles.stepsTitle}>Steps Today</Text>
           <Text>
-            <Text style={rStyles.stepsHi}>{STEPS_TODAY.toLocaleString()}</Text>
+            <Text style={rStyles.stepsHi}>{steps === null ? '--' : steps.toLocaleString()}</Text>
             <Text style={rStyles.stepsLo}> / {STEPS_GOAL.toLocaleString()}</Text>
           </Text>
         </View>
         <View style={rStyles.barBg}>
-          <View style={[rStyles.barFill, { width: `${Math.round(STEPS_PCT * 100)}%` }]} />
+          <View style={[rStyles.barFill, { width: `${Math.round(stepsPct * 100)}%` }]} />
         </View>
         <Text style={rStyles.stepsNote}>
-          {(STEPS_GOAL - STEPS_TODAY).toLocaleString()} more steps to hit your daily goal
+          {steps === null
+            ? 'Step tracking needs motion access'
+            : steps >= STEPS_GOAL
+              ? 'Daily step goal reached'
+              : `${(STEPS_GOAL - steps).toLocaleString()} more steps to hit your daily goal`}
         </Text>
       </View>
     </GlassCard>
@@ -652,6 +664,7 @@ function WorkoutCardSheet({ visible, onClose }: { visible: boolean; onClose: () 
       tpl.exercises.map(ex => ({
         exId: ex.exercise_id, name: ex.name, muscle: ex.muscle,
         prevWeight: String(ex.prev_weight ?? ''), prevReps: String(ex.prev_reps ?? ''),
+        unilateral: ex.unilateral,
         setCount: 1,
       })),
       tpl.name, tpl.id,
@@ -911,6 +924,12 @@ export default function HomeScreen() {
   const [weightSaveStatus,    setWeightSaveStatus]    = useState<ToastStatus>(null);
   const [workoutSheetVisible, setWorkoutSheetVisible] = useState(false);
 
+  // Shared history (targets, today's sets/protein, latest check-in) + phone step count
+  const { data: progress } = useProgress();
+  const targets   = progress?.targets ?? DEFAULT_TARGETS;
+  const setsToday = progress?.today.sets ?? 0;
+  const { steps } = useStepsToday();
+
   // User initials for avatar
   const userInitial = session?.user?.email?.[0]?.toUpperCase() ?? '?';
 
@@ -931,20 +950,23 @@ export default function HomeScreen() {
       value:    kcalToday !== null ? kcalToday.toLocaleString() : '--',
       unit:     'cal',
       subtitle: kcalToday !== null
-        ? `${Math.round(kcalToday / KCAL_TARGET_HOME * 100)}% of ${KCAL_TARGET_HOME.toLocaleString()} cal target`
+        ? `${Math.round(kcalToday / targets.kcal * 100)}% of ${targets.kcal.toLocaleString()} cal target`
         : 'Log your meals today',
     },
     {
       id: 'training', label: 'TRAINING', color: '#ff3b30',
-      value: '—', unit: 'sets', subtitle: 'Start a workout to track',
+      value: setsToday > 0 ? String(setsToday) : '--', unit: 'sets',
+      subtitle: setsToday > 0
+        ? `${setsToday} set${setsToday === 1 ? '' : 's'} logged today`
+        : 'Start a workout to track',
     },
-  ], [recoveryScore, kcalToday]);
+  ], [recoveryScore, kcalToday, targets.kcal, setsToday]);
 
   const gaugePcts = useMemo(() => [
     recoveryScore !== null ? Math.min(recoveryScore / 10, 1) : DEFAULT_GAUGE_PCTS[0],
-    kcalToday     !== null ? Math.min(kcalToday / KCAL_TARGET_HOME, 1) : DEFAULT_GAUGE_PCTS[1],
-    DEFAULT_GAUGE_PCTS[2],
-  ], [recoveryScore, kcalToday]);
+    kcalToday     !== null ? Math.min(kcalToday / targets.kcal, 1) : DEFAULT_GAUGE_PCTS[1],
+    setsToday > 0 ? Math.min(setsToday / TRAINING_SETS_TARGET, 1) : DEFAULT_GAUGE_PCTS[2],
+  ], [recoveryScore, kcalToday, targets.kcal, setsToday]);
 
   const mode = modes[modeIndex];
 
@@ -962,6 +984,7 @@ export default function HomeScreen() {
   const unitLoadedRef = useRef(false);
   useFocusEffect(useCallback(() => {
     if (!uid) return;
+    void refreshProgress(uid);
     let cancelled = false;
     (async () => {
       try {
@@ -1031,10 +1054,9 @@ export default function HomeScreen() {
     if (!uid) return;
     setWeightSaveStatus('saving');
     try {
-      await upsertProfile({
-        id: uid,
-        ...(field === 'current' ? { current_weight: lbs } : { goal_weight: lbs }),
-      });
+      if (field === 'current') await logWeight(uid, lbs);
+      else await upsertProfile({ id: uid, goal_weight: lbs });
+      void refreshProgress(uid);
       setWeightSaveStatus('saved');
     } catch {
       setWeightSaveStatus('error');
@@ -1046,6 +1068,7 @@ export default function HomeScreen() {
   return (
     <View style={styles.root}>
       <AppBackground />
+      <KeyboardDoneBar />
 
       {/* Level-up full-screen flash */}
       <LevelUpOverlay info={levelUpInfo} onDismiss={() => setLevelUpInfo(null)} />
@@ -1081,6 +1104,7 @@ export default function HomeScreen() {
                         'redy_recent_foods',
                       ]);
                       endWorkout(); // don't carry an unfinished workout into another account
+                      resetProgress();
                       await supabase.auth.signOut();
                       // _layout.tsx auth listener handles redirect to /login
                     },
@@ -1177,7 +1201,14 @@ export default function HomeScreen() {
           </View>
 
           {/* ── Recovery breakdown (Recovery mode only) ─────────────────────── */}
-          {modeIndex === 0 && <RecoveryBreakdown />}
+          {modeIndex === 0 && (
+            <RecoveryBreakdown
+              latestRecovery={progress?.today.latestRecovery ?? null}
+              proteinToday={progress?.today.protein ?? 0}
+              proteinTarget={targets.protein}
+              steps={steps}
+            />
+          )}
 
           {/* ── Profile stats ────────────────────────────────────────────────── */}
           <GlassCard>
@@ -1192,6 +1223,7 @@ export default function HomeScreen() {
                     onChangeText={setCurrentWeight}
                     onEndEditing={() => handleWeightBlur('current')}
                     keyboardType="decimal-pad"
+                    inputAccessoryViewID={DONE_BAR_ID}
                     placeholderTextColor="rgba(255,255,255,0.20)"
                     selectionColor="#4a90e2"
                     returnKeyType="done"
@@ -1210,6 +1242,7 @@ export default function HomeScreen() {
                     onChangeText={setGoalWeight}
                     onEndEditing={() => handleWeightBlur('goal')}
                     keyboardType="decimal-pad"
+                    inputAccessoryViewID={DONE_BAR_ID}
                     placeholderTextColor="rgba(255,255,255,0.20)"
                     selectionColor="#4a90e2"
                     returnKeyType="done"

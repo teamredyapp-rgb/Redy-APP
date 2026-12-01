@@ -1,3 +1,4 @@
+import { formatSet } from '@/lib/sets';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -746,7 +747,7 @@ function SessionSummarySheet({
                       <View key={si} style={ssS.setLine}>
                         <Text style={ssS.setNum}>{si + 1}</Text>
                         <Text style={[ssS.setVal, set.is_pr && ssS.setValPR]}>
-                          {set.weight || '—'} lbs × {set.reps || '—'} reps
+                          {formatSet(set.weight, set.reps, set.r_weight, set.r_reps)}
                         </Text>
                         {set.is_pr && (
                           <View style={ssS.prBadge}>
@@ -947,7 +948,7 @@ export default function TrainScreen() {
   const launchQuickStart = async (template: QuickStartTemplate) => {
 
     // Build ghost-number map from the most recent session with this kit name
-    type GhostEntry = { weight: string; reps: string };
+    type GhostEntry = { weight: string; reps: string; unilateral?: boolean };
     const ghostMap: Record<string, GhostEntry> = {};
     try {
       const prev = await fetchLastWorkoutLogByName(uid, template.name);
@@ -957,7 +958,7 @@ export default function TrainScreen() {
             (b, s) => (!s.weight ? b : !b ? s : parseFloat(s.weight) >= parseFloat(b.weight) ? s : b),
             null,
           );
-          if (best) ghostMap[ex.name.toLowerCase()] = best;
+          if (best) ghostMap[ex.name.toLowerCase()] = { ...best, unilateral: ex.unilateral };
         }
       }
     } catch { /* ignore — ghost numbers are optional */ }
@@ -972,6 +973,7 @@ export default function TrainScreen() {
           prevWeight: ghost?.weight ?? '',
           prevReps:   ghost?.reps   ?? '',
           setCount:   ex.sets,
+          unilateral: ghost?.unilateral,
         };
       }),
       template.name,

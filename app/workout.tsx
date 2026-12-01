@@ -1,3 +1,4 @@
+import { DONE_BAR_ID, KeyboardDoneBar } from '@/components/KeyboardDoneBar';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -8,6 +9,7 @@ import {
   Alert,
   Keyboard,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -44,6 +46,7 @@ import {
   useWorkoutSeconds,
 } from '@/lib/workoutContext';
 import { useFavorites } from '@/lib/useFavorites';
+import { formatSet, setVolume, topWeight } from '@/lib/sets';
 import { useAuth } from '@/lib/authContext';
 
 // ─── Constants ─────────────────────────────────────────────────────────────────
@@ -151,6 +154,13 @@ function SetTypeMenu({
               </Pressable>
             );
           })}
+          <Pressable
+            style={({ pressed }) => [stmS.cancelRow, pressed && { opacity: 0.6 }]}
+            onPress={onClose}
+            accessibilityRole="button"
+          >
+            <Text style={stmS.cancelText}>Cancel</Text>
+          </Pressable>
         </View>
       </View>
     </Modal>
@@ -175,6 +185,11 @@ const stmS = StyleSheet.create({
   rowInfo:  { flex: 1 },
   rowLabel: { fontSize: 15, fontWeight: '700', color: '#ffffff' },
   rowDesc:  { fontSize: 12, color: 'rgba(255,255,255,0.38)', marginTop: 2 },
+  cancelRow: {
+    alignItems: 'center', paddingVertical: 14, marginTop: 4,
+    borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.10)',
+  },
+  cancelText: { fontSize: 15, fontWeight: '700', color: 'rgba(255,255,255,0.55)' },
 });
 
 // ─── RIR Tooltip ──────────────────────────────────────────────────────────────
@@ -312,6 +327,9 @@ const rirS = StyleSheet.create({
   desc:      { flex: 1, fontSize: 11, color: 'rgba(255,255,255,0.32)', fontWeight: '600', textAlign: 'right' },
 });
 
+/** Heaviest weight in a set, counting the right side for one-sided exercises. */
+const setTop = (ex: WorkoutExercise, s: WorkSet) => topWeight(s.weight, ex.unilateral ? s.rWeight : undefined);
+
 // ─── Live timers (only these re-render every second) ───────────────────────────
 
 function RestTimer({ since }: { since: number }) {
@@ -328,7 +346,7 @@ function WorkoutClock({ style }: { style: object }) {
 
 function SetRow({
   set, index, prevDoneAt, bestCompletedWeight, templatePrevWeight,
-  ghostWeight, ghostReps,
+  ghostWeight, ghostReps, unilateral,
   onUpdate, onDelete, onComplete, onTypePress,
 }: {
   set:                  WorkSet;
@@ -338,6 +356,7 @@ function SetRow({
   templatePrevWeight:   number;
   ghostWeight:          string;
   ghostReps:            string;
+  unilateral:           boolean;
   onUpdate:             (changes: Partial<WorkSet>) => void;
   onDelete:             () => void;
   onComplete:           () => void;
@@ -358,48 +377,85 @@ function SetRow({
           <Text style={[srS.typeText, { color: cfg.color }]}>{set.type}</Text>
         </Pressable>
 
-        {/* Weight — PR badge stacks above input */}
-        <View style={srS.weightCol}>
-          {(() => {
-            const current = parseFloat(set.weight) || 0;
-            if (refBest > 0 && current > refBest) {
-              const diff = (current - refBest).toFixed(refBest % 1 === 0 && current % 1 === 0 ? 0 : 1);
-              return <Text style={srS.prBadge}>🏆 +{diff} lbs PR</Text>;
-            }
-            if (refBest > 0 && current === refBest) {
-              return <Text style={srS.prMatch}>= Best</Text>;
-            }
-            return null;
-          })()}
-          <View style={srS.inputLine}>
-            <TextInput
-              style={[srS.input, set.done && srS.inputDone]}
-              value={set.weight}
-              onChangeText={w => onUpdate({ weight: w })}
-              keyboardType="decimal-pad"
-              placeholder={ghostWeight || '0'}
-              placeholderTextColor={ghostWeight ? 'rgba(255,255,255,0.38)' : 'rgba(255,255,255,0.18)'}
-              editable={!set.done}
-              selectTextOnFocus
-            />
-            <Text style={srS.inputUnit}>lbs</Text>
-          </View>
-        </View>
+        {(() => {
+          // PR badge: compare the heaviest side against the best so far
+          const current = topWeight(set.weight, unilateral ? set.rWeight : undefined);
+          const badge = refBest > 0 && current > refBest
+            ? <Text style={srS.prBadge}>🏆 +{(current - refBest).toFixed(refBest % 1 === 0 && current % 1 === 0 ? 0 : 1)} lbs PR</Text>
+            : refBest > 0 && current === refBest
+              ? <Text style={srS.prMatch}>= Best</Text>
+              : null;
 
-        {/* Reps */}
-        <View style={srS.repsCol}>
-          <TextInput
-            style={[srS.input, set.done && srS.inputDone]}
-            value={set.reps}
-            onChangeText={r => onUpdate({ reps: r })}
-            keyboardType="number-pad"
-            placeholder={ghostReps || '0'}
-            placeholderTextColor={ghostReps ? 'rgba(255,255,255,0.38)' : 'rgba(255,255,255,0.18)'}
-            editable={!set.done}
-            selectTextOnFocus
-          />
-          <Text style={srS.inputUnit}>reps</Text>
-        </View>
+          const weightInput = (side: 'L' | 'R') => {
+            const value = side === 'R' ? set.rWeight ?? '' : set.weight;
+            // Right side hints at the left side's weight (usually the same dumbbell)
+            const hint  = side === 'R' ? (set.weight || ghostWeight) : ghostWeight;
+            return (
+              <View style={srS.inputLine}>
+                <TextInput
+                  style={[srS.input, set.done && srS.inputDone]}
+                  value={value}
+                  onChangeText={w => onUpdate(side === 'R' ? { rWeight: w } : { weight: w })}
+                  keyboardType="decimal-pad"
+                  inputAccessoryViewID={DONE_BAR_ID}
+                  placeholder={hint || '0'}
+                  placeholderTextColor={hint ? 'rgba(255,255,255,0.38)' : 'rgba(255,255,255,0.18)'}
+                  editable={!set.done}
+                  selectTextOnFocus
+                />
+                <Text style={srS.inputUnit}>lbs</Text>
+              </View>
+            );
+          };
+
+          const repsInput = (side: 'L' | 'R') => {
+            const value = side === 'R' ? set.rReps ?? '' : set.reps;
+            const hint  = side === 'R' ? (set.reps || ghostReps) : ghostReps;
+            return (
+              <View style={srS.repsLine}>
+                <TextInput
+                  style={[srS.input, set.done && srS.inputDone]}
+                  value={value}
+                  onChangeText={r => onUpdate(side === 'R' ? { rReps: r } : { reps: r })}
+                  keyboardType="number-pad"
+                  inputAccessoryViewID={DONE_BAR_ID}
+                  placeholder={hint || '0'}
+                  placeholderTextColor={hint ? 'rgba(255,255,255,0.38)' : 'rgba(255,255,255,0.18)'}
+                  editable={!set.done}
+                  selectTextOnFocus
+                />
+                <Text style={srS.inputUnit}>reps</Text>
+              </View>
+            );
+          };
+
+          if (!unilateral) {
+            return (
+              <>
+                <View style={srS.weightCol}>
+                  {badge}
+                  {weightInput('L')}
+                </View>
+                <View style={srS.repsCol}>{repsInput('L')}</View>
+              </>
+            );
+          }
+
+          return (
+            <View style={srS.sidesCol}>
+              {badge}
+              {(['L', 'R'] as const).map(side => (
+                <View key={side} style={srS.sideRow}>
+                  <View style={[srS.sideTag, { borderColor: cfg.color + '65' }]}>
+                    <Text style={[srS.sideTagText, { color: cfg.color }]}>{side}</Text>
+                  </View>
+                  <View style={srS.sideWeight}>{weightInput(side)}</View>
+                  <View style={srS.sideReps}>{repsInput(side)}</View>
+                </View>
+              ))}
+            </View>
+          );
+        })()}
 
         {/* Rest timer */}
         <View style={srS.restWrap}>
@@ -425,8 +481,14 @@ function SetRow({
             if (!set.done) {
               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
               onComplete();
+            } else {
+              // Tap again to undo — reopens the set for editing
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              onUpdate({ done: false, doneAt: null });
             }
           }}
+          accessibilityRole="button"
+          accessibilityLabel={set.done ? 'Mark set as not done' : 'Mark set as done'}
         >
           <Ionicons
             name={set.done ? 'checkmark' : 'checkmark-outline'}
@@ -463,7 +525,16 @@ const srS = StyleSheet.create({
   prMatch:    { fontSize: 9, fontWeight: '700', color: 'rgba(255,255,255,0.45)', letterSpacing: 0.4 },
   inputLine:  { flexDirection: 'row', alignItems: 'baseline', gap: 2 },
 
-  repsCol:    { flex: 1, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: 2 },
+  repsCol:    { flex: 1, alignItems: 'center' },
+  repsLine:   { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: 2 },
+
+  // One-sided (L / R) sets
+  sidesCol:   { flex: 2, gap: 6, alignItems: 'stretch' },
+  sideRow:    { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  sideTag:    { width: 20, height: 20, borderRadius: 6, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  sideTagText:{ fontSize: 10, fontWeight: '900' },
+  sideWeight: { flex: 1, alignItems: 'center' },
+  sideReps:   { flex: 1, alignItems: 'center' },
 
   input:      { minWidth: 36, fontSize: 20, fontWeight: '800', color: '#ffffff', textAlign: 'center', padding: 0 },
   inputDone:  { color: 'rgba(255,255,255,0.45)' },
@@ -493,6 +564,7 @@ const srS = StyleSheet.create({
 function ExerciseBlock({
   ex,
   onSetUpdate, onSetDelete, onSetComplete, onSetTypePress, onAddSet, onRemoveExercise, onPR,
+  onToggleUnilateral,
 }: {
   ex:               WorkoutExercise;
   onSetUpdate:      (setId: string, changes: Partial<WorkSet>) => void;
@@ -502,13 +574,15 @@ function ExerciseBlock({
   onAddSet:         () => void;
   onRemoveExercise: () => void;
   onPR?:            (exerciseName: string, diff: string) => void;
+  onToggleUnilateral: () => void;
 }) {
+  const unilateral = !!ex.unilateral;
   const color     = MUSCLE_COLOR[ex.muscle] ?? '#4a90e2';
   const doneCount = ex.sets.filter(s => s.done).length;
 
   const bestCompletedWeight = Math.max(
     0,
-    ...ex.sets.filter(s => s.done).map(s => parseFloat(s.weight) || 0),
+    ...ex.sets.filter(s => s.done).map(s => topWeight(s.weight, unilateral ? s.rWeight : undefined)),
   );
 
   const templatePrevWeight = parseFloat(ex.prevWeight) || 0;
@@ -516,7 +590,7 @@ function ExerciseBlock({
   const handleSetComplete = (setId: string) => {
     const set = ex.sets.find(s => s.id === setId);
     if (set && onPR) {
-      const w       = parseFloat(set.weight) || 0;
+      const w       = topWeight(set.weight, unilateral ? (set.rWeight || set.weight) : undefined);
       const refBest = Math.max(bestCompletedWeight, templatePrevWeight);
       if (refBest > 0 && w > refBest) {
         onPR(ex.name, (w - refBest).toFixed(refBest % 1 === 0 && w % 1 === 0 ? 0 : 1));
@@ -547,6 +621,20 @@ function ExerciseBlock({
             </Text>
           ) : null}
         </View>
+        <Pressable
+          onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onToggleUnilateral(); }}
+          style={({ pressed }) => [
+            ebS.sideToggle,
+            unilateral && { backgroundColor: color + '22', borderColor: color + '70' },
+            pressed && { opacity: 0.7 },
+          ]}
+          hitSlop={6}
+          accessibilityRole="switch"
+          accessibilityState={{ checked: unilateral }}
+          accessibilityLabel="Log left and right sides separately"
+        >
+          <Text style={[ebS.sideToggleText, unilateral && { color }]}>L/R</Text>
+        </Pressable>
         <Text style={ebS.setCount}>{doneCount}/{ex.sets.length} sets</Text>
         <Pressable
           style={ebS.removeBtn}
@@ -583,6 +671,7 @@ function ExerciseBlock({
             templatePrevWeight={templatePrevWeight}
             ghostWeight={ex.prevWeight}
             ghostReps={ex.prevReps}
+            unilateral={unilateral}
             onUpdate={changes => onSetUpdate(set.id, changes)}
             onDelete={() => onSetDelete(set.id)}
             onComplete={() => handleSetComplete(set.id)}
@@ -618,6 +707,11 @@ const ebS = StyleSheet.create({
   muscle:     { fontSize: 11, fontWeight: '700', marginTop: 1 },
   prevRef:    { fontSize: 10, color: 'rgba(255,255,255,0.30)', marginTop: 3, fontWeight: '600' },
   setCount:   { fontSize: 12, fontWeight: '700', color: 'rgba(255,255,255,0.35)', marginTop: 2 },
+  sideToggle: {
+    paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, marginTop: 1,
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', backgroundColor: 'rgba(255,255,255,0.04)',
+  },
+  sideToggleText: { fontSize: 10, fontWeight: '800', letterSpacing: 0.6, color: 'rgba(255,255,255,0.40)' },
   removeBtn: {
     width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center',
     backgroundColor: 'rgba(255,255,255,0.06)',
@@ -638,17 +732,25 @@ const ebS = StyleSheet.create({
 
 // ─── Create Custom Exercise Modal ──────────────────────────────────────────────
 
-const MUSCLES_LIST = [
-  'Chest', 'Back', 'Shoulders', 'Biceps', 'Triceps',
-  'Forearms', 'Core', 'Glutes', 'Quads', 'Hamstrings', 'Calves',
-];
+// Same groups the exercise list filters by, so custom exercises appear under the right chip
+const MUSCLES_LIST = MUSCLE_GROUPS.filter(m => m !== 'All');
+
+/** Older custom exercises used specific muscles — map them onto the list's groups. */
+const MUSCLE_ALIASES: Record<string, Exercise['muscle']> = {
+  Biceps: 'Arms', Triceps: 'Arms', Forearms: 'Arms',
+  Glutes: 'Legs', Quads: 'Legs', Hamstrings: 'Legs', Calves: 'Legs',
+};
+const toMuscleGroup = (m: string | undefined): Exercise['muscle'] =>
+  MUSCLE_ALIASES[m ?? ''] ?? ((MUSCLES_LIST as readonly string[]).includes(m ?? '') ? m as Exercise['muscle'] : 'Core');
 
 function CreateExerciseModal({
-  visible, onClose, onCreated,
+  visible, onClose, onCreated, onDismissed,
 }: {
   visible:   boolean;
   onClose:   () => void;
   onCreated: (ex: Exercise) => void;
+  /** iOS: fires once the sheet has fully closed. */
+  onDismissed?: () => void;
 }) {
   const { userId } = useAuth();
   const [name,   setName]   = useState('');
@@ -674,7 +776,7 @@ function CreateExerciseModal({
       onCreated({
         id:         row.id,
         name:       row.name,
-        muscle:     (row.primary_muscle_group ?? muscle) as Exercise['muscle'],
+        muscle:     toMuscleGroup(row.primary_muscle_group ?? muscle),
         secondary:  '',
         difficulty: 'Beginner',
         isCustom:   true,
@@ -689,7 +791,7 @@ function CreateExerciseModal({
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose} onDismiss={onDismissed}>
       <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
         <View style={cemS.overlay}>
           <View style={cemS.sheet}>
@@ -804,21 +906,23 @@ function ExercisePicker({
   const [filter,         setFilter]         = useState<MuscleGroup>('All');
   const [customExs,      setCustomExs]      = useState<Exercise[]>([]);
   const [createVisible,  setCreateVisible]  = useState(false);
+  const pendingCreatedRef = useRef<Exercise | null>(null);
 
   const refreshCustom = useCallback(() => {
-    fetchCustomExercises(pickerUserId ?? '')
+    if (!pickerUserId) return;
+    fetchCustomExercises(pickerUserId)
       .then(rows => setCustomExs(
         rows.map(r => ({
           id:         r.id,
           name:       r.name,
-          muscle:     (r.primary_muscle_group as Exercise['muscle']) ?? 'Core',
+          muscle:     toMuscleGroup(r.primary_muscle_group),
           secondary:  r.notes ?? '',
           difficulty: 'Beginner' as const,
           isCustom:   true,
         })),
       ))
       .catch(() => {});
-  }, []);
+  }, [pickerUserId]);
 
   useEffect(() => {
     if (visible) {
@@ -953,8 +1057,20 @@ function ExercisePicker({
         onClose={() => setCreateVisible(false)}
         onCreated={ex => {
           refreshCustom();
-          setCreateVisible(false);
-          onAdd(ex);
+          // Close this sheet first and add the exercise only after it has fully
+          // closed: dismissing two stacked iOS modals at once leaves a black screen.
+          if (Platform.OS === 'ios') {
+            pendingCreatedRef.current = ex;
+            setCreateVisible(false);
+          } else {
+            setCreateVisible(false);
+            onAdd(ex);
+          }
+        }}
+        onDismissed={() => {
+          const ex = pendingCreatedRef.current;
+          pendingCreatedRef.current = null;
+          if (ex) onAdd(ex);
         }}
       />
     </Modal>
@@ -1093,7 +1209,7 @@ function WorkoutSummary({
   const prCount = exercises.reduce((n, ex) => {
     const prev = parseFloat(ex.prevWeight) || 0;
     if (prev === 0) return n;
-    const hasPR = ex.sets.some(s => s.done && (parseFloat(s.weight) || 0) > prev);
+    const hasPR = ex.sets.some(s => s.done && setTop(ex, s) > prev);
     return hasPR ? n + 1 : n;
   }, 0);
 
@@ -1110,15 +1226,16 @@ function WorkoutSummary({
         const doneSets = ex.sets.filter(s => s.done);
         const best     = doneSets.reduce<WorkSet | null>((b, s) => {
           if (!b) return s;
-          return (parseFloat(s.weight) || 0) >= (parseFloat(b.weight) || 0) ? s : b;
+          return setTop(ex, s) >= setTop(ex, b) ? s : b;
         }, null);
         return {
           exerciseId: ex.exId,
           name:       ex.name,
           muscle:     ex.muscle,
-          prevWeight: parseFloat(best?.weight ?? '') || 0,
+          prevWeight: best ? setTop(ex, best) : 0,
           prevReps:   parseInt(best?.reps ?? '')     || 0,
           sortOrder:  i,
+          unilateral: !!ex.unilateral,
         };
       });
       await saveWorkoutTemplate(summaryUserId ?? '', trimmed, exPayload);
@@ -1204,13 +1321,14 @@ function WorkoutSummary({
                   <Text style={smS.noSets}>No sets completed</Text>
                 ) : (
                   doneSets.map((s, i) => {
-                    const w      = parseFloat(s.weight) || 0;
-                    const isPR   = prevW > 0 && w > prevW;
+                    const isPR   = prevW > 0 && setTop(ex, s) > prevW;
                     return (
                       <View key={s.id} style={smS.setLine}>
                         <Text style={smS.setLineNum}>{i + 1}</Text>
                         <Text style={[smS.setLineVal, isPR && smS.setLineValPR]}>
-                          {s.weight || '0'} lbs × {s.reps || '0'} reps
+                          {ex.unilateral
+                            ? formatSet(s.weight, s.reps, s.rWeight || s.weight, s.rReps || s.reps)
+                            : formatSet(s.weight, s.reps)}
                         </Text>
                         {isPR && <Text style={smS.prTag}>PR</Text>}
                       </View>
@@ -1443,7 +1561,7 @@ export default function WorkoutScreen() {
     startWorkout, loadTemplate, endWorkout,
     workoutName, setWorkoutName, templateId,
     addExercise: ctxAddExercise, removeExercise,
-    updateSet, deleteSet, completeSet, addSet, changeSetType,
+    updateSet, deleteSet, completeSet, addSet, changeSetType, toggleUnilateral,
   } = useWorkout();
 
   const { templateId: paramTemplateId } = useLocalSearchParams<{ templateId?: string }>();
@@ -1480,6 +1598,7 @@ export default function WorkoutScreen() {
               muscle:     e.muscle,
               prevWeight: e.prev_weight ? String(e.prev_weight) : '',
               prevReps:   e.prev_reps   ? String(e.prev_reps)   : '',
+              unilateral: e.unilateral,
             })),
             tpl.name,
             tpl.id,
@@ -1517,7 +1636,7 @@ export default function WorkoutScreen() {
 
       const totalVolume = exercises.reduce((sum, ex) =>
         sum + ex.sets.filter(s => s.done).reduce((s2, set) =>
-          s2 + (parseFloat(set.weight) || 0) * (parseInt(set.reps) || 0), 0), 0);
+          s2 + setVolume(set.weight, set.reps, ex.unilateral ? set.rWeight : undefined, ex.unilateral ? set.rReps : undefined), 0), 0);
 
       const setsDetail = exercises
         .map(ex => {
@@ -1526,13 +1645,15 @@ export default function WorkoutScreen() {
             exercise_id: ex.exId,
             name:        ex.name,
             muscle:      ex.muscle,
+            ...(ex.unilateral ? { unilateral: true } : {}),
             sets:        ex.sets
               .filter(s => s.done)
               .map(s => ({
                 type:   s.type,
                 weight: s.weight,
                 reps:   s.reps,
-                is_pr:  prevW > 0 && (parseFloat(s.weight) || 0) > prevW,
+                ...(ex.unilateral ? { r_weight: s.rWeight ?? '', r_reps: s.rReps ?? '' } : {}),
+                is_pr:  prevW > 0 && setTop(ex, s) > prevW,
               })),
           };
         })
@@ -1560,11 +1681,10 @@ export default function WorkoutScreen() {
             .filter(ex => ex.sets.some(s => s.done))
             .map(ex => {
               const doneSets = ex.sets.filter(s => s.done);
-              const best = doneSets.reduce((b, s) =>
-                (parseFloat(s.weight) || 0) >= (parseFloat(b.weight) || 0) ? s : b, doneSets[0]);
+              const best = doneSets.reduce((b, s) => setTop(ex, s) >= setTop(ex, b) ? s : b, doneSets[0]);
               return {
                 exerciseId: ex.exId,
-                prevWeight: parseFloat(best?.weight ?? '') || 0,
+                prevWeight: best ? setTop(ex, best) : 0,
                 prevReps:   parseInt(best?.reps ?? '')     || 0,
               };
             });
@@ -1633,6 +1753,7 @@ export default function WorkoutScreen() {
   return (
     <View style={ws.root}>
       <AppBackground />
+      <KeyboardDoneBar />
       {prToast && <PRToast key={prToast.key} name={prToast.name} diff={prToast.diff} />}
 
       <ExercisePicker
@@ -1713,6 +1834,7 @@ export default function WorkoutScreen() {
                 onSetTypePress={setId => setTypeMenuTarget({ exerciseUid: ex.uid, setId })}
                 onAddSet={() => addSet(ex.uid)}
                 onRemoveExercise={() => removeExercise(ex.uid)}
+                onToggleUnilateral={() => toggleUnilateral(ex.uid)}
                 onPR={handlePR}
               />
             ))

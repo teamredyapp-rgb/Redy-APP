@@ -1,3 +1,4 @@
+import { DONE_BAR_ID, KeyboardDoneBar } from '@/components/KeyboardDoneBar';
 import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
@@ -12,6 +13,7 @@ import {
   fetchWorkoutTemplates,
   insertCustomExercise,
   insertRecoveryLog,
+  logWeight,
   upsertProfile,
 } from '@/lib/database';
 import {
@@ -21,7 +23,7 @@ import {
 import { useAuth } from '@/lib/authContext';
 import { MUSCLE_COLOR, MUSCLE_GROUPS, type MuscleGroup } from '@/constants/exercises';
 import { useWorkout } from '@/lib/workoutContext';
-import { badgeCount, MOCK_STATS } from '@/lib/achievements';
+import { refreshProgress, useProgress } from '@/lib/progressData';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -150,6 +152,7 @@ function BottomSheet({
 
   return (
     <Modal visible transparent animationType="none" onRequestClose={onClose}>
+      <KeyboardDoneBar />
       <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
         <TouchableWithoutFeedback onPress={onClose}>
           <Animated.View style={[bsS.backdrop, backdropStyle]} />
@@ -309,6 +312,7 @@ function CheckInSheet({ visible, onClose }: { visible: boolean; onClose: () => v
         mood,
         score,
       });
+      void refreshProgress(userId);
       setSaveStatus('saved');
       setTimeout(() => { setSaveStatus(null); onClose(); }, 1400);
     } catch {
@@ -628,7 +632,7 @@ function HomeActionSheet({
   };
 
   const launchKit = async (tpl: QuickStartTemplate) => {
-    type GhostEntry = { weight: string; reps: string };
+    type GhostEntry = { weight: string; reps: string; unilateral?: boolean };
     const ghostMap: Record<string, GhostEntry> = {};
     try {
       const prev = await fetchLastWorkoutLogByName(uid, tpl.name);
@@ -638,7 +642,7 @@ function HomeActionSheet({
             (b, s) => (!s.weight ? b : !b ? s : parseFloat(s.weight) >= parseFloat(b.weight) ? s : b),
             null,
           );
-          if (best) ghostMap[ex.name.toLowerCase()] = best;
+          if (best) ghostMap[ex.name.toLowerCase()] = { ...best, unilateral: ex.unilateral };
         }
       }
     } catch { /* ghost numbers are optional */ }
@@ -649,6 +653,7 @@ function HomeActionSheet({
         return {
           exId: ex.exId, name: ex.name, muscle: ex.muscle,
           prevWeight: ghost?.weight ?? '', prevReps: ghost?.reps ?? '', setCount: ex.sets,
+          unilateral: ghost?.unilateral,
         };
       }),
       tpl.name, null,
@@ -670,6 +675,7 @@ function HomeActionSheet({
         muscle:     ex.muscle,
         prevWeight: String(ex.prev_weight ?? ''),
         prevReps:   String(ex.prev_reps   ?? ''),
+        unilateral: ex.unilateral,
         setCount:   1,
       })),
       tpl.name,
@@ -836,8 +842,15 @@ function FoodSheet({ visible, onClose }: { visible: boolean; onClose: () => void
 
 function WeightSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const { userId } = useAuth();
-  const [weight,     setWeight]     = useState('182');
+  const { data: progressData } = useProgress();
+  const [weight,     setWeight]     = useState('');
   const [saveStatus, setSaveStatus] = useState<ToastStatus>(null);
+
+  // Start from the last saved weight each time the sheet opens
+  const lastWeight = progressData?.profile?.current_weight;
+  useEffect(() => {
+    if (visible) setWeight(lastWeight ? String(lastWeight) : '');
+  }, [visible, lastWeight]);
 
   const handleSave = async () => {
     const lbs = parseFloat(weight);
@@ -846,7 +859,8 @@ function WeightSheet({ visible, onClose }: { visible: boolean; onClose: () => vo
 
     setSaveStatus('saving');
     try {
-      await upsertProfile({ id: userId, current_weight: lbs });
+      await logWeight(userId, lbs);
+      void refreshProgress(userId);
       setSaveStatus('saved');
       setTimeout(() => { setSaveStatus(null); onClose(); }, 1400);
     } catch {
@@ -863,7 +877,10 @@ function WeightSheet({ visible, onClose }: { visible: boolean; onClose: () => vo
             style={shS.weightInput}
             value={weight}
             onChangeText={setWeight}
+            placeholder="0"
+            placeholderTextColor="rgba(255,255,255,0.25)"
             keyboardType="decimal-pad"
+            inputAccessoryViewID={DONE_BAR_ID}
             selectionColor="#3ecf8e"
           />
           <Text style={shS.weightUnit}>lbs</Text>
@@ -899,12 +916,11 @@ const FAB_COLOR = '#4a90e2';
 // ─── Tab Button ────────────────────────────────────────────────────────────────
 
 function TabBtn({
-  route, isActive, onPress, badgeLabel,
+  route, isActive, onPress,
 }: {
   route: { name: string; key: string };
   isActive: boolean;
   onPress: () => void;
-  badgeLabel?: string;
 }) {
   const cfg = TAB_CONFIG[route.name];
   if (!cfg) return null;
@@ -918,13 +934,6 @@ function TabBtn({
     >
       <View style={tbS.iconWrap}>
         <Ionicons name={isActive ? cfg.focused : cfg.unfocused} size={22} color={tint} />
-        {!!badgeLabel && (
-          <View style={[tbS.badgePill, isActive && { backgroundColor: cfg.color + '33', borderColor: cfg.color + '80' }]}>
-            <Text style={[tbS.badgeText, { color: isActive ? cfg.color : 'rgba(255,255,255,0.45)' }]}>
-              {badgeLabel}
-            </Text>
-          </View>
-        )}
       </View>
       <Text style={[tbS.label, { color: tint }]}>{cfg.label}</Text>
     </Pressable>
@@ -939,8 +948,6 @@ function CustomTabBar({ state, emitter, navigateToTab }: any) {
   const fabScale = useSharedValue(1);
   const bloomOp  = useSharedValue(0.20);
 
-  const { unlocked: unlockedCount, total: totalBadges } = badgeCount(MOCK_STATS);
-  const progressBadgeLabel = `${unlockedCount}/${totalBadges}`;
 
   const activeRoute = state.routes[state.index]?.name ?? 'index';
 
@@ -1045,7 +1052,6 @@ function CustomTabBar({ state, emitter, navigateToTab }: any) {
                   key={r.key}
                   route={r}
                   isActive={isActive}
-                  badgeLabel={r.name === 'progress' ? progressBadgeLabel : undefined}
                   onPress={() => goToTab(r, isActive)}
                 />
               );
@@ -1125,13 +1131,6 @@ const tbS = StyleSheet.create({
     paddingVertical: 4,
   },
   iconWrap: { alignItems: 'center', justifyContent: 'center' },
-  badgePill: {
-    position: 'absolute', top: -5, right: -14,
-    backgroundColor: 'rgba(255,255,255,0.10)',
-    borderRadius: 8, borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)',
-    paddingHorizontal: 4, paddingVertical: 1,
-  },
-  badgeText: { fontSize: 8, fontWeight: '800', letterSpacing: 0.2 },
   label: { fontSize: 10, fontWeight: '600', letterSpacing: 0.3 },
 });
 

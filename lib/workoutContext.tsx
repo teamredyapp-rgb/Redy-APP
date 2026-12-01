@@ -21,6 +21,7 @@ import React, {
   useState,
 } from 'react';
 import { Alert } from 'react-native';
+import { isUnilateralName } from './sets';
 
 // ─── Exported types ────────────────────────────────────────────────────────────
 
@@ -29,8 +30,10 @@ export type SetType = 'W' | 'A' | 'WS' | 'DS' | 'BO';
 export interface WorkSet {
   id:     string;
   type:   SetType;
-  weight: string;
+  weight: string;   // left side when the exercise is unilateral
   reps:   string;
+  rWeight?: string; // right side (unilateral only)
+  rReps?:   string;
   rir:    number;
   done:   boolean;
   doneAt: number | null;
@@ -44,6 +47,7 @@ export interface WorkoutExercise {
   sets:       WorkSet[];
   prevWeight: string;  // template reference — empty string if no prior data
   prevReps:   string;
+  unilateral?: boolean; // log left and right sides separately
 }
 
 export interface TemplateRef {
@@ -53,6 +57,7 @@ export interface TemplateRef {
   prevWeight: string;
   prevReps:   string;
   setCount?:  number;  // how many WS sets to pre-create (default 1)
+  unilateral?: boolean; // remembered L/R choice; falls back to name detection
 }
 
 // ─── Helpers ───────────────────────────────────────────────────────────────────
@@ -67,6 +72,8 @@ export function mkSet(type: SetType = 'WS', prev?: WorkSet): WorkSet {
     type,
     weight: prev?.weight ?? '',
     reps:   prev?.reps   ?? '',
+    rWeight: prev?.rWeight ?? '',
+    rReps:   prev?.rReps   ?? '',
     rir:    prev?.rir    ?? 3,
     done:   false,
     doneAt: null,
@@ -108,6 +115,7 @@ interface WorkoutCtx {
   deleteSet:      (exerciseUid: string, setId: string) => void;
   completeSet:    (exerciseUid: string, setId: string) => void;
   addSet:         (exerciseUid: string) => void;
+  toggleUnilateral: (exerciseUid: string) => void;
   changeSetType:  (exerciseUid: string, setId: string, type: SetType) => void;
 }
 
@@ -191,6 +199,7 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
         sets:       Array.from({ length: ref.setCount ?? 1 }, () => mkSet('WS')),
         prevWeight: ref.prevWeight,
         prevReps:   ref.prevReps,
+        unilateral: ref.unilateral ?? isUnilateralName(ref.name),
       })));
     },
     [reset],
@@ -232,6 +241,7 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
           sets:       [mkSet('WS')],
           prevWeight: '',
           prevReps:   '',
+          unilateral: isUnilateralName(ex.name),
         },
       ]);
     },
@@ -263,8 +273,25 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
 
   const completeSet = useCallback((exerciseUid: string, setId: string) => {
     const now = Date.now();
-    setExercises(mapSets(exerciseUid, sets =>
-      sets.map(s => s.id === setId ? { ...s, done: true, doneAt: now } : s)));
+    setExercises(prev => prev.map(ex => {
+      if (ex.uid !== exerciseUid) return ex;
+      return {
+        ...ex,
+        sets: ex.sets.map(s => {
+          if (s.id !== setId) return s;
+          // One-sided sets: a blank right side copies the left (same dumbbell / reps)
+          const right = ex.unilateral
+            ? { rWeight: s.rWeight || s.weight, rReps: s.rReps || s.reps }
+            : {};
+          return { ...s, ...right, done: true, doneAt: now };
+        }),
+      };
+    }));
+  }, []);
+
+  const toggleUnilateral = useCallback((exerciseUid: string) => {
+    setExercises(prev => prev.map(ex =>
+      ex.uid !== exerciseUid ? ex : { ...ex, unilateral: !ex.unilateral }));
   }, []);
 
   const addSet = useCallback((exerciseUid: string) => {
@@ -286,11 +313,12 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
     isActive, startedAt, exercises, workoutName, templateId, getElapsed,
     startWorkout, loadTemplate, endWorkout, confirmStartNew, setWorkoutName,
     addExercise, removeExercise,
-    updateSet, deleteSet, completeSet, addSet, changeSetType,
+    updateSet, deleteSet, completeSet, addSet, changeSetType, toggleUnilateral,
   }), [
     isActive, startedAt, exercises, workoutName, templateId, getElapsed,
     startWorkout, loadTemplate, endWorkout, confirmStartNew,
     addExercise, removeExercise, updateSet, deleteSet, completeSet, addSet, changeSetType,
+    toggleUnilateral,
   ]);
 
   return (

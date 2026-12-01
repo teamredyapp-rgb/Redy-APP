@@ -10,7 +10,8 @@
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
-        "NSCameraUsageDescription": "Redy uses the camera to scan barcodes and identify food items."
+        "NSCameraUsageDescription": "Redy uses the camera to scan barcodes and identify food items.",
+        "NSMotionUsageDescription": "Redy reads your step count to show daily activity on your Home screen."
       }
     },
     "android": {

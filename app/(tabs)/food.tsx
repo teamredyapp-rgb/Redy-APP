@@ -1,3 +1,7 @@
+import { DONE_BAR_ID, KeyboardDoneBar } from '@/components/KeyboardDoneBar';
+import { useFocusEffect } from 'expo-router';
+import { DEFAULT_TARGETS } from '@/lib/nutritionTargets';
+import { refreshProgress, useProgress } from '@/lib/progressData';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -17,6 +21,7 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Keyboard,
   Modal,
   Pressable,
   ScrollView,
@@ -69,8 +74,6 @@ interface LoggedMeal {
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-const KCAL_TARGET   = 2500;
-const MACRO_TARGETS = { protein: 180, carbs: 250, fat: 70 };
 
 const MEAL_COLOR: Record<MealType, string> = {
   Breakfast: '#ff9500',
@@ -518,6 +521,7 @@ function FoodDetailSheet({ item, visible, onClose, onAdd, isFavorited, onToggleF
 
   return (
     <Modal visible transparent animationType="none" onRequestClose={onClose}>
+      <KeyboardDoneBar />
       <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
         <TouchableWithoutFeedback onPress={onClose}>
           <Animated.View style={[dsS.backdrop, backdropStyle]} />
@@ -566,6 +570,7 @@ function FoodDetailSheet({ item, visible, onClose, onAdd, isFavorited, onToggleF
                     value={portionText}
                     onChangeText={handlePortionText}
                     keyboardType="decimal-pad"
+                    inputAccessoryViewID={DONE_BAR_ID}
                     selectTextOnFocus
                     selectionColor="#ff9500"
                   />
@@ -835,6 +840,7 @@ function EditLogSheet({ item, visible, onClose, onSave, onDelete }: {
 
   return (
     <Modal visible transparent animationType="none" onRequestClose={onClose}>
+      <KeyboardDoneBar />
       <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
         <TouchableWithoutFeedback onPress={onClose}>
           <Animated.View style={[dsS.backdrop, backdropStyle]} />
@@ -873,6 +879,7 @@ function EditLogSheet({ item, visible, onClose, onSave, onDelete }: {
                     value={value}
                     onChangeText={set as any}
                     keyboardType="decimal-pad"
+                    inputAccessoryViewID={DONE_BAR_ID}
                     selectTextOnFocus
                     selectionColor={c}
                   />
@@ -1386,9 +1393,7 @@ function CameraModal({ mode, onClose, onResult }: {
       };
       onResult(result);
     } catch (err: any) {
-      const msg = err?.message?.includes('API key')
-        ? 'Add your Anthropic key to .env.local to use AI scanning.'
-        : (err?.message ?? 'Could not identify food. Try a clearer photo.');
+      const msg = err?.message ?? 'Could not identify food. Try a clearer photo.';
       setStatusMsg(msg);
       setTimeout(() => { setStatusMsg(''); setProcessing(false); }, 3500);
     }
@@ -1519,6 +1524,12 @@ function foodLogToMeal(log: FoodLog): LoggedMeal {
 export default function FoodScreen() {
   const { userId } = useAuth();
   const uid = userId ?? '';
+
+  // Personal targets from the user's profile (falls back to defaults)
+  const { data: progress } = useProgress();
+  const KCAL_TARGET   = progress?.targets.kcal ?? DEFAULT_TARGETS.kcal;
+  const MACRO_TARGETS = progress?.targets ?? DEFAULT_TARGETS;
+  useFocusEffect(useCallback(() => { void refreshProgress(userId); }, [userId]));
 
   const [query,          setQuery]          = useState('');
   const [results,        setResults]        = useState<FoodResult[]>([]);
@@ -1832,6 +1843,7 @@ export default function FoodScreen() {
           contentContainerStyle={s.content}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
         >
 
           {/* Calorie ring card */}
@@ -1896,7 +1908,8 @@ export default function FoodScreen() {
           </View>
 
           {/* Search Bar */}
-          <View style={[s.searchRow, searchFocused && s.searchRowFocused]}>
+          <View style={s.searchWrap}>
+          <View style={[s.searchRow, s.searchRowInWrap, searchFocused && s.searchRowFocused]}>
             <Ionicons name="search-outline" size={17} color="rgba(255,255,255,0.35)" />
             <TextInput
               style={s.searchInput}
@@ -1913,6 +1926,18 @@ export default function FoodScreen() {
               autoCapitalize="none"
             />
             {loading && <ActivityIndicator size="small" color="#ff9500" />}
+          </View>
+          {(searchFocused || query.length > 0) && (
+            <Pressable
+              onPress={() => { setQuery(''); Keyboard.dismiss(); }}
+              hitSlop={8}
+              style={({ pressed }) => pressed && { opacity: 0.6 }}
+              accessibilityRole="button"
+              accessibilityLabel="Cancel search"
+            >
+              <Text style={s.searchCancel}>Cancel</Text>
+            </Pressable>
+          )}
           </View>
 
           {/* Search Suggestions */}
@@ -2125,6 +2150,9 @@ const s = StyleSheet.create({
     paddingHorizontal: 14, paddingVertical: 11, marginBottom: 20,
   },
   searchRowFocused: { borderColor: 'rgba(255,149,0,0.40)' },
+  searchWrap:      { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 20 },
+  searchRowInWrap: { flex: 1, marginBottom: 0 },
+  searchCancel:    { fontSize: 15, fontWeight: '600', color: '#ff9500' },
   searchInput: { flex: 1, fontSize: 15, color: '#ffffff', padding: 0 },
 
   sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },

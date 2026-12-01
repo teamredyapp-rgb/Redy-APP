@@ -40,11 +40,14 @@ export interface LogExerciseDetail {
   exercise_id: string;
   name:        string;
   muscle:      string;
+  unilateral?: boolean;     // true when logged with separate left / right sides
   sets: Array<{
-    type:    string;
-    weight:  string;
-    reps:    string;
-    is_pr?:  boolean;
+    type:      string;
+    weight:    string;      // left side for unilateral exercises
+    reps:      string;
+    r_weight?: string;      // right side (unilateral only)
+    r_reps?:   string;
+    is_pr?:    boolean;
   }>;
 }
 
@@ -247,6 +250,7 @@ export interface TemplateExerciseJson {
   sort_order:   number;
   prev_weight?: number | null;
   prev_reps?:   number | null;
+  unilateral?:  boolean;
 }
 
 export interface WorkoutTemplate {
@@ -304,6 +308,7 @@ export async function saveWorkoutTemplate(
     prevWeight: number;
     prevReps:   number;
     sortOrder:  number;
+    unilateral?: boolean;
   }>,
 ): Promise<WorkoutTemplate> {
   const exercisesJson: TemplateExerciseJson[] = exercises.map(ex => ({
@@ -313,6 +318,7 @@ export async function saveWorkoutTemplate(
     sort_order:   ex.sortOrder,
     prev_weight:  ex.prevWeight || null,
     prev_reps:    ex.prevReps   || null,
+    ...(ex.unilateral ? { unilateral: true } : {}),
   }));
 
   const { data, error } = await supabase
@@ -420,4 +426,68 @@ export async function insertCustomExercise(
     .single();
   if (error) throw error;
   return data as CustomExercise;
+}
+
+// ─── Weight history ───────────────────────────────────────────────────────────
+
+export interface WeightLog {
+  id?:        string;
+  user_id:    string;
+  weight_lbs: number;
+  logged_at?: string;
+}
+
+/** Records a weigh-in and keeps the profile's current weight in sync. */
+export async function logWeight(userId: string, weightLbs: number): Promise<void> {
+  // Profile first, so the current weight is saved even if history can't be
+  await upsertProfile({ id: userId, current_weight: weightLbs });
+  const { error } = await supabase
+    .from('weight_logs')
+    .insert({ user_id: userId, weight_lbs: weightLbs, logged_at: new Date().toISOString() });
+  if (error) throw error;
+}
+
+// ─── History (for Progress / streaks / badges) ────────────────────────────────
+
+const sinceIso = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+
+export async function fetchWeightLogsSince(userId: string, days: number): Promise<WeightLog[]> {
+  const { data, error } = await supabase
+    .from('weight_logs').select('weight_lbs, logged_at')
+    .eq('user_id', userId).gte('logged_at', sinceIso(days))
+    .order('logged_at', { ascending: true });
+  if (error) throw error;
+  return (data ?? []).map(r => ({ ...r, user_id: userId, weight_lbs: Number(r.weight_lbs) }));
+}
+
+export async function fetchFoodLogsSince(userId: string, days: number): Promise<FoodLog[]> {
+  const { data, error } = await supabase
+    .from('food_logs').select('calories, protein, carbs, fat, meal_type, logged_at')
+    .eq('user_id', userId).gte('logged_at', sinceIso(days))
+    .order('logged_at', { ascending: true });
+  if (error) throw error;
+  return (data ?? []).map(r => ({
+    ...r, user_id: userId, food_name: '',
+    protein: Number(r.protein), carbs: Number(r.carbs), fat: Number(r.fat),
+  })) as FoodLog[];
+}
+
+export async function fetchWorkoutLogsSince(userId: string, days: number): Promise<WorkoutLog[]> {
+  const { data, error } = await supabase
+    .from('workout_logs').select('workout_name, duration, sets_detail, logged_at')
+    .eq('user_id', userId).gte('logged_at', sinceIso(days))
+    .order('logged_at', { ascending: true });
+  if (error) throw error;
+  return (data ?? []).map(r => ({ ...r, user_id: userId })) as WorkoutLog[];
+}
+
+export async function fetchRecoveryLogsSince(userId: string, days: number): Promise<RecoveryLog[]> {
+  const { data, error } = await supabase
+    .from('recovery_logs').select('sleep_hours, energy_level, soreness, mood, score, logged_at')
+    .eq('user_id', userId).gte('logged_at', sinceIso(days))
+    .order('logged_at', { ascending: true });
+  if (error) throw error;
+  return (data ?? []).map(r => ({
+    ...r, user_id: userId, sleep_hours: Number(r.sleep_hours), score: Number(r.score),
+  })) as RecoveryLog[];
 }

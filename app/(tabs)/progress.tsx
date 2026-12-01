@@ -1,3 +1,4 @@
+import { levelFromXP, rankForLevel } from '@/lib/xp';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -29,8 +30,7 @@ import {
   BadgeState,
   CATEGORY_COLOR,
   CATEGORY_ICON,
-  MOCK_STATS,
-  MOCK_UNLOCK_DATES,
+  EMPTY_STATS,
   TIER_COLOR,
   TIER_GLOW,
   badgeCount,
@@ -38,6 +38,15 @@ import {
   formatProgress,
   recentBadges,
 } from '@/lib/achievements';
+import { useAuth } from '@/lib/authContext';
+import {
+  pillarAverages,
+  refreshProgress,
+  useProgress,
+  weightSeries,
+  type Range,
+} from '@/lib/progressData';
+import { useFocusEffect } from 'expo-router';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 const GRID_PAD   = 20;
@@ -46,68 +55,12 @@ const CELL_W     = Math.floor((SCREEN_W - GRID_PAD * 2 - GRID_GAP * 2) / 3);
 
 // ─── XP System ────────────────────────────────────────────────────────────────
 
-function xpForLevel(level: number) { return Math.floor(1000 * Math.pow(1.1, level - 1)); }
 
-function levelFromXP(xp: number) {
-  let level = 1, remaining = xp;
-  while (level < 100) {
-    const needed = xpForLevel(level);
-    if (remaining < needed) break;
-    remaining -= needed;
-    level++;
-  }
-  const xpNeeded = xpForLevel(Math.min(level, 100));
-  return { level, progress: Math.min(remaining / xpNeeded, 1), xpIn: remaining, xpNeeded };
-}
 
-function rankForLevel(level: number): { title: string; icon: string } {
-  if (level >= 100) return { title: 'Immortal',   icon: '✨' };
-  if (level >= 76)  return { title: 'Legend',     icon: '🔥' };
-  if (level >= 51)  return { title: 'Elite',       icon: '⚡' };
-  if (level >= 26)  return { title: 'Competitor', icon: '🏆' };
-  if (level >= 11)  return { title: 'Athlete',    icon: '💪' };
-  return                   { title: 'Rookie',     icon: '🌱' };
-}
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-const TOTAL_XP = 8_420;
-type Range = 'Week' | 'Month' | '3M' | 'Year';
 const RANGES: Range[] = ['Week', 'Month', '3M', 'Year'];
-
-const WEIGHT_DATA: Record<Range, { label: string; value: number }[]> = {
-  Week:  [
-    { label: 'Mon', value: 182.4 }, { label: 'Tue', value: 181.8 },
-    { label: 'Wed', value: 182.1 }, { label: 'Thu', value: 181.5 },
-    { label: 'Fri', value: 181.2 }, { label: 'Sat', value: 180.9 },
-    { label: 'Sun', value: 181.0 },
-  ],
-  Month: [
-    { label: 'W1', value: 184.2 }, { label: 'W2', value: 183.1 },
-    { label: 'W3', value: 182.4 }, { label: 'W4', value: 181.0 },
-  ],
-  '3M':  [
-    { label: 'Dec', value: 188.0 }, { label: 'Jan', value: 185.5 },
-    { label: 'Feb', value: 183.2 }, { label: 'Mar', value: 181.0 },
-  ],
-  Year:  [
-    { label: 'Apr', value: 194.0 }, { label: 'May', value: 192.5 },
-    { label: 'Jun', value: 190.8 }, { label: 'Jul', value: 189.2 },
-    { label: 'Aug', value: 187.6 }, { label: 'Sep', value: 186.1 },
-    { label: 'Oct', value: 184.7 }, { label: 'Nov', value: 183.3 },
-    { label: 'Dec', value: 182.0 }, { label: 'Jan', value: 181.5 },
-    { label: 'Feb', value: 181.2 }, { label: 'Mar', value: 181.0 },
-  ],
-};
-
-const WEIGHT_GOAL = 175;
-
-const PILLAR_DATA: Record<Range, { recovery: number; calories: number; workouts: number }> = {
-  Week:  { recovery: 7.4, calories: 2_340, workouts: 4   },
-  Month: { recovery: 7.1, calories: 2_280, workouts: 3.8 },
-  '3M':  { recovery: 6.9, calories: 2_210, workouts: 3.5 },
-  Year:  { recovery: 6.6, calories: 2_150, workouts: 3.2 },
-};
 
 const CATEGORIES: ('All' | BadgeCategory)[] = ['All', 'Strength', 'Cardio', 'Consistency', 'Nutrition', 'Recovery', 'XP'];
 
@@ -115,10 +68,10 @@ const CATEGORIES: ('All' | BadgeCategory)[] = ['All', 'Strength', 'Cardio', 'Con
 
 const CHART_H = 140, CHART_PAD_V = 16, CHART_PAD_LEFT = 4;
 
-function WeightChart({ data, goal }: { data: typeof WEIGHT_DATA['Week']; goal: number }) {
+function WeightChart({ data, goal }: { data: { label: string; value: number }[]; goal: number | null }) {
   const values = data.map(d => d.value);
-  const min = Math.min(...values, goal) - 1;
-  const max = Math.max(...values) + 1;
+  const min = Math.min(...values, ...(goal ? [goal] : [])) - 1;
+  const max = Math.max(...values, ...(goal ? [goal] : [])) + 1;
   const range = max - min || 1;
   const toY = (v: number) => CHART_PAD_V + (1 - (v - min) / range) * (CHART_H - CHART_PAD_V * 2);
   return (
@@ -130,8 +83,10 @@ function WeightChart({ data, goal }: { data: typeof WEIGHT_DATA['Week']; goal: n
             <Stop offset="1" stopColor="#4a90e2" stopOpacity="0.01" />
           </SvgGradient>
         </Defs>
-        <Line x1={CHART_PAD_LEFT} y1={toY(goal)} x2={320} y2={toY(goal)}
-          stroke="#3ecf8e" strokeWidth={1} strokeDasharray="5,4" opacity={0.55} />
+        {goal ? (
+          <Line x1={CHART_PAD_LEFT} y1={toY(goal)} x2={320} y2={toY(goal)}
+            stroke="#3ecf8e" strokeWidth={1} strokeDasharray="5,4" opacity={0.55} />
+        ) : null}
         {data.length > 1 && (() => {
           const step = (320 - CHART_PAD_LEFT) / (data.length - 1);
           const pts  = data.map((d, i) => `${CHART_PAD_LEFT + i * step},${toY(d.value)}`).join(' ');
@@ -157,10 +112,12 @@ function WeightChart({ data, goal }: { data: typeof WEIGHT_DATA['Week']; goal: n
           <Text key={i} style={[wcS.xLabel, i === data.length - 1 && wcS.xLabelActive]}>{d.label}</Text>
         ))}
       </View>
-      <View style={wcS.goalLabelRow}>
-        <View style={wcS.goalDot} />
-        <Text style={wcS.goalLabelText}>Goal: {goal} lbs</Text>
-      </View>
+      {goal ? (
+        <View style={wcS.goalLabelRow}>
+          <View style={wcS.goalDot} />
+          <Text style={wcS.goalLabelText}>Goal: {goal} lbs</Text>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -844,20 +801,33 @@ export default function ProgressScreen() {
   const [celebrationBadge, setCelebrationBadge] = useState<BadgeState | null>(null);
   const [celebVisible, setCelebVisible]         = useState(false);
 
-  const { level, progress, xpIn, xpNeeded } = levelFromXP(TOTAL_XP);
+  const { userId } = useAuth();
+  const { data } = useProgress();
+
+  // Reload history every time the tab comes into view
+  useFocusEffect(useCallback(() => { void refreshProgress(userId); }, [userId]));
+
+  const totalXP = data?.totalXP ?? 0;
+  const { level, progress, xpIn, xpNeeded } = levelFromXP(totalXP);
   const { title: rankTitle, icon: rankIcon } = rankForLevel(level);
 
-  const weightData    = WEIGHT_DATA[range];
-  const pillarData    = PILLAR_DATA[range];
-  const currentWeight = weightData[weightData.length - 1].value;
+  const weightData = useMemo(() => (data ? weightSeries(data, range) : []), [data, range]);
+  const pillarData = useMemo(
+    () => (data ? pillarAverages(data, range) : { recovery: null, calories: null, workouts: 0 }),
+    [data, range],
+  );
+  const kcalTarget    = data?.targets.kcal ?? 2500;
+  const weightGoal    = data?.profile?.goal_weight ? Number(data.profile.goal_weight) : null;
+  const currentWeight = weightData.length
+    ? weightData[weightData.length - 1].value
+    : (data?.profile?.current_weight ? Number(data.profile.current_weight) : null);
 
-  // Compute badges from mock stats (replace with real user stats when available)
   const badges = useMemo(
-    () => computeBadges({ ...MOCK_STATS, level }, MOCK_UNLOCK_DATES),
-    [level],
+    () => computeBadges(data?.stats ?? EMPTY_STATS, data?.unlockDates ?? {}),
+    [data],
   );
 
-  const { unlocked: unlockedCount, total } = useMemo(() => badgeCount({ ...MOCK_STATS, level }), [level]);
+  const { unlocked: unlockedCount, total } = useMemo(() => badgeCount(data?.stats ?? EMPTY_STATS), [data]);
 
   const recent  = useMemo(() => recentBadges(badges), [badges]);
   const filtered = useMemo(() =>
@@ -935,7 +905,7 @@ export default function ProgressScreen() {
                   <Text style={s.rankIcon}>{rankIcon}</Text>
                   <Text style={s.rankTitle}>{rankTitle}</Text>
                   <View style={s.rankDot} />
-                  <Text style={s.xpTotal}>{TOTAL_XP.toLocaleString()} XP total</Text>
+                  <Text style={s.xpTotal}>{totalXP.toLocaleString()} XP total</Text>
                 </View>
                 <XPBar progress={progress} />
                 <Text style={s.xpSub}>{xpIn.toLocaleString()} / {xpNeeded.toLocaleString()} XP to Level {level + 1}</Text>
@@ -953,22 +923,32 @@ export default function ProgressScreen() {
               style={StyleSheet.absoluteFill} pointerEvents="none" />
             <View style={s.weightStatRow}>
               <View style={s.weightStat}>
-                <Text style={s.weightStatNum}>{currentWeight}</Text>
+                <Text style={s.weightStatNum}>{currentWeight ?? '--'}</Text>
                 <Text style={s.weightStatLabel}>lbs now</Text>
               </View>
               <View style={s.weightArrow}>
                 <Ionicons name="arrow-forward" size={16} color="rgba(255,255,255,0.20)" />
               </View>
               <View style={[s.weightStat, { alignItems: 'flex-end' }]}>
-                <Text style={[s.weightStatNum, { color: '#3ecf8e' }]}>{WEIGHT_GOAL}</Text>
+                <Text style={[s.weightStatNum, { color: '#3ecf8e' }]}>{weightGoal ?? '--'}</Text>
                 <Text style={s.weightStatLabel}>lbs goal</Text>
               </View>
               <View style={s.weightRemain}>
-                <Text style={s.weightRemainNum}>-{(currentWeight - WEIGHT_GOAL).toFixed(1)}</Text>
+                <Text style={s.weightRemainNum}>
+                  {currentWeight && weightGoal
+                    ? `${currentWeight > weightGoal ? '-' : '+'}${Math.abs(currentWeight - weightGoal).toFixed(1)}`
+                    : '--'}
+                </Text>
                 <Text style={s.weightRemainLabel}>lbs to go</Text>
               </View>
             </View>
-            <WeightChart data={weightData} goal={WEIGHT_GOAL} />
+            {weightData.length > 0 ? (
+              <WeightChart data={weightData} goal={weightGoal} />
+            ) : (
+              <Text style={s.emptyHint}>
+                No weigh-ins in this range yet. Tap + to log your weight and your trend will show here.
+              </Text>
+            )}
           </View>
 
           {/* ── Streaks ──────────────────────────────────────────────────── */}
@@ -976,9 +956,9 @@ export default function ProgressScreen() {
             <Text style={s.sectionLabel}>CURRENT STREAKS</Text>
           </View>
           <View style={s.threeCol}>
-            <StreakCard label="Training"  days={7}  icon="🏋️" color="#ff3b30" />
-            <StreakCard label="Nutrition" days={5}  icon="🥗" color="#ff9500" />
-            <StreakCard label="Recovery"  days={12} icon="😴" color="#4a90e2" />
+            <StreakCard label="Training"  days={data?.streaks.training  ?? 0} icon="🏋️" color="#ff3b30" />
+            <StreakCard label="Nutrition" days={data?.streaks.nutrition ?? 0} icon="🥗" color="#ff9500" />
+            <StreakCard label="Recovery"  days={data?.streaks.recovery  ?? 0} icon="😴" color="#4a90e2" />
           </View>
 
           {/* ── Pillar Breakdown ──────────────────────────────────────────── */}
@@ -988,17 +968,17 @@ export default function ProgressScreen() {
           </View>
           <View style={s.threeCol}>
             <PillarCard label="RECOVERY" icon="moon-outline"
-              value={pillarData.recovery.toString()} unit="/ 10 avg"
-              note={pillarData.recovery >= 7 ? 'Above target' : 'Below target'}
-              color="#4a90e2" progress={pillarData.recovery / 10} />
+              value={pillarData.recovery?.toString() ?? '--'} unit="/ 10 avg"
+              note={pillarData.recovery === null ? 'No check-ins yet' : pillarData.recovery >= 7 ? 'Above target' : 'Below target'}
+              color="#4a90e2" progress={(pillarData.recovery ?? 0) / 10} />
             <PillarCard label="NUTRITION" icon="nutrition-outline"
-              value={pillarData.calories.toLocaleString()} unit="cal avg"
-              note={`${Math.round((pillarData.calories / 2500) * 100)}% of target`}
-              color="#ff9500" progress={pillarData.calories / 2500} />
+              value={pillarData.calories?.toLocaleString() ?? '--'} unit="cal avg"
+              note={pillarData.calories === null ? 'No meals logged yet' : `${Math.round((pillarData.calories / kcalTarget) * 100)}% of target`}
+              color="#ff9500" progress={Math.min((pillarData.calories ?? 0) / kcalTarget, 1)} />
             <PillarCard label="TRAINING" icon="barbell-outline"
               value={pillarData.workouts.toString()} unit="sessions/wk"
               note={pillarData.workouts >= 4 ? 'On track' : 'Increase volume'}
-              color="#ff3b30" progress={pillarData.workouts / 5} />
+              color="#ff3b30" progress={Math.min(pillarData.workouts / 5, 1)} />
           </View>
 
           {/* ══ ACHIEVEMENTS ════════════════════════════════════════════════ */}
@@ -1137,6 +1117,7 @@ const s = StyleSheet.create({
   levelBadge:{ width: 58, height: 58, borderRadius: 17, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', flexShrink: 0, shadowColor: '#ffd700', shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.55, shadowRadius: 12 },
   levelNum:  { fontSize: 26, fontWeight: '900', color: '#ffffff' },
   xpInfo:    { flex: 1, gap: 6 },
+  emptyHint: { fontSize: 13, color: 'rgba(255,255,255,0.40)', textAlign: 'center', paddingVertical: 28, paddingHorizontal: 12, lineHeight: 19 },
   rankRow:   { flexDirection: 'row', alignItems: 'center', gap: 6 },
   rankIcon:  { fontSize: 15 },
   rankTitle: { fontSize: 16, fontWeight: '800', color: '#ffffff' },

@@ -1,3 +1,4 @@
+import { DONE_BAR_ID, KeyboardDoneBar } from '@/components/KeyboardDoneBar';
 /**
  * app/onboarding.tsx — First-launch 7-screen onboarding flow.
  *
@@ -43,7 +44,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppBackground } from '@/components/AppBackground';
-import { upsertProfile } from '@/lib/database';
+import { logWeight, upsertProfile } from '@/lib/database';
 import { useAuth } from '@/lib/authContext';
 import {
   UnitSystem,
@@ -53,6 +54,7 @@ import {
   lbsToKg,
 } from '@/lib/unitSystem';
 import { OB_KEY } from '@/lib/onboardingStatus';
+import { calcMacros, type Gender } from '@/lib/nutritionTargets';
 
 // ─── Constants ─────────────────────────────────────────────────────────────────
 
@@ -73,39 +75,9 @@ const ACTIVITY_LEVELS = [
   { id: 'very_active',        label: 'Very Active',        sub: '6+ workouts/week or physical job'  },
 ];
 
-const ACTIVITY_MULT: Record<string, number> = {
-  sedentary: 1.2, lightly_active: 1.375, moderately_active: 1.55, very_active: 1.725,
-};
-
-const GOAL_KCAL_DELTA: Record<string, number> = {
-  lose_weight: -400, build_muscle: 250, improve_performance: 0, stay_healthy: 0,
-};
-
 const CONFETTI_COLORS = ['#4a90e2', '#ff6b6b', '#3ecf8e', '#ffd93d', '#c084fc', '#ff9500', '#4ecdc4'];
 
 // ─── Helpers ───────────────────────────────────────────────────────────────────
-
-type Gender = 'male' | 'female' | 'other';
-
-function calcMacros(
-  weightKg: number,
-  heightCm: number,
-  age: number,
-  gender: Gender,
-  actId: string,
-  goalId: string,
-) {
-  const base = 10 * weightKg + 6.25 * heightCm - 5 * age;
-  const bmr  = gender === 'male' ? base + 5 : gender === 'female' ? base - 161 : base - 78;
-  const tdee = Math.round(bmr * (ACTIVITY_MULT[actId] ?? 1.375));
-  const cals = Math.max(1200, tdee + (GOAL_KCAL_DELTA[goalId] ?? 0));
-
-  const protein = Math.round((cals * 0.30) / 4);
-  const fat     = Math.round((cals * 0.30) / 9);
-  const carbs   = Math.round((cals * 0.40) / 4);
-
-  return { cals, prot: protein, fat, carbs, tdee };
-}
 
 // ─── BreathingOrb ──────────────────────────────────────────────────────────────
 
@@ -232,6 +204,7 @@ function Field({ label, value, onChange, placeholder, keyboardType = 'default', 
         placeholder={placeholder}
         placeholderTextColor="rgba(255,255,255,0.22)"
         keyboardType={keyboardType}
+        inputAccessoryViewID={keyboardType === 'default' ? undefined : DONE_BAR_ID}
         selectionColor={ACCENT}
         returnKeyType="done"
       />
@@ -377,7 +350,10 @@ export default function OnboardingScreen() {
       age:            !isNaN(ageNum) && ageNum > 0 ? ageNum : undefined,
       gender,
       body_fat:       !isNaN(bfNum)  && bfNum  > 0 ? bfNum  : undefined,
-    }).catch(() => {});
+    })
+      // First point on the weight chart
+      .then(() => (userId && wt ? logWeight(userId, wt) : undefined))
+      .catch(() => {});
 
     // Mark onboarding complete and navigate — always succeeds
     try {
@@ -670,6 +646,7 @@ export default function OnboardingScreen() {
   return (
     <View style={{ flex: 1 }}>
       <AppBackground />
+      <KeyboardDoneBar />
       <Animated.View style={[{ flex: 1 }, animStyle]}>
         <KeyboardAvoidingView
           style={{ flex: 1 }}

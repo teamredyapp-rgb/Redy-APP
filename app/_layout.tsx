@@ -1,7 +1,5 @@
 import 'react-native-url-polyfill/auto';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
-import { Stack, router } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as Linking from 'expo-linking';
 import 'react-native-reanimated';
@@ -12,9 +10,10 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 import { WorkoutProvider } from '@/lib/workoutContext';
 import { AuthProvider } from '@/lib/authContext';
 import { supabase } from '@/lib/supabase';
+import { homeRouteFor } from '@/lib/onboardingStatus';
 
-const OB_KEY = 'onboardingComplete';
 const ACCENT  = '#4a90e2';
+
 
 // ─── Trail Particle ────────────────────────────────────────────────────────────
 
@@ -174,7 +173,7 @@ function SplashOverlay({ onDone }: { onDone: () => void }) {
 
 const splS = StyleSheet.create({
   root: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: '#0a0f1e',
     zIndex: 999,
   },
@@ -249,6 +248,7 @@ export default function RootLayout() {
 
   useEffect(() => { splashDoneRef.current = splashDone; }, [splashDone]);
 
+
   // ── Deep link handler (password recovery + magic link + email verification)
   useEffect(() => {
     async function handleAuthUrl(url: string) {
@@ -257,10 +257,13 @@ export default function RootLayout() {
       // PKCE flow: URL contains ?code=xxx
       const codeMatch = url.match(/[?&]code=([^&\s]+)/);
       if (codeMatch) {
-        const { error } = await supabase.auth.exchangeCodeForSession(codeMatch[1]);
-        if (!error) {
-          // onAuthStateChange will emit PASSWORD_RECOVERY or SIGNED_IN;
-          // let that handler drive navigation.
+        const { data: exchanged, error } = await supabase.auth.exchangeCodeForSession(codeMatch[1]);
+        // PASSWORD_RECOVERY is routed by the auth listener below; a normal sign-in goes home.
+        if (!error && !recoveryMode.current && exchanged.session?.user && splashDoneRef.current && isMounted.current) {
+          setTimeout(async () => {
+            if (recoveryMode.current || !isMounted.current) return;
+            router.replace(await homeRouteFor(exchanged.session!.user.id));
+          }, 0);
         }
         return;
       }
@@ -274,7 +277,7 @@ export default function RootLayout() {
       const type         = params.get('type');
       if (!accessToken || !refreshToken) return;
 
-      await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
+      const { data: linked } = await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
 
       if (type === 'recovery') {
         recoveryMode.current = true;
@@ -282,7 +285,10 @@ export default function RootLayout() {
           router.replace('/reset-password');
         }
       }
-      // type === 'signup' (email confirmed): onAuthStateChange SIGNED_IN fires → normal flow
+      // Magic link / email confirmation: go into the app once the splash is done
+      else if (linked.session?.user && splashDoneRef.current && isMounted.current) {
+        router.replace(await homeRouteFor(linked.session.user.id));
+      }
     }
 
     // App opened cold from a deep link
@@ -295,7 +301,10 @@ export default function RootLayout() {
 
   // ── Auth state changes ────────────────────────────────────────────────────
   useEffect(() => {
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+    // NOTE: never await Supabase calls directly inside this callback — Supabase holds
+    // its auth lock while it runs, so a query here can deadlock every later request.
+    // Anything async is deferred with setTimeout so it runs after the lock is released.
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (!isMounted.current) return;
 
       if (event === 'PASSWORD_RECOVERY') {
@@ -307,11 +316,9 @@ export default function RootLayout() {
         router.replace('/login');
       }
 
-      // Magic link or email verification: user signed in while app is open post-splash
-      if (event === 'SIGNED_IN' && splashDoneRef.current && session?.user) {
-        const done = await AsyncStorage.getItem(OB_KEY);
-        router.replace(done === 'true' ? '/(tabs)' : '/onboarding');
-      }
+      // SIGNED_IN is deliberately NOT handled here: Supabase re-sends it for existing
+      // sessions, which used to yank the user back to Home. The login screen and the
+      // deep-link handler above navigate explicitly after a successful sign-in.
     });
     return () => subscription.unsubscribe();
   }, []);
@@ -333,10 +340,8 @@ export default function RootLayout() {
         router.replace('/login');
         return;
       }
-      const done = await AsyncStorage.getItem(OB_KEY);
-      if (isMounted.current) {
-        router.replace(done === 'true' ? '/(tabs)' : '/onboarding');
-      }
+      const route = await homeRouteFor(session.user.id);
+      if (isMounted.current) router.replace(route);
     } catch {
       if (isMounted.current) router.replace('/login');
     }
@@ -354,7 +359,6 @@ export default function RootLayout() {
             <Stack.Screen name="verify-email"    options={{ headerShown: false, animation: 'fade' }} />
             <Stack.Screen name="forgot-password" options={{ headerShown: false, animation: 'slide_from_right' }} />
             <Stack.Screen name="reset-password"  options={{ headerShown: false, animation: 'fade' }} />
-            <Stack.Screen name="modal"           options={{ presentation: 'modal', title: 'Modal' }} />
             <Stack.Screen name="exercise/[id]"   options={{ headerShown: false, gestureEnabled: true, animation: 'slide_from_right' }} />
             <Stack.Screen name="workout"         options={{ headerShown: false, gestureEnabled: true, animation: 'slide_from_right' }} />
           </Stack>

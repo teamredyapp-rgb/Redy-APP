@@ -41,6 +41,7 @@ import {
   type WorkSet,
   type WorkoutExercise,
   useWorkout,
+  useWorkoutSeconds,
 } from '@/lib/workoutContext';
 import { useFavorites } from '@/lib/useFavorites';
 import { useAuth } from '@/lib/authContext';
@@ -157,7 +158,7 @@ function SetTypeMenu({
 }
 
 const stmS = StyleSheet.create({
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.55)' },
+  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.55)' },
   sheet: {
     position: 'absolute', bottom: 0, left: 0, right: 0,
     paddingHorizontal: 16, paddingBottom: 40,
@@ -311,17 +312,28 @@ const rirS = StyleSheet.create({
   desc:      { flex: 1, fontSize: 11, color: 'rgba(255,255,255,0.32)', fontWeight: '600', textAlign: 'right' },
 });
 
+// ─── Live timers (only these re-render every second) ───────────────────────────
+
+function RestTimer({ since }: { since: number }) {
+  useWorkoutSeconds();
+  return <Text style={srS.restText}>{fmtRest(Date.now() - since)}</Text>;
+}
+
+function WorkoutClock({ style }: { style: object }) {
+  const seconds = useWorkoutSeconds();
+  return <Text style={style}>{fmtDuration(seconds)}</Text>;
+}
+
 // ─── Set Row ───────────────────────────────────────────────────────────────────
 
 function SetRow({
-  set, index, prevDoneAt, seconds, bestCompletedWeight, templatePrevWeight,
+  set, index, prevDoneAt, bestCompletedWeight, templatePrevWeight,
   ghostWeight, ghostReps,
   onUpdate, onDelete, onComplete, onTypePress,
 }: {
   set:                  WorkSet;
   index:                number;
   prevDoneAt:           number | null;
-  seconds:              number;
   bestCompletedWeight:  number;
   templatePrevWeight:   number;
   ghostWeight:          string;
@@ -332,9 +344,6 @@ function SetRow({
   onTypePress:          () => void;
 }) {
   const cfg = SET_TYPES[set.type];
-  void seconds;
-
-  const restMs  = !set.done && prevDoneAt ? Date.now() - prevDoneAt : null;
   const refBest = Math.max(bestCompletedWeight, templatePrevWeight);
 
   return (
@@ -396,8 +405,8 @@ function SetRow({
         <View style={srS.restWrap}>
           {set.done ? (
             <Text style={srS.doneLabel}>Done</Text>
-          ) : restMs !== null ? (
-            <Text style={srS.restText}>{fmtRest(restMs)}</Text>
+          ) : prevDoneAt ? (
+            <RestTimer since={prevDoneAt} />
           ) : null}
         </View>
 
@@ -482,11 +491,10 @@ const srS = StyleSheet.create({
 // ─── Exercise Block ────────────────────────────────────────────────────────────
 
 function ExerciseBlock({
-  ex, seconds,
+  ex,
   onSetUpdate, onSetDelete, onSetComplete, onSetTypePress, onAddSet, onRemoveExercise, onPR,
 }: {
   ex:               WorkoutExercise;
-  seconds:          number;
   onSetUpdate:      (setId: string, changes: Partial<WorkSet>) => void;
   onSetDelete:      (setId: string) => void;
   onSetComplete:    (setId: string) => void;
@@ -571,7 +579,6 @@ function ExerciseBlock({
             set={set}
             index={idx}
             prevDoneAt={getPrevDoneAt(idx)}
-            seconds={seconds}
             bestCompletedWeight={bestCompletedWeight}
             templatePrevWeight={templatePrevWeight}
             ghostWeight={ex.prevWeight}
@@ -1432,7 +1439,7 @@ export default function WorkoutScreen() {
   const { favorites, toggle: toggleFavorite } = useFavorites();
 
   const {
-    isActive, seconds, exercises,
+    isActive, getElapsed, exercises,
     startWorkout, loadTemplate, endWorkout,
     workoutName, setWorkoutName, templateId,
     addExercise: ctxAddExercise, removeExercise,
@@ -1447,6 +1454,7 @@ export default function WorkoutScreen() {
   const [summaryData,     setSummaryData]     = useState<SummaryData | null>(null);
   const [prToast,         setPrToast]         = useState<{ name: string; diff: string; key: number } | null>(null);
   const prTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const savingRef  = useRef(false);
 
   const handlePR = useCallback((name: string, diff: string) => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -1501,6 +1509,9 @@ export default function WorkoutScreen() {
     const completedCount = exercises.reduce((a, ex) => a + ex.sets.filter(s => s.done).length, 0);
 
     const doFinish = async () => {
+      if (savingRef.current) return;
+      savingRef.current = true;
+      const seconds = getElapsed();
       const name = workoutName.trim() ||
         `Workout – ${new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
 
@@ -1527,6 +1538,12 @@ export default function WorkoutScreen() {
         })
         .filter(ex => ex.sets.length > 0);
 
+      if (!uid) {
+        savingRef.current = false;
+        Alert.alert('Not signed in', 'Sign in again to save this workout. It will stay on this device until then.');
+        return;
+      }
+
       try {
         await insertWorkoutLog({
           user_id:      uid,
@@ -1551,14 +1568,24 @@ export default function WorkoutScreen() {
                 prevReps:   parseInt(best?.reps ?? '')     || 0,
               };
             });
-          await updateTemplateProgress(templateId, updates);
+          // Progress hints are a bonus — never fail the save over them
+          await updateTemplateProgress(templateId, updates).catch(() => {});
         }
 
         setSummaryData({ exercises: [...exercises], seconds, workoutName: name, totalVolume });
         setPhase('summary');
       } catch {
-        setSummaryData({ exercises: [...exercises], seconds, workoutName: name, totalVolume });
-        setPhase('summary');
+        // Keep the workout active (it's also saved on the device) so nothing is lost
+        Alert.alert(
+          "Couldn't save workout",
+          'Check your connection and try again. Your workout is safe on this device until it saves.',
+          [
+            { text: 'Keep Editing', style: 'cancel' },
+            { text: 'Try Again', onPress: () => { void doFinish(); } },
+          ],
+        );
+      } finally {
+        savingRef.current = false;
       }
     };
 
@@ -1577,7 +1604,7 @@ export default function WorkoutScreen() {
         },
       ],
     );
-  }, [exercises, seconds, workoutName, templateId, endWorkout]);
+  }, [exercises, getElapsed, workoutName, templateId, endWorkout, uid]);
 
   // ── Back button ────────────────────────────────────────────────────────────
   const handleBack = useCallback(() => {
@@ -1642,7 +1669,7 @@ export default function WorkoutScreen() {
               submitBehavior="blurAndSubmit"
             />
           </View>
-          <Text style={ws.timer}>{fmtDuration(seconds)}</Text>
+          <WorkoutClock style={ws.timer} />
         </View>
 
         {/* ── Stats bar ─────────────────────────────────────────────── */}
@@ -1650,10 +1677,12 @@ export default function WorkoutScreen() {
           {[
             { num: exercises.length,     label: 'Exercises' },
             { num: totalSets,            label: 'Sets done' },
-            { num: fmtDuration(seconds), label: 'Duration'  },
+            { num: null,                 label: 'Duration'  },
           ].map((item, i, arr) => (
             <View key={item.label} style={ws.statGroup}>
-              <Text style={ws.statNum}>{item.num}</Text>
+              {item.num === null
+                ? <WorkoutClock style={ws.statNum} />
+                : <Text style={ws.statNum}>{item.num}</Text>}
               <Text style={ws.statLabel}>{item.label}</Text>
               {i < arr.length - 1 && <View style={ws.statDiv} />}
             </View>
@@ -1678,7 +1707,6 @@ export default function WorkoutScreen() {
               <ExerciseBlock
                 key={ex.uid}
                 ex={ex}
-                seconds={seconds}
                 onSetUpdate={(setId, changes) => updateSet(ex.uid, setId, changes)}
                 onSetDelete={setId => deleteSet(ex.uid, setId)}
                 onSetComplete={setId => completeSet(ex.uid, setId)}

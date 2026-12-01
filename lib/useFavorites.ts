@@ -1,43 +1,46 @@
 import { useCallback, useEffect, useState } from 'react';
-import { addFavorite, DEV_USER_ID, fetchFavoriteIds, removeFavorite } from './database';
+import { useAuth } from './authContext';
+import { addFavorite, fetchFavoriteIds, removeFavorite } from './database';
+
+const NO_FAVORITES: Set<string> = new Set();
 
 /**
- * Shared hook for exercise favorites.
- * Loads from Supabase on mount; toggles are applied optimistically
- * and synced to the database in the background.
+ * Shared hook for exercise favorites of the signed-in user.
+ * Loads from Supabase when the user is known; toggles are applied
+ * optimistically and synced to the database in the background.
  */
 export function useFavorites() {
+  const { userId } = useAuth();
   const [favorites, setFavorites] = useState<Set<string>>(new Set());
   const [loading,   setLoading]   = useState(true);
 
   useEffect(() => {
-    fetchFavoriteIds(DEV_USER_ID)
-      .then(ids => setFavorites(new Set(ids)))
+    if (!userId) return;
+    let cancelled = false;
+    fetchFavoriteIds(userId)
+      .then(ids => { if (!cancelled) setFavorites(new Set(ids)); })
       .catch(() => {/* network error — start with empty set */})
-      .finally(() => setLoading(false));
-  }, []);
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [userId]);
 
   const toggle = useCallback((exerciseId: string) => {
+    if (!userId) return;
     const wasFav = favorites.has(exerciseId);
 
-    // Optimistic update
-    setFavorites(prev => {
+    const apply = (fav: boolean) => setFavorites(prev => {
       const next = new Set(prev);
-      wasFav ? next.delete(exerciseId) : next.add(exerciseId);
+      if (fav) next.add(exerciseId); else next.delete(exerciseId);
       return next;
     });
 
-    // Persist in background — silently roll back on error
-    if (wasFav) {
-      removeFavorite(DEV_USER_ID, exerciseId).catch(() => {
-        setFavorites(prev => { const n = new Set(prev); n.add(exerciseId); return n; });
-      });
-    } else {
-      addFavorite(DEV_USER_ID, exerciseId).catch(() => {
-        setFavorites(prev => { const n = new Set(prev); n.delete(exerciseId); return n; });
-      });
-    }
-  }, [favorites]);
+    // Optimistic update, rolled back if the save fails
+    apply(!wasFav);
+    (wasFav ? removeFavorite(userId, exerciseId) : addFavorite(userId, exerciseId))
+      .catch(() => apply(wasFav));
+  }, [userId, favorites]);
 
-  return { favorites, toggle, loading };
+  return userId
+    ? { favorites, toggle, loading }
+    : { favorites: NO_FAVORITES, toggle, loading: false };
 }

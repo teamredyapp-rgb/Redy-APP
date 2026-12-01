@@ -3,7 +3,7 @@ import { supabase } from '@/lib/supabase';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -28,7 +28,7 @@ export default function ResetPasswordScreen() {
   const [showPw,   setShowPw]   = useState(false);
   const [showCf,   setShowCf]   = useState(false);
 
-  const cfRef = useRef<TextInput>(null);
+  const cfRef = useRef<ComponentRef<typeof TextInput>>(null);
 
   // After success, navigate to login after 2 s
   useEffect(() => {

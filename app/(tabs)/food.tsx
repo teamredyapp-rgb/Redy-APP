@@ -80,17 +80,6 @@ const MEAL_COLOR: Record<MealType, string> = {
 };
 const MEAL_ORDER: MealType[] = ['Breakfast', 'Lunch', 'Snack', 'Dinner'];
 
-const SAMPLE_MEALS: LoggedMeal[] = [
-  { id: 'm1', name: 'Greek Yogurt',     brand: 'Chobani',     kcal: 130, protein: 17, carbs: 9,  fat: 3,  time: '7:30 AM',  meal: 'Breakfast' },
-  { id: 'm2', name: 'Overnight Oats',   brand: 'Homemade',    kcal: 380, protein: 14, carbs: 62, fat: 9,  time: '7:45 AM',  meal: 'Breakfast' },
-  { id: 'm3', name: 'Grilled Chicken',  brand: 'Homemade',    kcal: 310, protein: 58, carbs: 0,  fat: 7,  time: '12:20 PM', meal: 'Lunch'     },
-  { id: 'm4', name: 'Brown Rice',       brand: 'Lundberg',    kcal: 220, protein: 5,  carbs: 46, fat: 2,  time: '12:20 PM', meal: 'Lunch'     },
-  { id: 'm5', name: 'Protein Bar',      brand: 'RXBAR',       kcal: 210, protein: 12, carbs: 24, fat: 9,  time: '3:15 PM',  meal: 'Snack'     },
-  { id: 'm6', name: 'Salmon Fillet',    brand: 'Wild Caught', kcal: 280, protein: 39, carbs: 0,  fat: 13, time: '7:00 PM',  meal: 'Dinner'    },
-  { id: 'm7', name: 'Steamed Broccoli', brand: 'Homemade',    kcal: 55,  protein: 4,  carbs: 11, fat: 1,  time: '7:00 PM',  meal: 'Dinner'    },
-  { id: 'm8', name: 'Mashed Potato',    brand: 'Homemade',    kcal: 255, protein: 5,  carbs: 56, fat: 1,  time: '7:05 PM',  meal: 'Dinner'    },
-];
-
 // ─── AsyncStorage helpers ─────────────────────────────────────────────────────
 
 const FAVORITES_KEY = 'redy_food_favorites';
@@ -677,7 +666,7 @@ function FoodDetailSheet({ item, visible, onClose, onAdd, isFavorited, onToggleF
 }
 
 const dsS = StyleSheet.create({
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.60)' },
+  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.60)' },
   sheet: {
     position: 'absolute', bottom: 0, left: 0, right: 0,
     backgroundColor: 'rgba(4,8,20,0.97)',
@@ -1569,15 +1558,17 @@ export default function FoodScreen() {
 
   // ── Load food logs for selected date ─────────────────────────────────────
   const loadMeals = useCallback(async (date: Date) => {
+    if (!uid) return;
     try {
       const logs = await fetchFoodLogsForDate(uid, date);
       setMeals(logs.map(foodLogToMeal));
     } catch {
-      if (isSameDay(date, new Date())) setMeals(SAMPLE_MEALS);
+      // Offline / server unreachable — show nothing rather than made-up meals
+      setMeals([]);
     }
-  }, []);
+  }, [uid]);
 
-  useEffect(() => { loadMeals(selectedDate); }, [selectedDate]);
+  useEffect(() => { loadMeals(selectedDate); }, [selectedDate, loadMeals]);
 
   const handleDateSelect = useCallback((d: Date) => {
     setSelectedDate(d);
@@ -1679,11 +1670,13 @@ export default function FoodScreen() {
       setMeals(prev => prev.map(m => m.id === tempId ? { ...m, dbId: saved.id } : m));
       setSaveStatus('saved');
     } catch {
+      // Not saved — take it back off the list so the totals stay truthful
+      setMeals(prev => prev.filter(m => m.id !== tempId));
       setSaveStatus('error');
     } finally {
       setTimeout(() => setSaveStatus(null), 2400);
     }
-  }, [recentFoods, selectedDate]);
+  }, [recentFoods, selectedDate, uid]);
 
   // ── Edit handlers ─────────────────────────────────────────────────────────
   const handleEditSave = useCallback(async (id: string, updates: { kcal: number; protein: number; carbs: number; fat: number }) => {
@@ -1706,8 +1699,19 @@ export default function FoodScreen() {
 
   const handleEditDelete = useCallback(async (id: string) => {
     setEditVisible(false);
-    setMeals(prev => prev.filter(m => m.dbId !== id && m.id !== id));
-    try { await deleteFoodLog(id); } catch { /* entry already removed from UI */ }
+    let removed: LoggedMeal[] = [];
+    setMeals(prev => {
+      removed = prev.filter(m => m.dbId === id || m.id === id);
+      return prev.filter(m => m.dbId !== id && m.id !== id);
+    });
+    try {
+      await deleteFoodLog(id);
+    } catch {
+      // Delete didn't reach the server — put the entry back so it doesn't "reappear" later
+      setMeals(prev => [...removed, ...prev]);
+      setSaveStatus('error');
+      setTimeout(() => setSaveStatus(null), 2400);
+    }
   }, []);
 
   // ── Favorites ─────────────────────────────────────────────────────────────
@@ -1747,7 +1751,7 @@ export default function FoodScreen() {
       setCopyMealType(null);
       setTimeout(() => setSaveStatus(null), 2400);
     }
-  }, [copyMealType, selectedDate]);
+  }, [copyMealType, selectedDate, uid]);
 
   const showResults     = query.trim().length >= 3;
   const showSuggestions = searchFocused && !showResults;

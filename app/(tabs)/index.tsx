@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
+import { router, useFocusEffect, useIsFocused } from 'expo-router';
 import { AppBackground } from '@/components/AppBackground';
 import { SaveToast, ToastStatus } from '@/components/SaveToast';
 import {
@@ -39,6 +39,7 @@ import {
   View,
 } from 'react-native';
 import Animated, {
+  cancelAnimation,
   Easing,
   SharedValue,
   interpolateColor,
@@ -190,9 +191,11 @@ function GaugeArcFill({ pct, colorIdx }: {
   );
 }
 
-function GlowOrb({ modeIndex, gaugePcts = DEFAULT_GAUGE_PCTS }: {
+function GlowOrb({ modeIndex, gaugePcts = DEFAULT_GAUGE_PCTS, active = true }: {
   modeIndex: number;
   gaugePcts?: readonly number[];
+  /** Pauses the looping animations (e.g. while the tab isn't visible) to save battery. */
+  active?: boolean;
 }) {
   const breath    = useSharedValue(0);
   const heartbeat = useSharedValue(0);
@@ -200,15 +203,17 @@ function GlowOrb({ modeIndex, gaugePcts = DEFAULT_GAUGE_PCTS }: {
   const gaugePct  = useSharedValue(gaugePcts[0]);
 
   useEffect(() => {
+    if (!active) {
+      cancelAnimation(breath);
+      cancelAnimation(heartbeat);
+      return;
+    }
     breath.value = withRepeat(
       withSequence(
         withTiming(1, { duration: 2700, easing: Easing.inOut(Easing.sin) }),
         withTiming(0, { duration: 2700, easing: Easing.inOut(Easing.sin) }),
       ), -1, false,
     );
-  }, []);
-
-  useEffect(() => {
     heartbeat.value = withRepeat(
       withSequence(
         withTiming(1,    { duration: 600, easing: Easing.out(Easing.quad) }),
@@ -218,12 +223,12 @@ function GlowOrb({ modeIndex, gaugePcts = DEFAULT_GAUGE_PCTS }: {
         withDelay(2200, withTiming(0, { duration: 10 })),
       ), -1, false,
     );
-  }, []);
+  }, [active]);
 
   useEffect(() => {
     colorIdx.value = withTiming(modeIndex, { duration: 700, easing: Easing.out(Easing.cubic) });
     gaugePct.value = withTiming(gaugePcts[modeIndex], { duration: 700, easing: Easing.out(Easing.cubic) });
-  }, [modeIndex]);
+  }, [modeIndex, gaugePcts]);
 
   const scaleStyle = useAnimatedStyle(() => ({
     transform: [{ scale: 1.0 + 0.045 * breath.value }],
@@ -579,7 +584,7 @@ const TODAY_WORKOUT_EXERCISES = [
 
 function WorkoutCardSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const { userId }     = useAuth();
-  const { loadTemplate } = useWorkout();
+  const { loadTemplate, confirmStartNew } = useWorkout();
   const uid = userId ?? '';
 
   const ty = useSharedValue(700);
@@ -613,13 +618,19 @@ function WorkoutCardSheet({ visible, onClose }: { visible: boolean; onClose: () 
 
   const startThisWorkout = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    loadTemplate(TODAY_WORKOUT_EXERCISES, 'Upper Body Strength', null);
-    onClose();
-    router.push('/workout');
+    confirmStartNew(() => {
+      loadTemplate(TODAY_WORKOUT_EXERCISES, 'Upper Body Strength', null);
+      onClose();
+      router.push('/workout');
+    }, onClose);
   };
 
   const startKit = (tpl: QuickStartTemplate) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    confirmStartNew(() => launchKit(tpl), onClose);
+  };
+
+  const launchKit = (tpl: QuickStartTemplate) => {
     loadTemplate(
       tpl.exercises.map(ex => ({
         exId: ex.exId, name: ex.name, muscle: ex.muscle,
@@ -633,6 +644,10 @@ function WorkoutCardSheet({ visible, onClose }: { visible: boolean; onClose: () 
 
   const startTemplate = (tpl: WorkoutTemplateWithExercises) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    confirmStartNew(() => launchTemplate(tpl), onClose);
+  };
+
+  const launchTemplate = (tpl: WorkoutTemplateWithExercises) => {
     loadTemplate(
       tpl.exercises.map(ex => ({
         exId: ex.exercise_id, name: ex.name, muscle: ex.muscle,
@@ -817,7 +832,7 @@ function WorkoutCardSheet({ visible, onClose }: { visible: boolean; onClose: () 
 }
 
 const wcsS = StyleSheet.create({
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.65)' },
+  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.65)' },
   sheet: {
     position: 'absolute', bottom: 0, left: 0, right: 0,
     backgroundColor: 'rgba(4,8,20,0.97)',
@@ -872,8 +887,15 @@ const wcsS = StyleSheet.create({
 
 const GOAL_SOURCES = ['recovery', 'nutrition', 'training'] as const;
 
+/** Storage key for today's completed goals — one per user per local calendar day. */
+function goalsKey(uid: string): string {
+  const d = new Date();
+  return `redy_goals_${uid}_${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+}
+
 export default function HomeScreen() {
   const { userId, session } = useAuth();
+  const { endWorkout } = useWorkout();
   const uid = userId ?? '';
 
   const [modeIndex,       setModeIndex]       = useState(0);
@@ -926,9 +948,21 @@ export default function HomeScreen() {
 
   const mode = modes[modeIndex];
 
-  // ── Load live data on mount ───────────────────────────────────────────────
-  useEffect(() => {
+  const isFocused = useIsFocused();
+
+  // ── Restore today's completed goals (so XP can't be claimed twice) ────────
+  useFocusEffect(useCallback(() => {
     if (!uid) return;
+    AsyncStorage.getItem(goalsKey(uid))
+      .then(raw => setPillarDone(raw ? JSON.parse(raw) : [false, false, false]))
+      .catch(() => {});
+  }, [uid]));
+
+  // ── Load live data whenever the screen comes into view ───────────────────
+  const unitLoadedRef = useRef(false);
+  useFocusEffect(useCallback(() => {
+    if (!uid) return;
+    let cancelled = false;
     (async () => {
       try {
         const [profile, recovery, xp, foodLogs] = await Promise.all([
@@ -937,16 +971,22 @@ export default function HomeScreen() {
           fetchTotalXP(uid),
           fetchTodayFoodLogs(uid),
         ]);
+        if (cancelled) return;
         if (profile?.unit_system)    setUnitSystem(profile.unit_system as UnitSystem);
         const sys = (profile?.unit_system ?? 'imperial') as UnitSystem;
-        if (profile?.current_weight) setCurrentWeight(String(sys === 'metric' ? lbsToKg(profile.current_weight) : profile.current_weight));
-        if (profile?.goal_weight)    setGoalWeight(String(sys === 'metric' ? lbsToKg(profile.goal_weight) : profile.goal_weight));
+        // Only fill the weight fields on first load so a refresh never overwrites typing
+        if (!unitLoadedRef.current) {
+          if (profile?.current_weight) setCurrentWeight(String(sys === 'metric' ? lbsToKg(profile.current_weight) : profile.current_weight));
+          if (profile?.goal_weight)    setGoalWeight(String(sys === 'metric' ? lbsToKg(profile.goal_weight) : profile.goal_weight));
+          unitLoadedRef.current = true;
+        }
         if (recovery)                setRecoveryScore(recovery.score);
-        if (xp > 0)                  setTotalXP(xp);
-        if (foodLogs.length > 0)     setKcalToday(foodLogs.reduce((s, f) => s + f.calories, 0));
-      } catch { /* network error — keep default display values */ }
+        setTotalXP(prev => Math.max(prev, xp));
+        setKcalToday(foodLogs.length > 0 ? foodLogs.reduce((s, f) => s + f.calories, 0) : null);
+      } catch { /* network error — keep current display values */ }
     })();
-  }, []);
+    return () => { cancelled = true; };
+  }, [uid]));
 
   const cycleMode = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -959,12 +999,17 @@ export default function HomeScreen() {
   }, []);
 
   const handleCompleteGoal = useCallback((idx: number) => {
+    if (pillarDone[idx]) return; // already claimed today
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     const newXP  = totalXP + 100;
     const oldLev = levelFromXP(totalXP).level;
     const newLev = levelFromXP(newXP).level;
 
-    setPillarDone(prev => { const n = [...prev]; n[idx] = true; return n; });
+    setPillarDone(prev => {
+      const n = [...prev]; n[idx] = true;
+      if (uid) AsyncStorage.setItem(goalsKey(uid), JSON.stringify(n)).catch(() => {});
+      return n;
+    });
     setTotalXP(newXP);
     setBurstTriggers(prev => { const n = [...prev]; n[idx]++; return n; });
 
@@ -975,7 +1020,7 @@ export default function HomeScreen() {
 
     // Persist XP in background
     if (uid) insertXPLog({ user_id: uid, amount: 100, source: `goal_${GOAL_SOURCES[idx]}` }).catch(() => {});
-  }, [totalXP]);
+  }, [totalXP, uid, pillarDone]);
 
   // ── Inline weight save ────────────────────────────────────────────────────
   const handleWeightBlur = useCallback(async (field: 'current' | 'goal') => {
@@ -996,7 +1041,7 @@ export default function HomeScreen() {
     } finally {
       setTimeout(() => setWeightSaveStatus(null), 2000);
     }
-  }, [currentWeight, goalWeight]);
+  }, [currentWeight, goalWeight, unitSystem, uid]);
 
   return (
     <View style={styles.root}>
@@ -1035,6 +1080,7 @@ export default function HomeScreen() {
                         'redy_food_favorites',
                         'redy_recent_foods',
                       ]);
+                      endWorkout(); // don't carry an unfinished workout into another account
                       await supabase.auth.signOut();
                       // _layout.tsx auth listener handles redirect to /login
                     },
@@ -1069,7 +1115,7 @@ export default function HomeScreen() {
               onPress={cycleMode}
               style={({ pressed }) => [pressed && { opacity: 0.88 }]}
             >
-              <GlowOrb modeIndex={modeIndex} gaugePcts={gaugePcts} />
+              <GlowOrb modeIndex={modeIndex} gaugePcts={gaugePcts} active={isFocused} />
               <View style={styles.scoreBlock}>
                 <Text style={[styles.scoreValue, { color: mode.color }]}>{mode.value}</Text>
                 <Text style={styles.scoreUnit}>{mode.unit}</Text>

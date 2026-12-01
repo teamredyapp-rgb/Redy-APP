@@ -4,7 +4,7 @@ import { supabase } from '@/lib/supabase';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { useRef, useState } from 'react';
+import { type ComponentRef, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -29,8 +29,8 @@ export default function SignupScreen() {
   const [showPw,   setShowPw]   = useState(false);
   const [showCf,   setShowCf]   = useState(false);
 
-  const pwRef = useRef<TextInput>(null);
-  const cfRef = useRef<TextInput>(null);
+  const pwRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const cfRef = useRef<ComponentRef<typeof TextInput>>(null);
 
   function validate(): string | null {
     const e = email.trim().toLowerCase();

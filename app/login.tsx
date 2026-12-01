@@ -3,8 +3,9 @@ import { BreathingOrb } from '@/components/BreathingOrb';
 import { supabase } from '@/lib/supabase';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import { homeRouteFor } from '@/lib/onboardingStatus';
 import { router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -43,7 +44,7 @@ export default function LoginScreen() {
   const [magicCountdown, setMagicCountdown] = useState(0);
   const magicTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const pwRef = useRef<TextInput>(null);
+  const pwRef = useRef<ComponentRef<typeof TextInput>>(null);
 
   // Verify countdown ticker
   useEffect(() => {
@@ -91,7 +92,9 @@ export default function LoginScreen() {
         setError("Just one more step — please verify your email before signing in.");
         await supabase.auth.signOut();
       }
-      // On success, _layout.tsx auth listener handles the redirect
+      else if (data.user) {
+        router.replace(await homeRouteFor(data.user.id));
+      }
     } finally {
       setLoading(false);
     }

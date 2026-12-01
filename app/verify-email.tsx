@@ -15,7 +15,7 @@ import { supabase } from '@/lib/supabase';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { homeRouteFor } from '@/lib/onboardingStatus';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -29,11 +29,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 const BLUE            = '#4a90e2';
 const RESEND_COOLDOWN = 60;
-const OB_KEY          = 'onboardingComplete';
-
 async function navigateAfterAuth() {
-  const done = await AsyncStorage.getItem(OB_KEY);
-  router.replace(done === 'true' ? '/(tabs)' : '/onboarding');
+  const { data: { session } } = await supabase.auth.getSession();
+  router.replace(await homeRouteFor(session?.user?.id));
 }
 
 export default function VerifyEmailScreen() {
@@ -70,9 +68,10 @@ export default function VerifyEmailScreen() {
 
   // ── Auto-advance if user verifies while app is open ───────────────────────
   useEffect(() => {
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'SIGNED_IN' && session?.user?.email_confirmed_at) {
-        await navigateAfterAuth();
+        // Deferred: Supabase calls inside this callback can deadlock its auth lock
+        setTimeout(() => { void navigateAfterAuth(); }, 0);
       }
     });
     return () => subscription.unsubscribe();

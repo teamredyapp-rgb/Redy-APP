@@ -52,10 +52,10 @@ import {
   kgToLbs,
   lbsToKg,
 } from '@/lib/unitSystem';
+import { OB_KEY } from '@/lib/onboardingStatus';
 
 // ─── Constants ─────────────────────────────────────────────────────────────────
 
-const OB_KEY  = 'onboardingComplete';
 const ACCENT  = '#4a90e2';
 const { width: SW } = Dimensions.get('window');
 

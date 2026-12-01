@@ -1,16 +1,26 @@
 /**
  * workoutContext.tsx — Global workout state that persists across navigation.
- * The timer keeps running even when the user navigates away from the workout screen.
+ *
+ * - The timer is based on a start timestamp, so it stays accurate while the
+ *   phone is locked or the app is in the background.
+ * - The active workout is saved to the device, so it survives the app being
+ *   closed or killed mid-session.
+ * - The ticking clock lives in its own context (`useWorkoutSeconds`) so only
+ *   the components that display time re-render every second.
  */
 
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { router } from 'expo-router';
 import React, {
   createContext,
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
+import { Alert } from 'react-native';
 
 // ─── Exported types ────────────────────────────────────────────────────────────
 
@@ -45,11 +55,15 @@ export interface TemplateRef {
   setCount?:  number;  // how many WS sets to pre-create (default 1)
 }
 
-// ─── Helper ────────────────────────────────────────────────────────────────────
+// ─── Helpers ───────────────────────────────────────────────────────────────────
+
+const STORAGE_KEY = 'redy_active_workout';
+
+const uniqueId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
 export function mkSet(type: SetType = 'WS', prev?: WorkSet): WorkSet {
   return {
-    id:     `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    id:     uniqueId(),
     type,
     weight: prev?.weight ?? '',
     reps:   prev?.reps   ?? '',
@@ -59,17 +73,34 @@ export function mkSet(type: SetType = 'WS', prev?: WorkSet): WorkSet {
   };
 }
 
+const elapsedSince = (startedAt: number | null) =>
+  startedAt ? Math.max(0, Math.floor((Date.now() - startedAt) / 1000)) : 0;
+
+interface PersistedWorkout {
+  startedAt:   number;
+  exercises:   WorkoutExercise[];
+  workoutName: string;
+  templateId:  string | null;
+}
+
 // ─── Context shape ─────────────────────────────────────────────────────────────
 
 interface WorkoutCtx {
   isActive:       boolean;
-  seconds:        number;
+  startedAt:      number | null;
   exercises:      WorkoutExercise[];
   workoutName:    string;
   templateId:     string | null;
+  /** Seconds elapsed right now (not reactive — use useWorkoutSeconds() to display). */
+  getElapsed:     () => number;
   startWorkout:   () => void;
   loadTemplate:   (exs: TemplateRef[], name: string, tplId: string | null) => void;
   endWorkout:     () => void;
+  /**
+   * Runs `proceed` right away if no workout is in progress. Otherwise asks the
+   * user whether to resume the current workout or discard it and start fresh.
+   */
+  confirmStartNew: (proceed: () => void, beforeResume?: () => void) => void;
   setWorkoutName: (name: string) => void;
   addExercise:    (ex: { id: string; name: string; muscle: string }) => void;
   removeExercise: (uid: string) => void;
@@ -83,60 +114,110 @@ interface WorkoutCtx {
 // ─── Provider ──────────────────────────────────────────────────────────────────
 
 const WorkoutContext = createContext<WorkoutCtx | null>(null);
+const SecondsContext = createContext(0);
 
 export function WorkoutProvider({ children }: { children: React.ReactNode }) {
-  const [isActive,    setIsActive]    = useState(false);
-  const [seconds,     setSeconds]     = useState(0);
+  const [startedAt,   setStartedAt]   = useState<number | null>(null);
   const [exercises,   setExercises]   = useState<WorkoutExercise[]>([]);
   const [workoutName, setWorkoutName] = useState('');
   const [templateId,  setTemplateId]  = useState<string | null>(null);
-  const timerRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
+  const [,            setTick]        = useState(0);
+  const [hydrated,    setHydrated]    = useState(false);
 
+  const isActive = startedAt !== null;
+
+  // ── Restore an in-progress workout saved on the device ───────────────────
   useEffect(() => {
-    if (isActive) {
-      timerRef.current = setInterval(() => setSeconds(s => s + 1), 1000);
-    } else {
-      clearInterval(timerRef.current);
-    }
-    return () => clearInterval(timerRef.current);
-  }, [isActive]);
-
-  const startWorkout = useCallback(() => {
-    setExercises([]);
-    setSeconds(0);
-    setWorkoutName('');
-    setTemplateId(null);
-    setIsActive(true);
+    AsyncStorage.getItem(STORAGE_KEY)
+      .then(raw => {
+        if (!raw) return;
+        const saved = JSON.parse(raw) as PersistedWorkout;
+        if (!saved?.startedAt) return;
+        setExercises(saved.exercises ?? []);
+        setWorkoutName(saved.workoutName ?? '');
+        setTemplateId(saved.templateId ?? null);
+        setStartedAt(saved.startedAt);
+      })
+      .catch(() => {})
+      .finally(() => setHydrated(true));
   }, []);
+
+  // ── Save the in-progress workout (debounced so typing stays smooth) ──────
+  useEffect(() => {
+    if (!hydrated) return;
+    const t = setTimeout(() => {
+      if (startedAt === null) {
+        AsyncStorage.removeItem(STORAGE_KEY).catch(() => {});
+      } else {
+        const data: PersistedWorkout = { startedAt, exercises, workoutName, templateId };
+        AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(data)).catch(() => {});
+      }
+    }, 400);
+    return () => clearTimeout(t);
+  }, [hydrated, startedAt, exercises, workoutName, templateId]);
+
+  // ── Clock — recomputed from the start time, so it never drifts ──────────
+  useEffect(() => {
+    if (startedAt === null) return;
+    const id = setInterval(() => setTick(t => t + 1), 1000);
+    return () => clearInterval(id);
+  }, [startedAt]);
+  const seconds = elapsedSince(startedAt);
+
+  // Ref so stable callbacks can read the latest values
+  const stateRef = useRef({ isActive, exercises, startedAt });
+  useEffect(() => {
+    stateRef.current = { isActive, exercises, startedAt };
+  }, [isActive, exercises, startedAt]);
+
+  const getElapsed = useCallback(() => elapsedSince(stateRef.current.startedAt), []);
+
+  const reset = useCallback((name: string, tplId: string | null, exs: WorkoutExercise[]) => {
+    setExercises(exs);
+    setWorkoutName(name);
+    setTemplateId(tplId);
+    setStartedAt(Date.now());
+  }, []);
+
+  const startWorkout = useCallback(() => reset('', null, []), [reset]);
 
   const loadTemplate = useCallback(
     (exs: TemplateRef[], name: string, tplId: string | null) => {
-      setExercises(
-        exs.map(ref => ({
-          uid:        `${ref.exId}-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-          exId:       ref.exId,
-          name:       ref.name,
-          muscle:     ref.muscle,
-          sets:       Array.from({ length: ref.setCount ?? 1 }, () => mkSet('WS')),
-          prevWeight: ref.prevWeight,
-          prevReps:   ref.prevReps,
-        })),
-      );
-      setSeconds(0);
-      setWorkoutName(name);
-      setTemplateId(tplId);
-      setIsActive(true);
+      reset(name, tplId, exs.map(ref => ({
+        uid:        `${ref.exId}-${uniqueId()}`,
+        exId:       ref.exId,
+        name:       ref.name,
+        muscle:     ref.muscle,
+        sets:       Array.from({ length: ref.setCount ?? 1 }, () => mkSet('WS')),
+        prevWeight: ref.prevWeight,
+        prevReps:   ref.prevReps,
+      })));
     },
-    [],
+    [reset],
   );
 
   const endWorkout = useCallback(() => {
-    clearInterval(timerRef.current);
-    setIsActive(false);
+    setStartedAt(null);
     setExercises([]);
-    setSeconds(0);
     setWorkoutName('');
     setTemplateId(null);
+  }, []);
+
+  const confirmStartNew = useCallback((proceed: () => void, beforeResume?: () => void) => {
+    const { isActive: active, exercises: exs } = stateRef.current;
+    if (!active || exs.length === 0) { proceed(); return; }
+    Alert.alert(
+      'Workout in progress',
+      'You already have a workout running. Starting a new one will discard it.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Resume Current',
+          onPress: () => { beforeResume?.(); router.push('/workout'); },
+        },
+        { text: 'Discard & Start New', style: 'destructive', onPress: proceed },
+      ],
+    );
   }, []);
 
   const addExercise = useCallback(
@@ -144,7 +225,7 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
       setExercises(prev => [
         ...prev,
         {
-          uid:        `${ex.id}-${Date.now()}`,
+          uid:        `${ex.id}-${uniqueId()}`,
           exId:       ex.id,
           name:       ex.name,
           muscle:     ex.muscle,
@@ -161,86 +242,75 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
     setExercises(prev => prev.filter(e => e.uid !== uid));
   }, []);
 
+  const mapSets = (exerciseUid: string, fn: (sets: WorkSet[]) => WorkSet[]) =>
+    (prev: WorkoutExercise[]) =>
+      prev.map(ex => ex.uid !== exerciseUid ? ex : { ...ex, sets: fn(ex.sets) });
+
   const updateSet = useCallback(
     (exerciseUid: string, setId: string, changes: Partial<WorkSet>) => {
-      setExercises(prev =>
-        prev.map(ex =>
-          ex.uid !== exerciseUid ? ex : {
-            ...ex,
-            sets: ex.sets.map(s => s.id === setId ? { ...s, ...changes } : s),
-          },
-        ),
-      );
+      setExercises(mapSets(exerciseUid, sets =>
+        sets.map(s => s.id === setId ? { ...s, ...changes } : s)));
     },
     [],
   );
 
   const deleteSet = useCallback((exerciseUid: string, setId: string) => {
     setExercises(prev =>
-      prev
-        .map(ex =>
-          ex.uid !== exerciseUid
-            ? ex
-            : { ...ex, sets: ex.sets.filter(s => s.id !== setId) },
-        )
+      mapSets(exerciseUid, sets => sets.filter(s => s.id !== setId))(prev)
         .filter(ex => ex.sets.length > 0),
     );
   }, []);
 
   const completeSet = useCallback((exerciseUid: string, setId: string) => {
     const now = Date.now();
-    setExercises(prev =>
-      prev.map(ex =>
-        ex.uid !== exerciseUid ? ex : {
-          ...ex,
-          sets: ex.sets.map(s =>
-            s.id === setId ? { ...s, done: true, doneAt: now } : s,
-          ),
-        },
-      ),
-    );
+    setExercises(mapSets(exerciseUid, sets =>
+      sets.map(s => s.id === setId ? { ...s, done: true, doneAt: now } : s)));
   }, []);
 
   const addSet = useCallback((exerciseUid: string) => {
-    setExercises(prev =>
-      prev.map(ex => {
-        if (ex.uid !== exerciseUid) return ex;
-        const last = ex.sets[ex.sets.length - 1];
-        return { ...ex, sets: [...ex.sets, mkSet(last?.type ?? 'WS', last)] };
-      }),
-    );
+    setExercises(mapSets(exerciseUid, sets => {
+      const last = sets[sets.length - 1];
+      return [...sets, mkSet(last?.type ?? 'WS', last)];
+    }));
   }, []);
 
   const changeSetType = useCallback(
     (exerciseUid: string, setId: string, type: SetType) => {
-      setExercises(prev =>
-        prev.map(ex =>
-          ex.uid !== exerciseUid ? ex : {
-            ...ex,
-            sets: ex.sets.map(s => s.id === setId ? { ...s, type } : s),
-          },
-        ),
-      );
+      setExercises(mapSets(exerciseUid, sets =>
+        sets.map(s => s.id === setId ? { ...s, type } : s)));
     },
     [],
   );
 
+  const value = useMemo<WorkoutCtx>(() => ({
+    isActive, startedAt, exercises, workoutName, templateId, getElapsed,
+    startWorkout, loadTemplate, endWorkout, confirmStartNew, setWorkoutName,
+    addExercise, removeExercise,
+    updateSet, deleteSet, completeSet, addSet, changeSetType,
+  }), [
+    isActive, startedAt, exercises, workoutName, templateId, getElapsed,
+    startWorkout, loadTemplate, endWorkout, confirmStartNew,
+    addExercise, removeExercise, updateSet, deleteSet, completeSet, addSet, changeSetType,
+  ]);
+
   return (
-    <WorkoutContext.Provider value={{
-      isActive, seconds, exercises, workoutName, templateId,
-      startWorkout, loadTemplate, endWorkout, setWorkoutName,
-      addExercise, removeExercise,
-      updateSet, deleteSet, completeSet, addSet, changeSetType,
-    }}>
-      {children}
+    <WorkoutContext.Provider value={value}>
+      <SecondsContext.Provider value={seconds}>
+        {children}
+      </SecondsContext.Provider>
     </WorkoutContext.Provider>
   );
 }
 
-// ─── Hook ──────────────────────────────────────────────────────────────────────
+// ─── Hooks ─────────────────────────────────────────────────────────────────────
 
 export function useWorkout(): WorkoutCtx {
   const ctx = useContext(WorkoutContext);
   if (!ctx) throw new Error('useWorkout must be used within WorkoutProvider');
   return ctx;
+}
+
+/** Elapsed workout seconds. Only components that call this re-render each tick. */
+export function useWorkoutSeconds(): number {
+  return useContext(SecondsContext);
 }

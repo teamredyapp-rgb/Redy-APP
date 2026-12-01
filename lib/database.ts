@@ -1,91 +1,8 @@
 /**
- * database.ts — Table types, SQL schema, and insert helpers.
+ * database.ts — Table types and query helpers.
  *
- * SETUP: Run the SQL block below once in the Supabase SQL editor
- * (https://supabase.com/dashboard → project → SQL Editor → New query).
- *
- * ─────────────────────────────────────────────────────────────────────────────
- * SQL SCHEMA
- * ─────────────────────────────────────────────────────────────────────────────
- *
- * create table if not exists profiles (
- *   id             uuid primary key default gen_random_uuid(),
- *   username       text,
- *   current_weight numeric(5,2),
- *   goal_weight    numeric(5,2),
- *   height_cm      numeric(5,1),
- *   goal           text,
- *   activity_level text,
- *   created_at     timestamptz default now()
- * );
- *
- * create table if not exists food_logs (
- *   id         uuid primary key default gen_random_uuid(),
- *   user_id    uuid references profiles(id) on delete cascade,
- *   food_name  text        not null,
- *   calories   integer     not null,
- *   protein    numeric(6,1) not null,
- *   carbs      numeric(6,1) not null,
- *   fat        numeric(6,1) not null,
- *   meal_type  text        not null,
- *   logged_at  timestamptz default now()
- * );
- *
- * create table if not exists workout_logs (
- *   id            uuid primary key default gen_random_uuid(),
- *   user_id       uuid references profiles(id) on delete cascade,
- *   workout_name  text    not null,
- *   duration      integer,
- *   exercises     integer,
- *   logged_at     timestamptz default now()
- * );
- *
- * create table if not exists recovery_logs (
- *   id            uuid primary key default gen_random_uuid(),
- *   user_id       uuid references profiles(id) on delete cascade,
- *   sleep_hours   numeric(4,1) not null,
- *   energy_level  integer      not null,
- *   soreness      integer      not null,
- *   mood          integer      not null,
- *   score         numeric(4,1) not null,
- *   logged_at     timestamptz default now()
- * );
- *
- * create table if not exists xp_logs (
- *   id         uuid primary key default gen_random_uuid(),
- *   user_id    uuid references profiles(id) on delete cascade,
- *   amount     integer not null,
- *   source     text    not null,
- *   created_at timestamptz default now()
- * );
- *
- * create table if not exists exercise_favorites (
- *   id          uuid primary key default gen_random_uuid(),
- *   user_id     uuid references profiles(id) on delete cascade,
- *   exercise_id text not null,
- *   created_at  timestamptz default now(),
- *   unique(user_id, exercise_id)
- * );
- *
- * create table if not exists custom_exercises (
- *   id         uuid primary key default gen_random_uuid(),
- *   user_id    uuid references profiles(id) on delete cascade,
- *   name       text not null,
- *   muscle     text not null,
- *   equipment  text not null default 'Other',
- *   notes      text not null default '',
- *   created_at timestamptz default now()
- * );
- *
- * -- Enable Row Level Security (recommended once auth is added)
- * -- alter table profiles            enable row level security;
- * -- alter table food_logs           enable row level security;
- * -- alter table workout_logs        enable row level security;
- * -- alter table recovery_logs       enable row level security;
- * -- alter table xp_logs             enable row level security;
- * -- alter table exercise_favorites  enable row level security;
- * -- alter table custom_exercises    enable row level security;
- * ─────────────────────────────────────────────────────────────────────────────
+ * The database schema lives in lib/schema.sql, and security policies in
+ * lib/migrations/. Run those in the Supabase SQL editor when setting up.
  */
 
 import { supabase } from './supabase';
@@ -161,10 +78,6 @@ export interface XPLog {
   source:     string;
   created_at?: string;
 }
-
-// ─── Dev placeholder — swap for supabase.auth.getUser() once auth is added ───
-
-export const DEV_USER_ID = '00000000-0000-0000-0000-000000000001';
 
 // ─── Insert helpers ───────────────────────────────────────────────────────────
 

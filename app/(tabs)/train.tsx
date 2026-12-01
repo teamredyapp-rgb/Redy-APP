@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import { AppBackground } from '@/components/AppBackground';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
@@ -461,7 +461,7 @@ function RookiePathSheet({
 }
 
 const rpS = StyleSheet.create({
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.65)' },
+  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.65)' },
   sheet: {
     position: 'absolute', bottom: 0, left: 0, right: 0,
     backgroundColor: 'rgba(4,8,20,0.97)',
@@ -773,7 +773,7 @@ function SessionSummarySheet({
 }
 
 const ssS = StyleSheet.create({
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.60)' },
+  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.60)' },
   sheet: {
     position: 'absolute', bottom: 0, left: 0, right: 0,
     backgroundColor: 'rgba(4,8,20,0.97)',
@@ -901,7 +901,7 @@ const rrS = StyleSheet.create({
 export default function TrainScreen() {
   const { userId } = useAuth();
   const uid = userId ?? '';
-  const { loadTemplate } = useWorkout();
+  const { loadTemplate, confirmStartNew, endWorkout } = useWorkout();
 
   const [templates,        setTemplates]        = useState<WorkoutTemplateWithExercises[]>([]);
   const [recentSessions,   setRecentSessions]   = useState<WorkoutLog[]>([]);
@@ -916,26 +916,35 @@ export default function TrainScreen() {
       .catch(() => {});
   }, [uid]);
 
-  useEffect(() => {
+  // Refresh whenever the tab comes into view (e.g. right after finishing a workout)
+  useFocusEffect(useCallback(() => {
+    if (!uid) return;
+    let cancelled = false;
     Promise.all([
       fetchWorkoutTemplates(uid),
       fetchRecentWorkoutLogs(uid, 3),
     ])
       .then(([tpls, logs]) => {
+        if (cancelled) return;
         setTemplates(tpls);
         setRecentSessions(logs);
       })
       .catch(() => {})
-      .finally(() => setLoadingTemplates(false));
-  }, [uid]);
+      .finally(() => { if (!cancelled) setLoadingTemplates(false); });
+    return () => { cancelled = true; };
+  }, [uid]));
 
   const startNew = () => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     router.push('/workout');
   };
 
-  const startQuickStart = async (template: QuickStartTemplate) => {
+  const startQuickStart = (template: QuickStartTemplate) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    confirmStartNew(() => { void launchQuickStart(template); });
+  };
+
+  const launchQuickStart = async (template: QuickStartTemplate) => {
 
     // Build ghost-number map from the most recent session with this kit name
     type GhostEntry = { weight: string; reps: string };
@@ -974,7 +983,10 @@ export default function TrainScreen() {
 
   const openTemplate = (tpl: WorkoutTemplateWithExercises) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    router.push(`/workout?templateId=${tpl.id}`);
+    confirmStartNew(() => {
+      endWorkout();
+      router.push(`/workout?templateId=${tpl.id}`);
+    });
   };
 
   const openSummary = useCallback((log: WorkoutLog) => {

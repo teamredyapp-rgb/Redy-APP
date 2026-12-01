@@ -16,6 +16,9 @@ CREATE TABLE IF NOT EXISTS profiles (
   goal           TEXT,
   activity_level TEXT,
   unit_system    TEXT        DEFAULT 'imperial',
+  age            INTEGER,
+  gender         TEXT,
+  body_fat       NUMERIC(4,1),
   created_at     TIMESTAMPTZ DEFAULT now()
 );
 
@@ -117,22 +120,6 @@ CREATE TABLE IF NOT EXISTS public.custom_exercises (
 );
 
 
--- ─── Dev seed — placeholder user for local testing ────────────────────────────
--- Remove this block before going to production.
-
-INSERT INTO profiles (id)
-VALUES ('00000000-0000-0000-0000-000000000001')
-ON CONFLICT (id) DO NOTHING;
-
-
--- ─── Row Level Security (enable once auth is wired up) ────────────────────────
--- Uncomment these lines when Supabase Auth is integrated.
-
--- ALTER TABLE profiles           ENABLE ROW LEVEL SECURITY;
--- ALTER TABLE food_logs          ENABLE ROW LEVEL SECURITY;
--- ALTER TABLE workout_logs       ENABLE ROW LEVEL SECURITY;
--- ALTER TABLE recovery_logs      ENABLE ROW LEVEL SECURITY;
--- ALTER TABLE xp_logs            ENABLE ROW LEVEL SECURITY;
--- ALTER TABLE exercise_favorites ENABLE ROW LEVEL SECURITY;
--- ALTER TABLE custom_exercises   ENABLE ROW LEVEL SECURITY;
--- ALTER TABLE workout_templates  ENABLE ROW LEVEL SECURITY;
+-- ─── Security ─────────────────────────────────────────────────────────────────
+-- Row Level Security + "only your own rows" policies live in
+-- lib/migrations/001_security_and_profile_columns.sql — run it right after this.

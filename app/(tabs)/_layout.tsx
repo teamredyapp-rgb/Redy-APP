@@ -172,7 +172,7 @@ function BottomSheet({
 }
 
 const bsS = StyleSheet.create({
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.55)' },
+  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.55)' },
   sheet: {
     position: 'absolute', bottom: 0, left: 0, right: 0,
     backgroundColor: 'rgba(4,8,20,0.97)',
@@ -341,7 +341,7 @@ function CheckInSheet({ visible, onClose }: { visible: boolean; onClose: () => v
 // ─── Workout Sheet ─────────────────────────────────────────────────────────────
 
 function WorkoutSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
-  const { isActive, startWorkout } = useWorkout();
+  const { isActive, startWorkout, confirmStartNew } = useWorkout();
 
   // Which "page" of the sheet is shown
   const [view, setView] = useState<'menu' | 'create'>('menu');
@@ -398,9 +398,11 @@ function WorkoutSheet({ visible, onClose }: { visible: boolean; onClose: () => v
             style={({ pressed }) => [shS.actionBtn, shS.actionBtnPrimary, pressed && { opacity: 0.75 }]}
             onPress={() => {
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-              startWorkout();
-              onClose();
-              router.push('/workout');
+              confirmStartNew(() => {
+                startWorkout();
+                onClose();
+                router.push('/workout');
+              }, onClose);
             }}
           >
             <View style={[shS.actionIconBox, { backgroundColor: 'rgba(74,144,226,0.25)' }]}>
@@ -574,7 +576,7 @@ function HomeActionSheet({
   onQuickLog: (type: 'food' | 'checkin' | 'weight') => void;
 }) {
   const { userId, session } = useAuth();
-  const { loadTemplate }    = useWorkout();
+  const { loadTemplate, confirmStartNew } = useWorkout();
   const uid = userId ?? '';
 
   const [greeting,       setGreeting]       = useState('');
@@ -620,8 +622,12 @@ function HomeActionSheet({
     })();
   }, [visible, uid]);
 
-  const startKit = async (tpl: QuickStartTemplate) => {
+  const startKit = (tpl: QuickStartTemplate) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    confirmStartNew(() => { void launchKit(tpl); }, onClose);
+  };
+
+  const launchKit = async (tpl: QuickStartTemplate) => {
     type GhostEntry = { weight: string; reps: string };
     const ghostMap: Record<string, GhostEntry> = {};
     try {
@@ -653,6 +659,10 @@ function HomeActionSheet({
 
   const startSavedTemplate = (tpl: WorkoutTemplateWithExercises) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    confirmStartNew(() => launchSavedTemplate(tpl), onClose);
+  };
+
+  const launchSavedTemplate = (tpl: WorkoutTemplateWithExercises) => {
     loadTemplate(
       tpl.exercises.map(ex => ({
         exId:       ex.exercise_id,
@@ -923,7 +933,7 @@ function TabBtn({
 
 // ─── Custom Tab Bar ────────────────────────────────────────────────────────────
 
-function CustomTabBar({ state, navigation }: any) {
+function CustomTabBar({ state, emitter, navigateToTab }: any) {
   const insets = useSafeAreaInsets();
   const [sheet, setSheet] = useState<SheetType>(null);
   const fabScale = useSharedValue(1);
@@ -962,7 +972,16 @@ function CustomTabBar({ state, navigation }: any) {
     opacity: bloomOp.value,
   }));
 
-  const visibleRoutes = state.routes.filter((r: any) => r.name !== 'explore');
+  const visibleRoutes = state.routes;
+
+  // Switch tabs the way the built-in tab bar does: announce the press (so screens can
+  // react, e.g. scroll to top), then use the navigator's own navigateToTab.
+  const goToTab = (route: { key: string }, isActive: boolean) => {
+    const event = emitter?.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+    if (isActive || event?.defaultPrevented) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    navigateToTab(route.key);
+  };
   const left  = visibleRoutes.slice(0, 2);
   const right = visibleRoutes.slice(2, 4);
 
@@ -1011,12 +1030,7 @@ function CustomTabBar({ state, navigation }: any) {
                   key={r.key}
                   route={r}
                   isActive={isActive}
-                  onPress={() => {
-                    if (!isActive) {
-                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                      navigation.navigate(r.name);
-                    }
-                  }}
+                  onPress={() => goToTab(r, isActive)}
                 />
               );
             })}
@@ -1032,12 +1046,7 @@ function CustomTabBar({ state, navigation }: any) {
                   route={r}
                   isActive={isActive}
                   badgeLabel={r.name === 'progress' ? progressBadgeLabel : undefined}
-                  onPress={() => {
-                    if (!isActive) {
-                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                      navigation.navigate(r.name);
-                    }
-                  }}
+                  onPress={() => goToTab(r, isActive)}
                 />
               );
             })}
@@ -1095,7 +1104,7 @@ const tbS = StyleSheet.create({
     overflow: 'hidden',
   },
   pillBorder: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     borderRadius: 30,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.13)',
@@ -1138,7 +1147,6 @@ export default function TabLayout() {
       <Tabs.Screen name="train"    options={{ title: 'Train'    }} />
       <Tabs.Screen name="food"     options={{ title: 'Food'     }} />
       <Tabs.Screen name="progress" options={{ title: 'Progress' }} />
-      <Tabs.Screen name="explore"  options={{ href: null        }} />
     </Tabs>
   );
 }

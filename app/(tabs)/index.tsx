@@ -1098,11 +1098,6 @@ export default function HomeScreen() {
                   {
                     text: 'Sign Out', style: 'destructive',
                     onPress: async () => {
-                      await AsyncStorage.multiRemove([
-                        'onboardingComplete',
-                        'redy_food_favorites',
-                        'redy_recent_foods',
-                      ]);
                       endWorkout(); // don't carry an unfinished workout into another account
                       resetProgress();
                       await supabase.auth.signOut();

@@ -53,7 +53,7 @@ import {
   kgToLbs,
   lbsToKg,
 } from '@/lib/unitSystem';
-import { OB_KEY } from '@/lib/onboardingStatus';
+import { obKeyFor } from '@/lib/onboardingStatus';
 import { calcMacros, type Gender } from '@/lib/nutritionTargets';
 
 // ─── Constants ─────────────────────────────────────────────────────────────────
@@ -357,7 +357,7 @@ export default function OnboardingScreen() {
 
     // Mark onboarding complete and navigate — always succeeds
     try {
-      await AsyncStorage.setItem(OB_KEY, 'true');
+      if (userId) await AsyncStorage.setItem(obKeyFor(userId), 'true');
     } catch {}
 
     router.replace('/(tabs)');

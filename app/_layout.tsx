@@ -4,228 +4,15 @@ import { StatusBar } from 'expo-status-bar';
 import * as Linking from 'expo-linking';
 import 'react-native-reanimated';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Easing, StyleSheet, View } from 'react-native';
 
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { WorkoutProvider } from '@/lib/workoutContext';
 import { AuthProvider } from '@/lib/authContext';
 import { supabase } from '@/lib/supabase';
 import { homeRouteFor } from '@/lib/onboardingStatus';
+import { SplashIntro } from '@/components/SplashIntro';
 
-const ACCENT  = '#4a90e2';
 
-
-// ─── Trail Particle ────────────────────────────────────────────────────────────
-
-function TrailParticle({
-  delay, size, offsetX,
-}: { delay: number; size: number; offsetX: number }) {
-  const op = useRef(new Animated.Value(0)).current;
-  const ty = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    Animated.sequence([
-      Animated.delay(delay),
-      Animated.timing(op, { toValue: 1, duration: 80, useNativeDriver: true }),
-      Animated.parallel([
-        Animated.timing(ty, {
-          toValue: 22 + size * 5,
-          duration: 620,
-          easing: Easing.out(Easing.quad),
-          useNativeDriver: true,
-        }),
-        Animated.sequence([
-          Animated.delay(120),
-          Animated.timing(op, { toValue: 0, duration: 480, useNativeDriver: true }),
-        ]),
-      ]),
-    ]).start();
-  }, []);
-
-  return (
-    <Animated.View
-      style={[
-        ptS.dot,
-        {
-          width: size, height: size, borderRadius: size / 2,
-          opacity: op,
-          transform: [{ translateX: offsetX }, { translateY: ty }],
-        },
-      ]}
-    />
-  );
-}
-
-const ptS = StyleSheet.create({
-  dot: {
-    position: 'absolute',
-    backgroundColor: ACCENT,
-    shadowColor: ACCENT,
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 1,
-    shadowRadius: 6,
-  },
-});
-
-// ─── Splash Overlay ────────────────────────────────────────────────────────────
-
-const PARTICLES = [
-  { delay:    0, size: 8, offsetX:  0  },
-  { delay:   60, size: 6, offsetX: -7  },
-  { delay:   60, size: 6, offsetX:  7  },
-  { delay:  120, size: 5, offsetX: -13 },
-  { delay:  120, size: 5, offsetX:  13 },
-  { delay:  180, size: 4, offsetX: -5  },
-  { delay:  180, size: 4, offsetX:  5  },
-  { delay:  240, size: 3, offsetX: -9  },
-  { delay:  240, size: 3, offsetX:  9  },
-];
-
-function SplashOverlay({ onDone }: { onDone: () => void }) {
-  const titleOp   = useRef(new Animated.Value(0)).current;
-  const taglineOp = useRef(new Animated.Value(0)).current;
-  const rocketOp  = useRef(new Animated.Value(0)).current;
-  const rocketY   = useRef(new Animated.Value(0)).current;
-  const glowOp    = useRef(new Animated.Value(0)).current;
-  const screenOp  = useRef(new Animated.Value(1)).current;
-
-  useEffect(() => {
-    Animated.parallel([
-      Animated.timing(titleOp, {
-        toValue: 1, duration: 700,
-        easing: Easing.out(Easing.cubic), useNativeDriver: true,
-      }),
-      Animated.sequence([
-        Animated.delay(150),
-        Animated.timing(taglineOp, {
-          toValue: 1, duration: 600,
-          easing: Easing.out(Easing.cubic), useNativeDriver: true,
-        }),
-      ]),
-      Animated.sequence([
-        Animated.delay(250),
-        Animated.timing(rocketOp, {
-          toValue: 1, duration: 500,
-          easing: Easing.out(Easing.quad), useNativeDriver: true,
-        }),
-      ]),
-    ]).start();
-
-    Animated.sequence([
-      Animated.delay(950),
-      Animated.timing(glowOp, { toValue: 1, duration: 300, useNativeDriver: true }),
-    ]).start();
-
-    Animated.sequence([
-      Animated.delay(1000),
-      Animated.timing(rocketY, {
-        toValue: -22, duration: 450,
-        easing: Easing.out(Easing.quad), useNativeDriver: true,
-      }),
-      Animated.timing(rocketY, {
-        toValue: -680, duration: 720,
-        easing: Easing.in(Easing.cubic), useNativeDriver: true,
-      }),
-    ]).start();
-
-    Animated.sequence([
-      Animated.delay(2100),
-      Animated.timing(screenOp, { toValue: 0, duration: 420, useNativeDriver: true }),
-    ]).start();
-
-    const timer = setTimeout(onDone, 2550);
-    return () => clearTimeout(timer);
-  }, [onDone]);
-
-  return (
-    <Animated.View style={[splS.root, { opacity: screenOp }]}>
-      <View style={splS.center}>
-        <Animated.Text style={[splS.title, { opacity: titleOp }]}>Redy</Animated.Text>
-        <Animated.Text style={[splS.tagline, { opacity: taglineOp }]}>
-          Your body. Your data. Your score.
-        </Animated.Text>
-
-        <View style={splS.rocketWrap}>
-          <Animated.View
-            style={[splS.glowHalo, { opacity: glowOp, transform: [{ translateY: rocketY }] }]}
-          />
-          <Animated.Text
-            style={[splS.rocket, { opacity: rocketOp, transform: [{ translateY: rocketY }] }]}
-          >
-            🚀
-          </Animated.Text>
-
-          <View style={splS.particleAnchor} pointerEvents="none">
-            {PARTICLES.map((p, i) => (
-              <TrailParticle
-                key={i}
-                delay={p.delay + 1000}
-                size={p.size}
-                offsetX={p.offsetX}
-              />
-            ))}
-          </View>
-        </View>
-      </View>
-    </Animated.View>
-  );
-}
-
-const splS = StyleSheet.create({
-  root: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: '#0a0f1e',
-    zIndex: 999,
-  },
-  center: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  title: {
-    fontSize: 72,
-    fontWeight: '900',
-    color: '#ffffff',
-    letterSpacing: -2.5,
-    marginBottom: 10,
-  },
-  tagline: {
-    fontSize: 14,
-    color: 'rgba(255,255,255,0.38)',
-    fontWeight: '500',
-    letterSpacing: 0.3,
-    marginBottom: 48,
-  },
-  rocketWrap: {
-    width: 80,
-    height: 80,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  glowHalo: {
-    position: 'absolute',
-    width: 70,
-    height: 70,
-    borderRadius: 35,
-    backgroundColor: 'rgba(74,144,226,0.18)',
-    shadowColor: ACCENT,
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.9,
-    shadowRadius: 28,
-  },
-  rocket: {
-    fontSize: 52,
-    lineHeight: 64,
-  },
-  particleAnchor: {
-    position: 'absolute',
-    top: 56,
-    width: 0,
-    height: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});
 
 // ─── Root Layout ───────────────────────────────────────────────────────────────
 
@@ -363,7 +150,7 @@ export default function RootLayout() {
             <Stack.Screen name="workout"         options={{ headerShown: false, gestureEnabled: true, animation: 'slide_from_right' }} />
           </Stack>
 
-          {!splashDone && <SplashOverlay onDone={handleSplashDone} />}
+          {!splashDone && <SplashIntro onDone={handleSplashDone} />}
 
           <StatusBar style="light" />
         </ThemeProvider>

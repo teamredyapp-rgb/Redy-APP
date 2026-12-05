@@ -116,6 +116,10 @@ npm run lint          # lint
 npx expo-doctor       # Expo project health check
 ```
 
+## Contributing
+
+Changes go through pull requests. Open a branch, push it, and request a review. `main` requires one approval before a pull request can be merged.
+
 ## Notes for contributors
 
 - **Never put secrets in the app.** Any environment variable starting with `EXPO_PUBLIC_` gets bundled into the app, where anyone can read it. Server-side keys belong in Supabase secrets. `.env.local` is git-ignored.

@@ -1,50 +1,130 @@
-# Welcome to your Expo app 👋
+# Redy
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Redy is a fitness app for iPhone and Android that brings training, nutrition and recovery together in one place. You log workouts, meals and daily check-ins, and Redy turns them into a daily score, XP and levels, streaks, and achievement badges.
 
-## Get started
+Built with Expo (React Native) and Supabase.
 
-1. Install dependencies
+## Features
 
-   ```bash
-   npm install
-   ```
+- **Home:** a daily gauge for each pillar (recovery, nutrition, training), daily goals that award XP, a "what affected your score" breakdown (sleep, protein, steps), and your weight and goal.
+- **Train:** quick-start workout kits, saved workouts, a Rookie Path plan, and recent sessions with full summaries.
+- **Workout logger:**
+  - Set types (warm-up, working set, drop set and others) and reps in reserve.
+  - Rest timers and personal-record alerts.
+  - Previous-session numbers shown as hints.
+  - Separate **left/right** tracking for one-arm and one-leg exercises.
+  - Custom exercises.
+  - Workouts survive the app closing, and the timer stays accurate while the phone is locked.
+- **Food:**
+  - Search the Open Food Facts database, or scan a barcode.
+  - Identify a meal from a photo (AI, through a server function).
+  - Favorites, recent foods, copying meals from another day, and browsing history.
+  - Calorie and macro targets calculated from your profile.
+- **Progress:** XP, level and rank; weight history chart; current streaks; pillar averages by week, month, 3 months and year; 46 achievement badges with the date each was earned.
+- **Accounts:** email and password, magic link, email verification and password reset, plus onboarding that sets your goals.
 
-2. Start the app
+## Tech stack
 
-   ```bash
-   npx expo start
-   ```
+| Area | Technology |
+|---|---|
+| App | Expo SDK 58, React Native 0.88, React 19, TypeScript |
+| Navigation | Expo Router, with a custom tab bar |
+| Animation | React Native Reanimated 4, React Native SVG |
+| Backend | Supabase: Postgres with Row Level Security, Auth, Edge Functions |
+| AI food recognition | Claude (Anthropic API), called only from a Supabase Edge Function |
+| Food database | Open Food Facts |
+| Steps | `expo-sensors` (pedometer) |
 
-In the output, you'll find options to open the app in a
+## Project structure
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```
+app/                      Screens (Expo Router: file name = route)
+  (tabs)/                 Home, Train, Food, Progress + custom tab bar (_layout.tsx)
+  workout.tsx             Live workout logger
+  exercise/[id].tsx       Exercise details
+  login, signup, …        Auth and onboarding screens
+components/               Shared UI (background, back button, toasts, keyboard Done bar)
+constants/exercises.ts    Built-in exercise library
+lib/
+  supabase.ts             Supabase client
+  database.ts             Table types and query helpers
+  workoutContext.tsx      Active workout state (timer, persistence, sets)
+  progressData.ts         History → stats, streaks, badges, charts (shared store)
+  nutritionTargets.ts     Calorie and macro target math
+  sets.ts                 Left/right (unilateral) set helpers
+  claude.ts               Calls the food-recognition Edge Function
+  schema.sql              Base database schema
+  migrations/             Database changes to run after schema.sql, in order
+supabase/functions/
+  identify-food/          Edge Function that sends food photos to Claude
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+## Getting started
 
-## Learn more
+### Requirements
 
-To learn more about developing your project with Expo, look at the following resources:
+- Node.js 20 or newer
+- The **Expo Go** app on your phone (from the App Store or Google Play), signed in to the same Expo account as the CLI
+- A Supabase project
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+### 1. Install
 
-## Join the community
+```bash
+npm install
+```
 
-Join our community of developers creating universal apps.
+### 2. Set up the database
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+In the Supabase dashboard, open **SQL Editor → New query** and run these files **in order**:
+
+1. `lib/schema.sql`: creates the tables.
+2. `lib/migrations/001_security_and_profile_columns.sql`: turns on Row Level Security so each user can only access their own data, and adds the profile columns.
+3. `lib/migrations/002_weight_logs.sql`: adds weight history.
+
+Each file is safe to run more than once.
+
+### 3. Point the app at your Supabase project
+
+Set `SUPABASE_URL` and `SUPABASE_ANON` in `lib/supabase.ts` to your project's values. You'll find them in **Project Settings → API**. The anon key is public by design; Row Level Security is what protects the data.
+
+### 4. Deploy the food-recognition function (optional)
+
+Photo food recognition needs an Anthropic API key. The key is stored **only** as a Supabase secret and is never built into the app.
+
+```bash
+npx supabase login
+npx supabase secrets set ANTHROPIC_API_KEY=your-key --project-ref <your-project-ref>
+npx supabase functions deploy identify-food --project-ref <your-project-ref>
+```
+
+The function only accepts requests from signed-in users. Redeploy it whenever you change `supabase/functions/identify-food/index.ts`.
+
+### 5. Run the app
+
+```bash
+npx expo login        # once — must match the account signed in to Expo Go
+npx expo start
+```
+
+Then scan the QR code with your phone's camera (iPhone), or open the project from **Development servers** in Expo Go.
+
+To check the code without running the app:
+
+```bash
+npx tsc --noEmit      # type check
+npm run lint          # lint
+npx expo-doctor       # Expo project health check
+```
+
+## Notes for contributors
+
+- **Never put secrets in the app.** Any environment variable starting with `EXPO_PUBLIC_` gets bundled into the app, where anyone can read it. Server-side keys belong in Supabase secrets. `.env.local` is git-ignored.
+- **Navigation:** import navigation helpers (`useIsFocused`, `ThemeProvider` and so on) from `expo-router`, not `@react-navigation/native`. The custom tab bar must switch tabs with the `navigateToTab` prop it receives, not `navigation.navigate`; on SDK 58 the old way freezes the app.
+- **Supabase auth listener:** don't `await` Supabase calls inside `onAuthStateChange`. That can deadlock the auth client. Defer the work, or navigate from the screen that triggered the sign-in.
+- **Stacked modals on iOS:** when closing a modal that sits on top of another one, wait for its `onDismiss` before closing or updating the one underneath. Closing both at once leaves a black screen.
+- **React Compiler** is currently turned off in `app.json` (`experiments.reactCompiler`). Test on a device before turning it back on.
+
+## Before releasing
+
+- [ ] Turn **Confirm email** back on in Supabase (**Authentication → Sign In / Providers → Email**) if it was disabled for development.
+- [ ] Create a development or production build with EAS. Expo Go is only for development.

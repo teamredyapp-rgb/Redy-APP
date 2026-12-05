@@ -1,3 +1,4 @@
+import { rememberEmail } from '@/lib/savedLogin';
 import { AppBackground } from '@/components/AppBackground';
 import { BreathingOrb } from '@/components/BreathingOrb';
 import { supabase } from '@/lib/supabase';
@@ -59,6 +60,7 @@ export default function SignupScreen() {
         );
         return;
       }
+      rememberEmail(email);
       if (data.session) {
         // Email confirmation disabled — user is immediately signed in
         router.replace('/onboarding');
@@ -122,6 +124,8 @@ export default function SignupScreen() {
                     onChangeText={t => { setEmail(t); setError(''); }}
                     placeholder="you@example.com"
                     placeholderTextColor="rgba(255,255,255,0.22)"
+                    textContentType="username"
+                    autoComplete="email"
                     keyboardType="email-address"
                     autoCapitalize="none"
                     autoCorrect={false}
@@ -144,6 +148,9 @@ export default function SignupScreen() {
                     onChangeText={t => { setPassword(t); setError(''); }}
                     placeholder="At least 8 characters"
                     placeholderTextColor="rgba(255,255,255,0.22)"
+                    textContentType="newPassword"
+                    autoComplete="new-password"
+                    passwordRules="minlength: 8;"
                     secureTextEntry={!showPw}
                     returnKeyType="next"
                     onSubmitEditing={() => cfRef.current?.focus()}
@@ -192,6 +199,8 @@ export default function SignupScreen() {
                     onChangeText={t => { setConfirm(t); setError(''); }}
                     placeholder="Repeat password"
                     placeholderTextColor="rgba(255,255,255,0.22)"
+                    textContentType="newPassword"
+                    autoComplete="new-password"
                     secureTextEntry={!showCf}
                     returnKeyType="done"
                     onSubmitEditing={handleSignUp}

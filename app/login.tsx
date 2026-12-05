@@ -1,3 +1,4 @@
+import { lastEmail, rememberEmail } from '@/lib/savedLogin';
 import { AppBackground } from '@/components/AppBackground';
 import { BreathingOrb } from '@/components/BreathingOrb';
 import { supabase } from '@/lib/supabase';
@@ -24,6 +25,11 @@ const RESEND_COOLDOWN = 60;
 
 export default function LoginScreen() {
   const [email,    setEmail]    = useState('');
+
+  // Pre-fill the last email used on this phone (password comes from iOS autofill)
+  useEffect(() => {
+    lastEmail().then(saved => { if (saved) setEmail(prev => prev || saved); });
+  }, []);
   const [password, setPassword] = useState('');
   const [loading,  setLoading]  = useState(false);
   const [error,    setError]    = useState('');
@@ -93,6 +99,7 @@ export default function LoginScreen() {
         await supabase.auth.signOut();
       }
       else if (data.user) {
+        rememberEmail(e);
         router.replace(await homeRouteFor(data.user.id));
       }
     } finally {
@@ -212,6 +219,8 @@ export default function LoginScreen() {
                     onChangeText={t => { setEmail(t); setError(''); setUnverifiedEmail(''); }}
                     placeholder="you@example.com"
                     placeholderTextColor="rgba(255,255,255,0.22)"
+                    textContentType="username"
+                    autoComplete="email"
                     keyboardType="email-address"
                     autoCapitalize="none"
                     autoCorrect={false}
@@ -234,6 +243,8 @@ export default function LoginScreen() {
                     onChangeText={t => { setPassword(t); setError(''); }}
                     placeholder="••••••••"
                     placeholderTextColor="rgba(255,255,255,0.22)"
+                    textContentType="password"
+                    autoComplete="current-password"
                     secureTextEntry={!showPw}
                     returnKeyType="done"
                     onSubmitEditing={handleSignIn}
@@ -325,6 +336,8 @@ export default function LoginScreen() {
                           onChangeText={t => { setMagicEmail(t); setMagicError(''); }}
                           placeholder="you@example.com"
                           placeholderTextColor="rgba(255,255,255,0.22)"
+                          textContentType="emailAddress"
+                          autoComplete="email"
                           keyboardType="email-address"
                           autoCapitalize="none"
                           autoCorrect={false}

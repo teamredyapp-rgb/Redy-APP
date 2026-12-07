@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<!-- Development only: the web app inside an iPhone 15 Pro frame (393x852 pt). Run `npm run web`, then open http://localhost:8081/phone.html
+     The app adds the safe areas itself when it runs in this frame (withPhoneFrameInsets in lib/devShortcuts.tsx). -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Redy on iPhone</title>
+  <style>
+    html, body { height: 100%; margin: 0; overflow: hidden; background: #e5e5ea; }
+    .phone {
+      position: fixed; top: 50%; left: 50%;
+      transform: translate(-50%, -50%) scale(var(--scale, 1));
+      padding: 14px;
+      border-radius: 69px;
+      background: #0b0b0c;
+      box-shadow: 0 0 0 3px #8a8780, 0 0 0 4px #55534f, 0 30px 60px rgba(0, 0, 0, 0.3);
+    }
+    .screen { position: relative; width: 393px; height: 852px; border-radius: 55px; overflow: hidden; background: #000; }
+    iframe { display: block; width: 100%; height: 100%; border: 0; }
+    .status, .island, .home { position: absolute; pointer-events: none; }
+    .status {
+      top: 11px; left: 0; right: 0; height: 37px;
+      display: flex; justify-content: space-between; align-items: center;
+      color: #fff; font: 600 17px -apple-system, "SF Pro Text", "Segoe UI", sans-serif;
+    }
+    .status > span { width: 133.5px; display: flex; justify-content: center; align-items: center; gap: 6px; }
+    .island { top: 11px; left: 133.5px; width: 126px; height: 37px; border-radius: 18.5px; background: #000; }
+    .home { bottom: 8px; left: 129.5px; width: 134px; height: 5px; border-radius: 2.5px; background: #fff; }
+  </style>
+</head>
+<body>
+  <div class="phone">
+    <div class="screen">
+      <iframe src="/" title="Redy"></iframe>
+      <div class="status">
+        <span>9:41</span>
+        <span>
+          <svg width="18" height="12" viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+          <svg width="17" height="12" viewBox="0 0 17 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M1.4 4.4a10 10 0 0 1 14.2 0M4 7a6.3 6.3 0 0 1 9 0"/><circle cx="8.5" cy="10" r="1.4" fill="currentColor" stroke="none"/></svg>
+          <svg width="27" height="13" viewBox="0 0 27 13" fill="currentColor"><rect x="0.5" y="0.5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity="0.4"/><rect x="2.5" y="2.5" width="19" height="8" rx="2"/><path d="M25 4.5v4a2 2 0 0 0 0-4z" opacity="0.4"/></svg>
+        </span>
+      </div>
+      <div class="island"></div>
+      <div class="home"></div>
+    </div>
+  </div>
+  <script>
+    const phone = document.querySelector('.phone');
+
+    function fit() {
+      const scale = Math.min(1, (innerHeight - 32) / phone.offsetHeight, (innerWidth - 32) / phone.offsetWidth);
+      phone.style.setProperty('--scale', scale);
+    }
+    addEventListener('resize', fit);
+    fit();
+  </script>
+</body>
+</html>

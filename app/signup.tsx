@@ -1,4 +1,5 @@
 import { rememberEmail } from '@/lib/savedLogin';
+import { enterGuestMode } from '@/lib/accountGate';
 import { AppBackground } from '@/components/AppBackground';
 import { BreathingOrb } from '@/components/BreathingOrb';
 import { supabase } from '@/lib/supabase';
@@ -251,6 +252,15 @@ export default function SignupScreen() {
                 <Text style={s.footerLink}>Sign In</Text>
               </Pressable>
             </View>
+
+            {/* Browse first, sign up later */}
+            <Pressable
+              style={({ pressed }) => [s.guestBtn, pressed && { opacity: 0.6 }]}
+              onPress={enterGuestMode}
+            >
+              <Text style={s.guestText}>Explore without an account</Text>
+              <Ionicons name="arrow-forward" size={14} color="rgba(255,255,255,0.40)" />
+            </Pressable>
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>
@@ -270,7 +280,7 @@ const s = StyleSheet.create({
     letterSpacing: -1.5, marginTop: -8,
   },
   tagline: {
-    fontSize: 13, color: 'rgba(255,255,255,0.35)', fontWeight: '500',
+    fontSize: 13, color: 'rgba(255,255,255,0.50)', fontWeight: '500',
     letterSpacing: 0.2, marginTop: 4,
   },
 
@@ -280,7 +290,7 @@ const s = StyleSheet.create({
     padding: 24, overflow: 'hidden', marginTop: 8,
   },
   cardTitle:    { fontSize: 22, fontWeight: '800', color: '#ffffff', marginBottom: 4 },
-  cardSubtitle: { fontSize: 14, color: 'rgba(255,255,255,0.40)', marginBottom: 20 },
+  cardSubtitle: { fontSize: 14, color: 'rgba(255,255,255,0.60)', marginBottom: 20 },
 
   errorBox: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
@@ -292,7 +302,7 @@ const s = StyleSheet.create({
 
   inputGroup: { marginBottom: 16 },
   inputLabel: {
-    fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.30)',
+    fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.50)',
     letterSpacing: 1.4, marginBottom: 8,
   },
   inputWrap: {
@@ -303,12 +313,12 @@ const s = StyleSheet.create({
   },
   inputWrapError: { borderColor: 'rgba(255,107,107,0.50)' },
   inputIcon: { marginRight: 10 },
-  input: { flex: 1, fontSize: 15, color: '#ffffff', padding: 0 },
+  input: { flex: 1, minWidth: 0, fontSize: 15, color: '#ffffff', padding: 0 },
   eyeBtn: { padding: 4, marginLeft: 6 },
 
   strengthRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 8 },
   strengthBar: { flex: 1, height: 3, borderRadius: 2 },
-  strengthLabel: { fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.35)', marginLeft: 4 },
+  strengthLabel: { fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.50)', marginLeft: 4 },
 
   matchError: { fontSize: 11, color: '#ff6b6b', fontWeight: '600', marginTop: 5 },
 
@@ -322,11 +332,13 @@ const s = StyleSheet.create({
   createBtnText: { fontSize: 16, fontWeight: '800', color: '#ffffff' },
 
   terms: {
-    fontSize: 11, color: 'rgba(255,255,255,0.22)', textAlign: 'center',
+    fontSize: 11, color: 'rgba(255,255,255,0.50)', textAlign: 'center',
     marginTop: 16, lineHeight: 16,
   },
 
   footer: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', paddingTop: 24 },
-  footerText: { fontSize: 14, color: 'rgba(255,255,255,0.40)' },
+  footerText: { fontSize: 14, color: 'rgba(255,255,255,0.60)' },
   footerLink: { fontSize: 14, color: BLUE, fontWeight: '700' },
+  guestBtn:   { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 16, marginTop: 4 },
+  guestText:  { fontSize: 14, color: 'rgba(255,255,255,0.60)', fontWeight: '600' },
 });

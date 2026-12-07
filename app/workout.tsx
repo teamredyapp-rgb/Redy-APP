@@ -19,6 +19,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Reanimated, { ZoomIn } from 'react-native-reanimated';
 
 import { AppBackground } from '@/components/AppBackground';
 import { BackButton } from '@/components/BackButton';
@@ -48,6 +49,15 @@ import {
 import { useFavorites } from '@/lib/useFavorites';
 import { formatSet, setVolume, topWeight } from '@/lib/sets';
 import { useAuth } from '@/lib/authContext';
+import { requireAccount } from '@/lib/accountGate';
+import { LinkUpBar, PartnerToast } from '@/components/LinkUpBar';
+import { EdgeGlow } from '@/components/EdgeGlow';
+import { groupTheme } from '@/constants/social';
+import {
+  bestByExercise, finishLinkUp, liveStats, postLinkUpEvent, sessionBest, setActiveLinkUp,
+  updateMyStats, useActiveLinkUp, useLinkUpLive, type LinkUpEvent,
+} from '@/lib/linkUp';
+import { refreshProgress, useProgress } from '@/lib/progressData';
 
 // ─── Constants ─────────────────────────────────────────────────────────────────
 
@@ -178,13 +188,13 @@ const stmS = StyleSheet.create({
     borderRadius: 22, borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)',
     paddingTop: 16, paddingBottom: 8, overflow: 'hidden',
   },
-  title:    { fontSize: 13, fontWeight: '700', color: 'rgba(255,255,255,0.35)', letterSpacing: 1.4, marginBottom: 8, paddingHorizontal: 18 },
+  title:    { fontSize: 13, fontWeight: '700', color: 'rgba(255,255,255,0.50)', letterSpacing: 1.4, marginBottom: 8, paddingHorizontal: 18 },
   row:      { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 13, paddingHorizontal: 18 },
   badge:    { width: 40, height: 40, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   badgeText:{ fontSize: 12, fontWeight: '800', letterSpacing: 0.3 },
   rowInfo:  { flex: 1 },
   rowLabel: { fontSize: 15, fontWeight: '700', color: '#ffffff' },
-  rowDesc:  { fontSize: 12, color: 'rgba(255,255,255,0.38)', marginTop: 2 },
+  rowDesc:  { fontSize: 12, color: 'rgba(255,255,255,0.60)', marginTop: 2 },
   cancelRow: {
     alignItems: 'center', paddingVertical: 14, marginTop: 4,
     borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.10)',
@@ -254,7 +264,7 @@ const rirInfoS = StyleSheet.create({
   headerRow:  { flexDirection: 'row', alignItems: 'center', marginBottom: 6 },
   title:      { flex: 1, fontSize: 16, fontWeight: '800', color: '#ffffff' },
   closeBtn:   { padding: 4 },
-  subtitle:   { fontSize: 13, color: 'rgba(255,255,255,0.45)', marginBottom: 16, lineHeight: 18 },
+  subtitle:   { fontSize: 13, color: 'rgba(255,255,255,0.60)', marginBottom: 16, lineHeight: 18 },
   list:       { gap: 10, marginBottom: 16 },
   listRow:    { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   numBadge: {
@@ -320,11 +330,11 @@ function RIRRow({
 const rirS = StyleSheet.create({
   row:       { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, paddingHorizontal: 10 },
   labelWrap: { flexDirection: 'row', alignItems: 'center', gap: 3, width: 36 },
-  label:     { fontSize: 10, fontWeight: '800', color: 'rgba(255,255,255,0.28)', letterSpacing: 1 },
+  label:     { fontSize: 10, fontWeight: '800', color: 'rgba(255,255,255,0.50)', letterSpacing: 1 },
   dots:      { flexDirection: 'row', gap: 5 },
   dot:       { width: 28, height: 28, borderRadius: 14, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   dotText:   { fontSize: 11, fontWeight: '700' },
-  desc:      { flex: 1, fontSize: 11, color: 'rgba(255,255,255,0.32)', fontWeight: '600', textAlign: 'right' },
+  desc:      { flex: 1, fontSize: 11, color: 'rgba(255,255,255,0.50)', fontWeight: '600', textAlign: 'right' },
 });
 
 /** Heaviest weight in a set, counting the right side for one-sided exercises. */
@@ -469,6 +479,7 @@ function SetRow({
         {!set.done && (
           <Pressable
             style={({ pressed }) => [srS.deleteBtn, pressed && { opacity: 0.5 }]}
+            hitSlop={6}
             onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onDelete(); }}
           >
             <Ionicons name="trash-outline" size={13} color="rgba(255,255,255,0.22)" />
@@ -490,11 +501,13 @@ function SetRow({
           accessibilityRole="button"
           accessibilityLabel={set.done ? 'Mark set as not done' : 'Mark set as done'}
         >
-          <Ionicons
-            name={set.done ? 'checkmark' : 'checkmark-outline'}
-            size={20}
-            color={set.done ? '#ffffff' : 'rgba(255,255,255,0.30)'}
-          />
+          {set.done ? (
+            <Reanimated.View key="done" entering={ZoomIn.springify().damping(11).stiffness(260)}>
+              <Ionicons name="checkmark" size={22} color="#ffffff" />
+            </Reanimated.View>
+          ) : (
+            <Ionicons name="checkmark-outline" size={20} color="rgba(255,255,255,0.55)" />
+          )}
         </Pressable>
       </View>
 
@@ -516,13 +529,13 @@ const srS = StyleSheet.create({
     paddingHorizontal: 10, paddingTop: 10, paddingBottom: 10,
   },
   rowDone:    { borderColor: 'rgba(62,207,142,0.25)', backgroundColor: 'rgba(62,207,142,0.06)' },
-  setNum:     { width: 16, fontSize: 12, fontWeight: '700', color: 'rgba(255,255,255,0.28)', textAlign: 'center' },
+  setNum:     { width: 16, fontSize: 12, fontWeight: '700', color: 'rgba(255,255,255,0.50)', textAlign: 'center' },
   typeBadge:  { width: 38, height: 34, borderRadius: 10, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   typeText:   { fontSize: 11, fontWeight: '800', letterSpacing: 0.3 },
 
   weightCol:  { flex: 1, alignItems: 'center', gap: 2 },
-  prBadge:    { fontSize: 9, fontWeight: '800', color: '#00c853', letterSpacing: 0.4 },
-  prMatch:    { fontSize: 9, fontWeight: '700', color: 'rgba(255,255,255,0.45)', letterSpacing: 0.4 },
+  prBadge:    { fontSize: 10, fontWeight: '800', color: '#00c853', letterSpacing: 0.4 },
+  prMatch:    { fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.60)', letterSpacing: 0.4 },
   inputLine:  { flexDirection: 'row', alignItems: 'baseline', gap: 2 },
 
   repsCol:    { flex: 1, alignItems: 'center' },
@@ -537,17 +550,17 @@ const srS = StyleSheet.create({
   sideReps:   { flex: 1, alignItems: 'center' },
 
   input:      { minWidth: 36, fontSize: 20, fontWeight: '800', color: '#ffffff', textAlign: 'center', padding: 0 },
-  inputDone:  { color: 'rgba(255,255,255,0.45)' },
-  inputUnit:  { fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.28)' },
+  inputDone:  { color: 'rgba(255,255,255,0.60)' },
+  inputUnit:  { fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.50)' },
 
   restWrap:   { width: 38, alignItems: 'center' },
   restText:   { fontSize: 11, fontWeight: '700', color: '#ffd93d' },
   doneLabel:  { fontSize: 10, fontWeight: '700', color: '#3ecf8e' },
 
-  deleteBtn:  { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
+  deleteBtn:  { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
 
   checkBtn: {
-    width: 36, height: 36, borderRadius: 18,
+    width: 40, height: 40, borderRadius: 20,
     backgroundColor: 'rgba(255,255,255,0.06)',
     borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.18)',
     alignItems: 'center', justifyContent: 'center',
@@ -564,7 +577,7 @@ const srS = StyleSheet.create({
 function ExerciseBlock({
   ex,
   onSetUpdate, onSetDelete, onSetComplete, onSetTypePress, onAddSet, onRemoveExercise, onPR,
-  onToggleUnilateral,
+  onToggleUnilateral, outline,
 }: {
   ex:               WorkoutExercise;
   onSetUpdate:      (setId: string, changes: Partial<WorkSet>) => void;
@@ -575,6 +588,8 @@ function ExerciseBlock({
   onRemoveExercise: () => void;
   onPR?:            (exerciseName: string, diff: string) => void;
   onToggleUnilateral: () => void;
+  /** Link Up group colour for the card's outline. */
+  outline?: string;
 }) {
   const unilateral = !!ex.unilateral;
   const color     = MUSCLE_COLOR[ex.muscle] ?? '#4a90e2';
@@ -589,6 +604,8 @@ function ExerciseBlock({
 
   const handleSetComplete = (setId: string) => {
     const set = ex.sets.find(s => s.id === setId);
+    const lastOne = ex.sets.filter(s => !s.done).length === 1 && set && !set.done;
+    if (lastOne) setTimeout(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy), 120);
     if (set && onPR) {
       const w       = topWeight(set.weight, unilateral ? (set.rWeight || set.weight) : undefined);
       const refBest = Math.max(bestCompletedWeight, templatePrevWeight);
@@ -609,7 +626,9 @@ function ExerciseBlock({
   const hasPrevRef = ex.prevWeight || ex.prevReps;
 
   return (
-    <View style={ebS.block}>
+    <View style={[ebS.block, outline ? {
+      borderColor: outline + '80', shadowColor: outline, shadowOpacity: 0.35, shadowRadius: 12, shadowOffset: { width: 0, height: 0 },
+    } : null]}>
       <View style={ebS.header}>
         <View style={[ebS.muscleDot, { backgroundColor: color }]} />
         <View style={ebS.headerInfo}>
@@ -705,13 +724,13 @@ const ebS = StyleSheet.create({
   headerInfo: { flex: 1 },
   name:       { fontSize: 16, fontWeight: '800', color: '#ffffff' },
   muscle:     { fontSize: 11, fontWeight: '700', marginTop: 1 },
-  prevRef:    { fontSize: 10, color: 'rgba(255,255,255,0.30)', marginTop: 3, fontWeight: '600' },
-  setCount:   { fontSize: 12, fontWeight: '700', color: 'rgba(255,255,255,0.35)', marginTop: 2 },
+  prevRef:    { fontSize: 10, color: 'rgba(255,255,255,0.50)', marginTop: 3, fontWeight: '600' },
+  setCount:   { fontSize: 12, fontWeight: '700', color: 'rgba(255,255,255,0.50)', marginTop: 2 },
   sideToggle: {
     paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, marginTop: 1,
     borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', backgroundColor: 'rgba(255,255,255,0.04)',
   },
-  sideToggleText: { fontSize: 10, fontWeight: '800', letterSpacing: 0.6, color: 'rgba(255,255,255,0.40)' },
+  sideToggleText: { fontSize: 10, fontWeight: '800', letterSpacing: 0.6, color: 'rgba(255,255,255,0.60)' },
   removeBtn: {
     width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center',
     backgroundColor: 'rgba(255,255,255,0.06)',
@@ -720,7 +739,7 @@ const ebS = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: 7,
     paddingHorizontal: 10, paddingBottom: 6,
   },
-  colLabel:   { fontSize: 9, fontWeight: '700', color: 'rgba(255,255,255,0.20)', letterSpacing: 1, textAlign: 'center' },
+  colLabel:   { fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.50)', letterSpacing: 1, textAlign: 'center' },
   setList:    { paddingHorizontal: 8, gap: 4 },
   addSetBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
@@ -860,7 +879,7 @@ const cemS = StyleSheet.create({
     padding: 24, paddingBottom: 40,
   },
   title:        { fontSize: 18, fontWeight: '800', color: '#ffffff', marginBottom: 20 },
-  fieldLabel:   { fontSize: 11, fontWeight: '700', color: 'rgba(255,255,255,0.35)', letterSpacing: 1.2, marginBottom: 8 },
+  fieldLabel:   { fontSize: 11, fontWeight: '700', color: 'rgba(255,255,255,0.50)', letterSpacing: 1.2, marginBottom: 8 },
   input: {
     backgroundColor: 'rgba(255,255,255,0.07)',
     borderRadius: 14, borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)',
@@ -1013,7 +1032,7 @@ function ExercisePicker({
                     exercise={ex}
                     isFavorite
                     onAdd={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); onAdd(ex); }}
-                    onToggleFavorite={() => onToggleFavorite(ex.id)}
+                    onToggleFavorite={pickerUserId ? () => onToggleFavorite(ex.id) : undefined}
                   />
                 ))}
                 <View style={epS.divider} />
@@ -1035,7 +1054,7 @@ function ExercisePicker({
                   exercise={ex}
                   isFavorite={favorites.has(ex.id)}
                   onAdd={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); onAdd(ex); }}
-                  onToggleFavorite={() => onToggleFavorite(ex.id)}
+                  onToggleFavorite={pickerUserId ? () => onToggleFavorite(ex.id) : undefined}
                 />
               ))
             )}
@@ -1043,7 +1062,10 @@ function ExercisePicker({
             {/* Create custom exercise */}
             <Pressable
               style={({ pressed }) => [epS.createBtn, pressed && { opacity: 0.75 }]}
-              onPress={() => setCreateVisible(true)}
+              onPress={() => {
+                if (!pickerUserId) { onClose(); requireAccount(pickerUserId, 'exercise', { afterModal: true }); return; }
+                setCreateVisible(true);
+              }}
             >
               <Ionicons name="add-circle-outline" size={20} color="#a78bfa" />
               <Text style={epS.createText}>Create Custom Exercise</Text>
@@ -1081,7 +1103,7 @@ function PickerRow({
   exercise, isFavorite, onAdd, onToggleFavorite,
 }: {
   exercise: Exercise; isFavorite: boolean;
-  onAdd: () => void; onToggleFavorite: () => void;
+  onAdd: () => void; onToggleFavorite?: () => void;
 }) {
   const muscleColor = MUSCLE_COLOR[exercise.muscle];
   const diffColor   = DIFF_COLOR[exercise.difficulty];
@@ -1108,16 +1130,18 @@ function PickerRow({
           ) : null}
         </View>
       </View>
-      <Pressable
-        style={prS.heartBtn}
-        onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onToggleFavorite(); }}
-      >
-        <Ionicons
-          name={isFavorite ? 'heart' : 'heart-outline'}
-          size={20}
-          color={isFavorite ? '#ff6b6b' : 'rgba(255,255,255,0.28)'}
-        />
-      </Pressable>
+      {onToggleFavorite && (
+        <Pressable
+          style={prS.heartBtn}
+          onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onToggleFavorite(); }}
+        >
+          <Ionicons
+            name={isFavorite ? 'heart' : 'heart-outline'}
+            size={20}
+            color={isFavorite ? '#ff6b6b' : 'rgba(255,255,255,0.28)'}
+          />
+        </Pressable>
+      )}
       <Pressable style={prS.addBtn} onPress={onAdd}>
         <Ionicons name="add" size={20} color="#4a90e2" />
       </Pressable>
@@ -1143,10 +1167,10 @@ const epS = StyleSheet.create({
   scroll:        { flex: 1 },
   scrollContent: { paddingHorizontal: 16, paddingBottom: 40 },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8, marginTop: 4 },
-  sectionTitle:  { fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.28)', letterSpacing: 1.5 },
+  sectionTitle:  { fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.50)', letterSpacing: 1.5 },
   divider:       { height: 1, backgroundColor: 'rgba(255,255,255,0.07)', marginVertical: 12 },
   empty:         { alignItems: 'center', paddingVertical: 60, gap: 12 },
-  emptyText:     { fontSize: 14, color: 'rgba(255,255,255,0.25)' },
+  emptyText:     { fontSize: 14, color: 'rgba(255,255,255,0.50)' },
   createBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10,
     marginTop: 20, paddingVertical: 16,
@@ -1170,7 +1194,7 @@ const prS = StyleSheet.create({
   muscleTagText: { fontSize: 10, fontWeight: '700' },
   diffTag:       { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 20 },
   diffTagText:   { fontSize: 10, fontWeight: '600' },
-  secondary:     { fontSize: 10, color: 'rgba(255,255,255,0.30)' },
+  secondary:     { fontSize: 10, color: 'rgba(255,255,255,0.50)' },
   customTag:     { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 20, backgroundColor: 'rgba(167,139,250,0.18)' },
   customTagText: { fontSize: 10, fontWeight: '700', color: '#a78bfa' },
   heartBtn:      { padding: 8 },
@@ -1427,16 +1451,16 @@ const smS = StyleSheet.create({
   },
   statGroup: { flex: 1, alignItems: 'center', paddingVertical: 14, position: 'relative' },
   statVal:   { fontSize: 16, fontWeight: '800', color: '#ffffff', marginBottom: 3 },
-  statLabel: { fontSize: 9, color: 'rgba(255,255,255,0.35)', fontWeight: '600', letterSpacing: 0.5 },
+  statLabel: { fontSize: 10, color: 'rgba(255,255,255,0.50)', fontWeight: '600', letterSpacing: 0.5 },
   statDiv:   { position: 'absolute', right: 0, top: '15%', bottom: '15%', width: 1, backgroundColor: 'rgba(255,255,255,0.08)' },
 
-  funCompare: { fontSize: 13, color: 'rgba(255,255,255,0.40)', textAlign: 'center', marginBottom: 10, fontStyle: 'italic' },
+  funCompare: { fontSize: 13, color: 'rgba(255,255,255,0.60)', textAlign: 'center', marginBottom: 10, fontStyle: 'italic' },
 
   restRow:  { flexDirection: 'row', alignItems: 'center', gap: 6, justifyContent: 'center', marginBottom: 24 },
-  restText: { fontSize: 12, color: 'rgba(255,255,255,0.35)', fontWeight: '600' },
+  restText: { fontSize: 12, color: 'rgba(255,255,255,0.50)', fontWeight: '600' },
 
   breakdownTitle: {
-    fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.28)',
+    fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.50)',
     letterSpacing: 1.5, marginBottom: 12,
   },
   exCard: {
@@ -1448,9 +1472,9 @@ const smS = StyleSheet.create({
   exDot:     { width: 8, height: 8, borderRadius: 4 },
   exName:    { flex: 1, fontSize: 14, fontWeight: '800', color: '#ffffff' },
   exMuscle:  { fontSize: 11, fontWeight: '700' },
-  noSets:    { fontSize: 12, color: 'rgba(255,255,255,0.22)', fontStyle: 'italic' },
+  noSets:    { fontSize: 12, color: 'rgba(255,255,255,0.50)', fontStyle: 'italic' },
   setLine:   { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
-  setLineNum:   { fontSize: 11, fontWeight: '700', color: 'rgba(255,255,255,0.25)', width: 16, textAlign: 'center' },
+  setLineNum:   { fontSize: 11, fontWeight: '700', color: 'rgba(255,255,255,0.50)', width: 16, textAlign: 'center' },
   setLineVal:   { flex: 1, fontSize: 13, fontWeight: '700', color: 'rgba(255,255,255,0.70)' },
   setLineValPR: { color: '#3ecf8e' },
   prTag: {
@@ -1487,7 +1511,7 @@ const smS = StyleSheet.create({
     padding: 24, width: '100%',
   },
   tplSheetTitle: { fontSize: 18, fontWeight: '800', color: '#ffffff', marginBottom: 18 },
-  tplSheetLabel: { fontSize: 11, fontWeight: '700', color: 'rgba(255,255,255,0.35)', letterSpacing: 1.2, marginBottom: 8 },
+  tplSheetLabel: { fontSize: 11, fontWeight: '700', color: 'rgba(255,255,255,0.50)', letterSpacing: 1.2, marginBottom: 8 },
   tplInput: {
     backgroundColor: 'rgba(255,255,255,0.07)',
     borderRadius: 14, borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)',
@@ -1581,6 +1605,54 @@ export default function WorkoutScreen() {
     prTimerRef.current = setTimeout(() => setPrToast(null), 3200);
   }, []);
 
+  // ── Link Up (live partner workout) ───────────────────────────────────────
+  const linkUp = useActiveLinkUp();
+  const lsid   = linkUp?.sessionId ?? null;
+
+  // PRs in a Link Up = beating your own logged history, so load it
+  const { data: progressData } = useProgress();
+  useEffect(() => { if (lsid && uid) void refreshProgress(uid); }, [lsid, uid]);
+  const prHistory = useMemo(() => bestByExercise(progressData?.workouts ?? []), [progressData?.workouts]);
+
+  const [partnerToast, setPartnerToast] = useState<LinkUpEvent | null>(null);
+  const [flareKey, setFlareKey] = useState(0);
+  const onPartnerEvent = useCallback((e: LinkUpEvent) => {
+    if (e.kind === 'set') return; // sets show quietly in the bar
+    if (e.kind === 'pr' || e.kind === 'hype') setFlareKey(k => k + 1);
+    Haptics.notificationAsync(
+      e.kind === 'pr' ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Warning,
+    );
+    setPartnerToast(e);
+  }, []);
+  const live = useLinkUpLive(lsid, uid, onPartnerEvent);
+  // Blue for you + one partner, green for three or more
+  const theme = lsid ? groupTheme(Math.max(live.members.length, 2)) : null;
+
+  // Keep my running totals in the session so partners see them
+  useEffect(() => {
+    if (!lsid || !uid) return;
+    const t = setTimeout(() => { updateMyStats(lsid, uid, liveStats(exercises, prHistory)).catch(() => {}); }, 1200);
+    return () => clearTimeout(t);
+  }, [exercises, lsid, uid, prHistory]);
+
+  const handleSetComplete = useCallback((ex: WorkoutExercise, setId: string) => {
+    const set = ex.sets.find(s => s.id === setId);
+    completeSet(ex.uid, setId);
+    if (!lsid || !uid || !set || set.done) return;
+
+    const w    = topWeight(set.weight, ex.unilateral ? (set.rWeight || set.weight) : undefined);
+    const reps = set.reps || set.rReps || '0';
+    postLinkUpEvent(lsid, uid, 'set', { exercise: ex.name, weight: w, reps }).catch(() => {});
+
+    const before = Math.max(prHistory.get(ex.name.toLowerCase()) ?? 0, sessionBest(ex));
+    const isPR   = (prHistory.get(ex.name.toLowerCase()) ?? 0) > 0 && w > before && (parseInt(reps) || 0) > 0;
+    if (isPR) {
+      setFlareKey(k => k + 1);
+      handlePR(ex.name, String(Math.round((w - before) * 10) / 10));
+      postLinkUpEvent(lsid, uid, 'pr', { exercise: ex.name, weight: w, reps }).catch(() => {});
+    }
+  }, [completeSet, lsid, uid, prHistory, handlePR]);
+
   // Ref to guard the startup effect running once
   const startedRef = useRef(false);
 
@@ -1622,9 +1694,14 @@ export default function WorkoutScreen() {
   }, [typeMenuTarget, exercises]);
 
   const totalSets = exercises.reduce((a, ex) => a + ex.sets.filter(s => s.done).length, 0);
+  const liveVolume = exercises.reduce((sum, ex) => sum + ex.sets.filter(s => s.done).reduce((v, set) =>
+    v + setVolume(set.weight, set.reps, ex.unilateral ? set.rWeight : undefined, ex.unilateral ? set.rReps : undefined), 0), 0);
 
   // ── Finish workout ─────────────────────────────────────────────────────────
   const handleFinish = useCallback(() => {
+    // Guests can try the full logger; saving it is what needs an account.
+    // The workout stays on the device, so nothing is lost while they sign up.
+    if (!uid && exercises.length > 0) { requireAccount(uid, 'workout'); return; }
     const completedCount = exercises.reduce((a, ex) => a + ex.sets.filter(s => s.done).length, 0);
 
     const doFinish = async () => {
@@ -1661,7 +1738,7 @@ export default function WorkoutScreen() {
 
       if (!uid) {
         savingRef.current = false;
-        Alert.alert('Not signed in', 'Sign in again to save this workout. It will stay on this device until then.');
+        requireAccount(uid, 'workout');
         return;
       }
 
@@ -1690,6 +1767,15 @@ export default function WorkoutScreen() {
             });
           // Progress hints are a bonus — never fail the save over them
           await updateTemplateProgress(templateId, updates).catch(() => {});
+        }
+
+        // Link Up: report in, claim bonus XP, and show the group summary instead
+        if (lsid) {
+          await finishLinkUp(lsid, uid, liveStats(exercises, prHistory)).catch(() => 0);
+          setActiveLinkUp(null);
+          endWorkout();
+          router.replace({ pathname: '/partner/summary', params: { id: lsid } });
+          return;
         }
 
         setSummaryData({ exercises: [...exercises], seconds, workoutName: name, totalVolume });
@@ -1724,7 +1810,7 @@ export default function WorkoutScreen() {
         },
       ],
     );
-  }, [exercises, getElapsed, workoutName, templateId, endWorkout, uid]);
+  }, [exercises, getElapsed, workoutName, templateId, endWorkout, uid, lsid, prHistory]);
 
   // ── Back button ────────────────────────────────────────────────────────────
   const handleBack = useCallback(() => {
@@ -1755,6 +1841,9 @@ export default function WorkoutScreen() {
       <AppBackground />
       <KeyboardDoneBar />
       {prToast && <PRToast key={prToast.key} name={prToast.name} diff={prToast.diff} />}
+      {partnerToast && (
+        <PartnerToast key={partnerToast.id} event={partnerToast} card={live.cards.get(partnerToast.user_id)} />
+      )}
 
       <ExercisePicker
         visible={pickerVisible}
@@ -1798,17 +1887,24 @@ export default function WorkoutScreen() {
           {[
             { num: exercises.length,     label: 'Exercises' },
             { num: totalSets,            label: 'Sets done' },
-            { num: null,                 label: 'Duration'  },
+            { num: fmtVolume(liveVolume), label: 'Volume'   },
           ].map((item, i, arr) => (
             <View key={item.label} style={ws.statGroup}>
-              {item.num === null
-                ? <WorkoutClock style={ws.statNum} />
-                : <Text style={ws.statNum}>{item.num}</Text>}
+              <Text style={ws.statNum} numberOfLines={1} adjustsFontSizeToFit>{item.num}</Text>
               <Text style={ws.statLabel}>{item.label}</Text>
               {i < arr.length - 1 && <View style={ws.statDiv} />}
             </View>
           ))}
         </View>
+
+        {!!lsid && !!uid && (
+          <LinkUpBar
+            live={live}
+            myId={uid}
+            accent={theme?.color}
+            onHype={() => { postLinkUpEvent(lsid, uid, 'hype').catch(() => {}); }}
+          />
+        )}
 
         <ScrollView
           style={ws.scroll}
@@ -1830,12 +1926,13 @@ export default function WorkoutScreen() {
                 ex={ex}
                 onSetUpdate={(setId, changes) => updateSet(ex.uid, setId, changes)}
                 onSetDelete={setId => deleteSet(ex.uid, setId)}
-                onSetComplete={setId => completeSet(ex.uid, setId)}
+                onSetComplete={setId => handleSetComplete(ex, setId)}
                 onSetTypePress={setId => setTypeMenuTarget({ exerciseUid: ex.uid, setId })}
                 onAddSet={() => addSet(ex.uid)}
                 onRemoveExercise={() => removeExercise(ex.uid)}
                 onToggleUnilateral={() => toggleUnilateral(ex.uid)}
-                onPR={handlePR}
+                onPR={lsid ? undefined : handlePR}
+                outline={theme?.color}
               />
             ))
           )}
@@ -1861,6 +1958,8 @@ export default function WorkoutScreen() {
           </Pressable>
         </ScrollView>
       </SafeAreaView>
+
+      {theme && <EdgeGlow colors={theme.shades} flareKey={flareKey} />}
     </View>
   );
 }
@@ -1891,16 +1990,16 @@ const ws = StyleSheet.create({
     borderRadius: 18, marginHorizontal: 16, marginBottom: 14, overflow: 'hidden',
   },
   statGroup:  { flex: 1, alignItems: 'center', paddingVertical: 13, position: 'relative' },
-  statNum:    { fontSize: 20, fontWeight: '800', color: '#ffffff', marginBottom: 3 },
-  statLabel:  { fontSize: 10, color: 'rgba(255,255,255,0.35)', fontWeight: '600', letterSpacing: 0.3 },
+  statNum:    { fontSize: 20, fontWeight: '800', color: '#ffffff', marginBottom: 3, fontVariant: ['tabular-nums'] },
+  statLabel:  { fontSize: 11, color: 'rgba(255,255,255,0.55)', fontWeight: '600', letterSpacing: 0.3 },
   statDiv: {
     position: 'absolute', right: 0, top: '20%', bottom: '20%',
     width: 1, backgroundColor: 'rgba(255,255,255,0.08)',
   },
 
   emptyState:  { alignItems: 'center', paddingTop: 60, paddingBottom: 20, gap: 10 },
-  emptyTitle:  { fontSize: 17, fontWeight: '700', color: 'rgba(255,255,255,0.30)' },
-  emptyHint:   { fontSize: 13, color: 'rgba(255,255,255,0.18)' },
+  emptyTitle:  { fontSize: 17, fontWeight: '700', color: 'rgba(255,255,255,0.50)' },
+  emptyHint:   { fontSize: 13, color: 'rgba(255,255,255,0.50)' },
 
   addExBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 12,

@@ -175,7 +175,7 @@ const s = StyleSheet.create({
   scroll: { flex: 1 },
   content: { paddingHorizontal: 20, paddingBottom: 56 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  notFound: { color: 'rgba(255,255,255,0.4)', fontSize: 16 },
+  notFound: { color: 'rgba(255,255,255,0.60)', fontSize: 16 },
 
   header: {
     flexDirection: 'row', alignItems: 'center',
@@ -201,11 +201,11 @@ const s = StyleSheet.create({
   muscleBadgeText: { fontSize: 11, fontWeight: '700', letterSpacing: 0.4 },
   diffBadge:      { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 20 },
   diffBadgeText:  { fontSize: 11, fontWeight: '600' },
-  secondary:      { fontSize: 12, color: 'rgba(255,255,255,0.38)', lineHeight: 18 },
+  secondary:      { fontSize: 12, color: 'rgba(255,255,255,0.60)', lineHeight: 18 },
 
   // Section
   sectionHeader: { marginBottom: 10 },
-  sectionLabel:  { fontSize: 11, fontWeight: '700', color: 'rgba(255,255,255,0.28)', letterSpacing: 1.5 },
+  sectionLabel:  { fontSize: 11, fontWeight: '700', color: 'rgba(255,255,255,0.50)', letterSpacing: 1.5 },
 
   // Glass card
   glassCard: {
@@ -220,7 +220,7 @@ const s = StyleSheet.create({
 
   muscleRow:     { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 13 },
   muscleRowTop:  { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.07)' },
-  muscleRowLabel: { fontSize: 13, color: 'rgba(255,255,255,0.40)', fontWeight: '600' },
+  muscleRowLabel: { fontSize: 13, color: 'rgba(255,255,255,0.60)', fontWeight: '600' },
   muscleSecondary: { fontSize: 13, color: 'rgba(255,255,255,0.65)', fontWeight: '600', flexShrink: 1, textAlign: 'right', marginLeft: 12 },
 
   // Add button

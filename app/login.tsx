@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { homeRouteFor } from '@/lib/onboardingStatus';
+import { enterGuestMode, goHome } from '@/lib/accountGate';
 import { router } from 'expo-router';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import {
@@ -18,12 +19,13 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const BLUE           = '#4a90e2';
 const RESEND_COOLDOWN = 60;
 
 export default function LoginScreen() {
+  const insets = useSafeAreaInsets();
   const [email,    setEmail]    = useState('');
 
   // Pre-fill the last email used on this phone (password comes from iOS autofill)
@@ -100,7 +102,7 @@ export default function LoginScreen() {
       }
       else if (data.user) {
         rememberEmail(e);
-        router.replace(await homeRouteFor(data.user.id));
+        goHome(await homeRouteFor(data.user.id));
       }
     } finally {
       setLoading(false);
@@ -155,6 +157,16 @@ export default function LoginScreen() {
     <View style={s.root}>
       <AppBackground />
       <SafeAreaView style={s.safe}>
+        {/* First-timers can look around before signing up */}
+        <Pressable
+          style={({ pressed }) => [s.skipBtn, { top: insets.top + 10 }, pressed && { opacity: 0.6 }]}
+          onPress={enterGuestMode}
+          hitSlop={10}
+          accessibilityLabel="Explore without an account"
+        >
+          <Text style={s.skipText}>Explore</Text>
+          <Ionicons name="arrow-forward" size={13} color="rgba(255,255,255,0.75)" />
+        </Pressable>
         <KeyboardAvoidingView
           style={s.kav}
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -429,6 +441,15 @@ export default function LoginScreen() {
                 <Text style={s.footerLink}>Sign Up</Text>
               </Pressable>
             </View>
+
+            {/* Browse first, sign up later */}
+            <Pressable
+              style={({ pressed }) => [s.guestBtn, pressed && { opacity: 0.6 }]}
+              onPress={enterGuestMode}
+            >
+              <Text style={s.guestText}>Explore without an account</Text>
+              <Ionicons name="arrow-forward" size={14} color="rgba(255,255,255,0.40)" />
+            </Pressable>
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>
@@ -448,7 +469,7 @@ const s = StyleSheet.create({
     letterSpacing: -1.5, marginTop: -8,
   },
   tagline: {
-    fontSize: 13, color: 'rgba(255,255,255,0.35)', fontWeight: '500',
+    fontSize: 13, color: 'rgba(255,255,255,0.50)', fontWeight: '500',
     letterSpacing: 0.2, marginTop: 4,
   },
 
@@ -458,7 +479,7 @@ const s = StyleSheet.create({
     padding: 24, overflow: 'hidden', marginTop: 8,
   },
   cardTitle:    { fontSize: 22, fontWeight: '800', color: '#ffffff', marginBottom: 4 },
-  cardSubtitle: { fontSize: 14, color: 'rgba(255,255,255,0.40)', marginBottom: 20 },
+  cardSubtitle: { fontSize: 14, color: 'rgba(255,255,255,0.60)', marginBottom: 20 },
 
   errorBox: {
     flexDirection: 'row', alignItems: 'flex-start', gap: 8,
@@ -470,7 +491,7 @@ const s = StyleSheet.create({
 
   inputGroup: { marginBottom: 16 },
   inputLabel: {
-    fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.30)',
+    fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.50)',
     letterSpacing: 1.4, marginBottom: 8,
   },
   inputWrap: {
@@ -480,7 +501,7 @@ const s = StyleSheet.create({
     paddingHorizontal: 14, paddingVertical: 13,
   },
   inputIcon: { marginRight: 10 },
-  input:     { flex: 1, fontSize: 15, color: '#ffffff', padding: 0 },
+  input:     { flex: 1, minWidth: 0, fontSize: 15, color: '#ffffff', padding: 0 },
   eyeBtn:    { padding: 4, marginLeft: 6 },
 
   forgotBtn:  { alignSelf: 'flex-end', paddingVertical: 4, marginBottom: 20 },
@@ -498,7 +519,7 @@ const s = StyleSheet.create({
   // ── Divider ──────────────────────────────────────────────────────────────
   divider: { flexDirection: 'row', alignItems: 'center', gap: 12, marginVertical: 20 },
   dividerLine: { flex: 1, height: 1, backgroundColor: 'rgba(255,255,255,0.10)' },
-  dividerText: { fontSize: 12, color: 'rgba(255,255,255,0.25)', fontWeight: '600' },
+  dividerText: { fontSize: 12, color: 'rgba(255,255,255,0.50)', fontWeight: '600' },
 
   // ── Magic link card ───────────────────────────────────────────────────────
   magicCard: {
@@ -513,7 +534,7 @@ const s = StyleSheet.create({
   magicTriggerText: { fontSize: 15, color: BLUE, fontWeight: '700' },
 
   magicTitle:   { fontSize: 17, fontWeight: '800', color: '#ffffff' },
-  magicSubtitle:{ fontSize: 13, color: 'rgba(255,255,255,0.40)', lineHeight: 18 },
+  magicSubtitle:{ fontSize: 13, color: 'rgba(255,255,255,0.60)', lineHeight: 18 },
 
   magicSendBtn: {
     flexDirection: 'row',
@@ -525,17 +546,26 @@ const s = StyleSheet.create({
   magicSendBtnText: { fontSize: 15, fontWeight: '700', color: BLUE },
 
   cancelMagic:     { alignItems: 'center' },
-  cancelMagicText: { fontSize: 12, color: 'rgba(255,255,255,0.25)', fontWeight: '600' },
+  cancelMagicText: { fontSize: 12, color: 'rgba(255,255,255,0.50)', fontWeight: '600' },
 
   magicSentTitle: { fontSize: 18, fontWeight: '800', color: '#ffffff', textAlign: 'center' },
-  magicSentBody:  { fontSize: 13, color: 'rgba(255,255,255,0.45)', textAlign: 'center', lineHeight: 20 },
+  magicSentBody:  { fontSize: 13, color: 'rgba(255,255,255,0.60)', textAlign: 'center', lineHeight: 20 },
 
   resendRow:      { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
-  resendHint:     { fontSize: 13, color: 'rgba(255,255,255,0.35)' },
+  resendHint:     { fontSize: 13, color: 'rgba(255,255,255,0.50)' },
   resendActive:   { fontSize: 13, color: BLUE, fontWeight: '700' },
-  resendDisabled: { fontSize: 13, color: 'rgba(255,255,255,0.22)', fontWeight: '600' },
+  resendDisabled: { fontSize: 13, color: 'rgba(255,255,255,0.50)', fontWeight: '600' },
 
   footer:     { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', paddingTop: 28 },
-  footerText: { fontSize: 14, color: 'rgba(255,255,255,0.40)' },
+  footerText: { fontSize: 14, color: 'rgba(255,255,255,0.60)' },
   footerLink: { fontSize: 14, color: BLUE, fontWeight: '700' },
+  skipBtn: {
+    position: 'absolute', right: 20, zIndex: 10,
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16,
+    backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)',
+  },
+  skipText: { fontSize: 13, fontWeight: '700', color: 'rgba(255,255,255,0.85)' },
+  guestBtn:   { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 16, marginTop: 4 },
+  guestText:  { fontSize: 14, color: 'rgba(255,255,255,0.60)', fontWeight: '600' },
 });

@@ -16,6 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import { homeRouteFor } from '@/lib/onboardingStatus';
+import { goHome } from '@/lib/accountGate';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -31,7 +32,7 @@ const BLUE            = '#4a90e2';
 const RESEND_COOLDOWN = 60;
 async function navigateAfterAuth() {
   const { data: { session } } = await supabase.auth.getSession();
-  router.replace(await homeRouteFor(session?.user?.id));
+  goHome(await homeRouteFor(session?.user?.id));
 }
 
 export default function VerifyEmailScreen() {
@@ -322,9 +323,9 @@ const s = StyleSheet.create({
   },
 
   title:          { fontSize: 26, fontWeight: '800', color: '#ffffff', marginBottom: 10, textAlign: 'center' },
-  subtitle:       { fontSize: 15, color: 'rgba(255,255,255,0.40)', textAlign: 'center', lineHeight: 22, marginBottom: 8 },
+  subtitle:       { fontSize: 15, color: 'rgba(255,255,255,0.60)', textAlign: 'center', lineHeight: 22, marginBottom: 8 },
   emailHighlight: { color: '#ffffff', fontWeight: '700' },
-  instruction:    { fontSize: 13, color: 'rgba(255,255,255,0.30)', textAlign: 'center', lineHeight: 19, marginBottom: 28 },
+  instruction:    { fontSize: 13, color: 'rgba(255,255,255,0.50)', textAlign: 'center', lineHeight: 19, marginBottom: 28 },
 
   card: {
     width: '100%',
@@ -361,7 +362,7 @@ const s = StyleSheet.create({
 
   // Password input
   pwPrompt:     { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  pwPromptText: { fontSize: 13, color: 'rgba(255,255,255,0.40)', fontWeight: '500' },
+  pwPromptText: { fontSize: 13, color: 'rgba(255,255,255,0.60)', fontWeight: '500' },
   inputWrap: {
     flexDirection: 'row', alignItems: 'center',
     backgroundColor: 'rgba(255,255,255,0.06)',
@@ -373,12 +374,12 @@ const s = StyleSheet.create({
   eyeBtn:    { padding: 4, marginLeft: 6 },
 
   cancelBtn:  { alignItems: 'center', paddingVertical: 2 },
-  cancelText: { fontSize: 12, color: 'rgba(255,255,255,0.25)', fontWeight: '600' },
+  cancelText: { fontSize: 12, color: 'rgba(255,255,255,0.50)', fontWeight: '600' },
 
   resendRow:      { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
-  resendHint:     { fontSize: 13, color: 'rgba(255,255,255,0.35)' },
+  resendHint:     { fontSize: 13, color: 'rgba(255,255,255,0.50)' },
   resendActive:   { fontSize: 13, color: BLUE, fontWeight: '700' },
-  resendDisabled: { fontSize: 13, color: 'rgba(255,255,255,0.22)', fontWeight: '600' },
+  resendDisabled: { fontSize: 13, color: 'rgba(255,255,255,0.50)', fontWeight: '600' },
 
   devSkip: {
     flexDirection: 'row', alignItems: 'center', gap: 5,
@@ -389,5 +390,5 @@ const s = StyleSheet.create({
   devSkipText: { fontSize: 11, color: 'rgba(255,165,0,0.55)', fontWeight: '600' },
 
   switchBtn: { marginTop: 16 },
-  switchText: { fontSize: 13, color: 'rgba(255,255,255,0.25)', fontWeight: '600' },
+  switchText: { fontSize: 13, color: 'rgba(255,255,255,0.50)', fontWeight: '600' },
 });

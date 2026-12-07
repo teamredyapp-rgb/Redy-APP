@@ -11,9 +11,28 @@ import { AuthProvider } from '@/lib/authContext';
 import { supabase } from '@/lib/supabase';
 import { homeRouteFor } from '@/lib/onboardingStatus';
 import { SplashIntro } from '@/components/SplashIntro';
+import { AccountGateHost, goHome, isGuestBrowsing } from '@/lib/accountGate';
 import { devAutoSignIn, withPhoneFrameInsets } from '@/lib/devShortcuts';
 
 
+
+// ─── Invite links ──────────────────────────────────────────────────────────────
+// The splash screen replaces whatever route a cold-start link opened, so the
+// friend / Link Up invite is re-opened after it.
+
+async function inviteFromInitialUrl() {
+  const url = await Linking.getInitialURL().catch(() => null);
+  if (!url) return null;
+  const { path, queryParams } = Linking.parse(url);
+  const p = (path ?? '').replace(/^\/+/, '');
+  if (p === 'friends' && typeof queryParams?.invite === 'string') {
+    return { pathname: '/friends' as const, params: { invite: queryParams.invite } };
+  }
+  if (p === 'partner' && typeof queryParams?.join === 'string') {
+    return { pathname: '/partner' as const, params: { join: queryParams.join } };
+  }
+  return null;
+}
 
 // ─── Root Layout ───────────────────────────────────────────────────────────────
 
@@ -50,7 +69,7 @@ export default function RootLayout() {
         if (!error && !recoveryMode.current && exchanged.session?.user && splashDoneRef.current && isMounted.current) {
           setTimeout(async () => {
             if (recoveryMode.current || !isMounted.current) return;
-            router.replace(await homeRouteFor(exchanged.session!.user.id));
+            goHome(await homeRouteFor(exchanged.session!.user.id));
           }, 0);
         }
         return;
@@ -75,7 +94,7 @@ export default function RootLayout() {
       }
       // Magic link / email confirmation: go into the app once the splash is done
       else if (linked.session?.user && splashDoneRef.current && isMounted.current) {
-        router.replace(await homeRouteFor(linked.session.user.id));
+        goHome(await homeRouteFor(linked.session.user.id));
       }
     }
 
@@ -126,11 +145,22 @@ export default function RootLayout() {
       const { data: { session } } = await supabase.auth.getSession();
       if (!isMounted.current) return;
       if (!session) {
-        router.replace('/login');
+        // No account yet: returning guests go straight in, everyone else sees sign-in
+        // (which has an "Explore without an account" option).
+        const guest = await isGuestBrowsing();
+        router.replace(guest ? '/(tabs)' : '/login');
+        // A guest opening an invite still lands on it (it explains how to join)
+        const invite = guest ? await inviteFromInitialUrl() : null;
+        if (invite && isMounted.current) router.push(invite);
         return;
       }
       const route = await homeRouteFor(session.user.id);
-      if (isMounted.current) router.replace(route);
+      if (!isMounted.current) return;
+      router.replace(route);
+
+      // Opened cold from a friend / Link Up invite? Go there once the app is ready.
+      const invite = route === '/(tabs)' ? await inviteFromInitialUrl() : null;
+      if (invite && isMounted.current) router.push(invite);
     } catch {
       if (isMounted.current) router.replace('/login');
     }
@@ -142,15 +172,21 @@ export default function RootLayout() {
         <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
           <Stack>
             <Stack.Screen name="(tabs)"          options={{ headerShown: false }} />
-            <Stack.Screen name="onboarding"      options={{ headerShown: false, animation: 'none' }} />
-            <Stack.Screen name="login"           options={{ headerShown: false, animation: 'none' }} />
-            <Stack.Screen name="signup"          options={{ headerShown: false, animation: 'none' }} />
+            <Stack.Screen name="onboarding"      options={{ headerShown: false, animation: 'fade' }} />
+            <Stack.Screen name="login"           options={{ headerShown: false, animation: 'fade' }} />
+            <Stack.Screen name="signup"          options={{ headerShown: false, animation: 'fade' }} />
             <Stack.Screen name="verify-email"    options={{ headerShown: false, animation: 'fade' }} />
             <Stack.Screen name="forgot-password" options={{ headerShown: false, animation: 'slide_from_right' }} />
             <Stack.Screen name="reset-password"  options={{ headerShown: false, animation: 'fade' }} />
             <Stack.Screen name="exercise/[id]"   options={{ headerShown: false, gestureEnabled: true, animation: 'slide_from_right' }} />
             <Stack.Screen name="workout"         options={{ headerShown: false, gestureEnabled: true, animation: 'slide_from_right' }} />
+            <Stack.Screen name="friends"         options={{ headerShown: false, animation: 'slide_from_right' }} />
+            <Stack.Screen name="partner/index"   options={{ headerShown: false, animation: 'slide_from_right' }} />
+            <Stack.Screen name="partner/summary" options={{ headerShown: false, animation: 'fade', gestureEnabled: false }} />
+            <Stack.Screen name="wrapped"         options={{ headerShown: false, animation: 'fade_from_bottom', presentation: 'fullScreenModal' }} />
           </Stack>
+
+          <AccountGateHost />
 
           {!splashDone && <SplashIntro onDone={handleSplashDone} />}
 

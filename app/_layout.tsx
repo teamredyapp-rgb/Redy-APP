@@ -12,6 +12,7 @@ import { supabase } from '@/lib/supabase';
 import { homeRouteFor } from '@/lib/onboardingStatus';
 import { SplashIntro } from '@/components/SplashIntro';
 import { AccountGateHost, goHome, isGuestBrowsing } from '@/lib/accountGate';
+import { devAutoSignIn, withPhoneFrameInsets } from '@/lib/devShortcuts';
 
 
 
@@ -140,6 +141,7 @@ export default function RootLayout() {
     }
 
     try {
+      await devAutoSignIn();
       const { data: { session } } = await supabase.auth.getSession();
       if (!isMounted.current) return;
       if (!session) {
@@ -164,7 +166,7 @@ export default function RootLayout() {
     }
   }, []);
 
-  return (
+  return withPhoneFrameInsets(
     <AuthProvider>
       <WorkoutProvider>
         <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>

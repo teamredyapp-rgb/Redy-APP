@@ -116,6 +116,12 @@ npm run lint          # lint
 npx expo-doctor       # Expo project health check
 ```
 
+## Development shortcuts
+
+**Skip login and onboarding.** Copy `.env.example` to `.env.local` and fill in a throwaway test account. In development, a cold start then signs in as that account and goes straight to Home. If that sign-in fails, any other account signed in on that device is signed out and you get the login screen, with a warning that says why. To see the login screen again, remove the two lines and sign out (in the web preview, clear the site's storage in the browser instead, because the Sign Out dialog doesn't open on web). The sign-in code and the values are only read inside `__DEV__`, so production builds leave them out. Never use a real account here: development bundles do contain the values.
+
+**iPhone preview in the browser.** Run `npm run web`, then open http://localhost:8081/phone.html. It shows the web version of the app inside an iPhone 15 Pro frame (393x852, with the Dynamic Island and home indicator safe areas) and reloads as you edit. It's the web build, so phone-only features like the step counter and haptics don't work there; check those in Expo Go on a real iPhone (see "Run the app").
+
 ## Notes for contributors
 
 - **Never put secrets in the app.** Any environment variable starting with `EXPO_PUBLIC_` gets bundled into the app, where anyone can read it. Server-side keys belong in Supabase secrets. `.env.local` is git-ignored.

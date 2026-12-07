@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<!-- Design exploration only (not part of the app): the orb redrawn for direction B (Volt) and the Progress screen it lives on. Numbers are sample data. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Redy redesign v2: the orb in Volt</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@400;500;600;700&family=Red+Hat+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  @font-face { font-family: Ionicons; src: url("../node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/Ionicons.ttf"); }
+  .ic { font-family: Ionicons; font-style: normal; font-weight: 400; line-height: 1; display: inline-block; text-align: center; }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: #E7E7EA; color: #1b1b1f; font: 15px/1.45 system-ui, sans-serif; padding: 28px 24px 40px; }
+  h1 { font-size: 20px; font-weight: 600; }
+  .lede { color: #55555c; margin-top: 4px; }
+  .row { display: flex; gap: 44px; justify-content: center; flex-wrap: wrap; margin-top: 24px; align-items: flex-start; }
+  .mono { font-family: "Red Hat Mono", ui-monospace, monospace; }
+
+  .phone { position: relative; width: 393px; height: 852px; border-radius: 54px; overflow: hidden; outline: 10px solid #0c0c0d; background: #000; color: #F4F4F0; font-family: "Red Hat Display", sans-serif; flex: none; }
+  .sb { height: 54px; padding: 18px 34px 0; display: flex; justify-content: space-between; font: 600 16px system-ui, sans-serif; }
+  .sb .r { display: flex; gap: 6px; align-items: center; font-size: 17px; }
+  .island { position: absolute; top: 11px; left: 133px; width: 127px; height: 36px; border-radius: 18px; background: #000; }
+  .hd { display: flex; justify-content: space-between; align-items: center; padding: 6px 20px 0; }
+  .title { font-size: 34px; font-weight: 600; letter-spacing: -.02em; line-height: 1.15; }
+  .av { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 16px; background: #1C1C1C; }
+  .orbwrap { margin: 2px auto 0; width: 240px; height: 240px; }
+  .lvl { text-align: center; margin-top: 4px; }
+  .lvl .k { font-size: 13px; letter-spacing: .1em; color: #C6FF3D; }
+  .lvl .h { font-size: 30px; font-weight: 600; letter-spacing: -.01em; line-height: 1.2; }
+  .lvl .x { font-size: 15px; color: #9A9A94; margin-top: 2px; }
+  .panel { margin: 16px 20px 0; background: #121212; border-radius: 18px; display: grid; grid-template-columns: repeat(3, 1fr); }
+  .panel div { padding: 14px 14px 14px; }
+  .panel div + div { border-left: 1px solid #222; }
+  .panel .l { font-size: 13px; color: #9A9A94; display: block; }
+  .panel b { font: 500 24px "Red Hat Mono", monospace; display: block; margin-top: 2px; }
+  .panel b small { font: 400 13px "Red Hat Display", sans-serif; color: #9A9A94; }
+  .list { margin: 10px 20px 0; }
+  .li { height: 56px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid #1F1F1F; font-size: 17px; font-weight: 500; }
+  .li .ic { font-size: 22px; color: #C6FF3D; width: 24px; }
+  .li .v { margin-left: auto; font: 15px "Red Hat Mono", monospace; color: #9A9A94; }
+  .li .ch { font-size: 18px; color: #9A9A94; width: auto; }
+  .tab { position: absolute; left: 0; right: 0; bottom: 0; height: 92px; padding: 0 12px 34px; display: grid; grid-template-columns: repeat(5, 1fr); align-items: center; background: #000; border-top: 1px solid #1F1F1F; }
+  .tab .t { height: 58px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 11px; color: #9A9A94; font-weight: 500; }
+  .tab .t .ic { font-size: 24px; }
+  .tab .on { color: #F4F4F0; font-weight: 600; }
+  .tab .on .ic { color: #C6FF3D; }
+  .fab { justify-self: center; width: 56px; height: 56px; border-radius: 50%; background: #C6FF3D; color: #0A0A0A; display: grid; place-items: center; font-size: 30px; }
+  .homebar { position: absolute; bottom: 8px; left: 129px; width: 135px; height: 5px; border-radius: 3px; background: #F4F4F0; }
+
+  .spec { width: 560px; }
+  .spec h2 { font-size: 22px; font-weight: 700; }
+  .spec h3 { font-size: 15px; font-weight: 700; margin-top: 26px; }
+  .spec p { color: #3a3a40; margin-top: 4px; }
+  .states { margin-top: 12px; background: #000; border-radius: 20px; padding: 22px 16px 20px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; color: #F4F4F0; font-family: "Red Hat Display", sans-serif; text-align: center; }
+  .states .o { width: 150px; height: 150px; margin: 0 auto; }
+  .states .n { font: 500 17px "Red Hat Mono", monospace; margin-top: 10px; }
+  .states .c { font-size: 13px; color: #9A9A94; }
+  table { margin-top: 10px; border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { text-align: left; vertical-align: top; padding: 8px 10px 8px 0; border-top: 1px solid #cfcfd4; }
+  th { font-weight: 600; width: 50%; }
+  td { color: #3a3a40; }
+  ul { margin: 8px 0 0 18px; color: #3a3a40; }
+  li { margin-top: 4px; }
+</style>
+</head>
+<body>
+<h1>Redy redesign v2: the orb, rebuilt for Volt</h1>
+<p class="lede">The orb leaves Today and becomes the level gauge on Progress. All numbers are sample data.</p>
+
+<div class="row">
+
+  <div class="phone">
+    <div class="sb"><span>9:41</span><span class="r"><i class="ic" aria-hidden="true">&#xf208;</i><i class="ic" aria-hidden="true">&#xf631;</i><i class="ic" aria-hidden="true">&#xf187;</i></span></div>
+    <div class="island"></div>
+    <div class="hd"><div class="title">Progress</div><div class="av">M</div></div>
+    <div class="orbwrap" data-orb="0.47" data-size="240"></div>
+    <div class="lvl">
+      <div class="mono k">LEVEL 4</div>
+      <div class="h">Rookie</div>
+      <div class="mono x">620 / 1,331 XP · 711 to level 5</div>
+    </div>
+    <div class="panel">
+      <div><span class="l">Training</span><b>5 <small>day streak</small></b></div>
+      <div><span class="l">Food</span><b>3 <small>day streak</small></b></div>
+      <div><span class="l">Sleep</span><b>2 <small>day streak</small></b></div>
+    </div>
+    <div class="list">
+      <div class="li"><i class="ic" aria-hidden="true">&#xf545;</i>Badges<span class="v">6 / 46</span><i class="ic ch" aria-hidden="true">&#xf23b;</i></div>
+      <div class="li"><i class="ic" aria-hidden="true">&#xf554;</i>Body weight<span class="v">181.4 lb</span><i class="ic ch" aria-hidden="true">&#xf23b;</i></div>
+      <div class="li"><i class="ic" aria-hidden="true">&#xf5fc;</i>Trends<span class="v">Month</span><i class="ic ch" aria-hidden="true">&#xf23b;</i></div>
+    </div>
+    <div class="tab">
+      <div class="t"><i class="ic" aria-hidden="true">&#xf5e4;</i>Today</div>
+      <div class="t"><i class="ic" aria-hidden="true">&#xf173;</i>Train</div>
+      <div class="fab"><i class="ic" aria-hidden="true">&#xf103;</i></div>
+      <div class="t"><i class="ic" aria-hidden="true">&#xf536;</i>Food</div>
+      <div class="t on"><i class="ic" aria-hidden="true">&#xf59b;</i>Progress</div>
+    </div>
+    <div class="homebar"></div>
+  </div>
+
+  <div class="spec">
+    <h2>The orb is now a gauge</h2>
+    <p>A sphere made of about 400 flat dots. The share of dots lit in volt lime is your XP toward the next level, filling from the bottom. It turns slowly and stops when Reduce Motion is on or the tab is hidden.</p>
+
+    <h3>Three states</h3>
+    <div class="states">
+      <div><div class="o" data-orb="0.08" data-size="150"></div><div class="n">8%</div><div class="c">Just levelled up</div></div>
+      <div><div class="o" data-orb="0.47" data-size="150"></div><div class="n">47%</div><div class="c">Mid level</div></div>
+      <div><div class="o" data-orb="1" data-size="150"></div><div class="n">100%</div><div class="c">Level-up moment</div></div>
+    </div>
+
+    <h3>What changed</h3>
+    <table>
+      <tr><th>Today's orb</th><th>Proposed orb</th></tr>
+      <tr><td>Glowing wireframe blob with sparkles and drifting dust</td><td>Flat dots, no glow, no particles, no gradients</td></tr>
+      <tr><td>Three two-tone colour pairs, one per pillar</td><td>One colour: the same lime as every meter in Volt</td></tr>
+      <tr><td>Shape carries no information; a thin ring around it does</td><td>The lit dots are the reading (XP to next level)</td></tr>
+      <tr><td>Breathes, ripples and pulses all the time</td><td>One slow turn; still under Reduce Motion</td></tr>
+      <tr><td>Takes the top half of Home</td><td>Hero of Progress, where level and XP already live</td></tr>
+    </table>
+
+    <h3>Where the orb appears</h3>
+    <ul>
+      <li>Progress: the hero, as shown.</li>
+      <li>Level up: it fills to 100%, then resets. The one place it gets a bouncy animation.</li>
+      <li>Launch: a still orb for under a second, replacing the 2.8 second rocket.</li>
+      <li>Sign in and onboarding: a small still orb as the Redy mark, replacing the blue breathing orb.</li>
+    </ul>
+  </div>
+
+</div>
+
+<script>
+  function drawOrb(el) {
+    const size = +el.dataset.size, p = +el.dataset.orb;
+    const cx = size / 2, cy = size / 2, R = size / 2 - 8, rows = 19, tilt = 0.36, rot = 0.5;
+    const k = size / 240;
+    const back = [], front = [];
+    for (let i = 0; i < rows; i++) {
+      const lat = -Math.PI / 2 + Math.PI * (i + 0.5) / rows;
+      const y0 = Math.sin(lat), r0 = Math.cos(lat);
+      const n = Math.max(1, Math.round(34 * r0));
+      const lit = (i + 0.5) / rows <= p;
+      for (let j = 0; j < n; j++) {
+        const lon = 2 * Math.PI * j / n + rot + (i % 2 ? Math.PI / n : 0);
+        const x = r0 * Math.cos(lon), z = r0 * Math.sin(lon);
+        const y1 = y0 * Math.cos(tilt) - z * Math.sin(tilt);
+        const z1 = y0 * Math.sin(tilt) + z * Math.cos(tilt);
+        const isFront = z1 > 0;
+        const r = (isFront ? 1.5 + 1.9 * z1 : 1.2) * k;
+        const fill = lit ? (isFront ? '#C6FF3D' : '#4E6518') : (isFront ? '#5A5A5A' : '#2A2A2A');
+        (isFront ? front : back).push(`<circle cx="${(cx + x * R).toFixed(1)}" cy="${(cy - y1 * R).toFixed(1)}" r="${r.toFixed(2)}" fill="${fill}"/>`);
+      }
+    }
+    el.innerHTML = `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="Level progress ${Math.round(p * 100)} percent">${back.join('')}${front.join('')}</svg>`;
+  }
+  document.querySelectorAll('[data-orb]').forEach(drawOrb);
+</script>
+</body>
+</html>

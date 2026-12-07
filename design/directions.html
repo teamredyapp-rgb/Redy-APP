@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<!-- Design exploration only (not part of the app): three visual directions for the same Today screen. Numbers are sample data. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Redy redesign v2: three directions</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&family=Red+Hat+Display:wght@400;500;600;700&family=Red+Hat+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  @font-face { font-family: Ionicons; src: url("../node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/Ionicons.ttf"); }
+  .ic { font-family: Ionicons; font-style: normal; font-weight: 400; line-height: 1; display: inline-block; text-align: center; }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: #E7E7EA; color: #1b1b1f; font: 15px/1.45 Inter, system-ui, sans-serif; padding: 28px 24px 40px; }
+  h1 { font-size: 20px; font-weight: 600; }
+  .lede { color: #55555c; margin-top: 4px; }
+  .row { display: flex; gap: 36px; justify-content: center; flex-wrap: wrap; margin-top: 24px; }
+  figure { width: 413px; }
+  figcaption { margin-top: 18px; padding: 0 6px; }
+  figcaption h2 { font-size: 22px; font-weight: 700; }
+  figcaption .feel { margin-top: 4px; color: #3a3a40; }
+  figcaption dl { margin-top: 12px; display: grid; grid-template-columns: 64px 1fr; row-gap: 8px; font-size: 13px; color: #3a3a40; }
+  figcaption dt { font-weight: 600; color: #1b1b1f; }
+  .sw { display: flex; gap: 6px; flex-wrap: wrap; }
+  .sw span { display: inline-flex; align-items: center; gap: 5px; font: 12px "Red Hat Mono", ui-monospace, monospace; }
+  .sw i { width: 16px; height: 16px; border-radius: 4px; border: 1px solid rgba(0,0,0,.18); display: inline-block; }
+
+  .phone { position: relative; width: 393px; height: 852px; margin: 0 auto; border-radius: 54px; overflow: hidden; outline: 10px solid #0c0c0d; }
+  .sb { height: 54px; padding: 18px 34px 0; display: flex; justify-content: space-between; font: 600 16px Inter, sans-serif; }
+  .sb .r { display: flex; gap: 6px; align-items: center; font-size: 17px; }
+  .island { position: absolute; top: 11px; left: 133px; width: 127px; height: 36px; border-radius: 18px; background: #000; }
+  .hd { display: flex; justify-content: space-between; align-items: flex-end; padding: 6px 20px 0; }
+  .hd .right { display: flex; align-items: center; gap: 10px; padding-bottom: 6px; }
+  .av { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 16px; }
+  .tab { position: absolute; left: 0; right: 0; bottom: 0; height: 92px; padding: 0 12px 34px; display: grid; grid-template-columns: repeat(5, 1fr); align-items: center; }
+  .tab .t { height: 58px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 11px; }
+  .tab .ic { font-size: 24px; }
+  .tab .fab { justify-self: center; width: 56px; height: 56px; display: grid; place-items: center; font-size: 30px; }
+  .homebar { position: absolute; bottom: 8px; left: 129px; width: 135px; height: 5px; border-radius: 3px; }
+  .ex { display: flex; justify-content: space-between; align-items: center; height: 40px; }
+  .btn { display: flex; align-items: center; justify-content: center; gap: 8px; height: 54px; width: 100%; }
+
+  /* A: Logbook */
+  .a .phone { background: #F2EEE4; color: #17150F; font-family: Inter, sans-serif; }
+  .a .bc { font-family: "Barlow Condensed", sans-serif; text-transform: uppercase; }
+  .a .date { font-size: 16px; font-weight: 600; letter-spacing: .1em; color: #5E5A4E; }
+  .a .title { font-size: 56px; font-weight: 700; line-height: .95; }
+  .a .lv { height: 32px; padding: 0 10px; border: 1.5px solid #17150F; border-radius: 4px; font-size: 17px; font-weight: 600; letter-spacing: .06em; display: grid; place-items: center; }
+  .a .av { background: #17150F; color: #F2EEE4; }
+  .a .board { margin: 16px 20px 0; background: #FBF9F3; border: 1.5px solid #17150F; border-radius: 6px; display: grid; grid-template-columns: repeat(3, 1fr); }
+  .a .cell { padding: 14px 12px 14px; }
+  .a .cell + .cell { border-left: 1px solid #D9D3C3; }
+  .a .cell .l { font-size: 13px; font-weight: 600; color: #5E5A4E; }
+  .a .cell .n { font-size: 42px; font-weight: 700; line-height: 1.05; margin-top: 2px; }
+  .a .cell .s { font-size: 13px; color: #5E5A4E; }
+  .a .bar { height: 4px; background: #D9D3C3; margin-top: 10px; }
+  .a .bar b { display: block; height: 4px; background: #17150F; }
+  .a .sec { margin: 20px 20px 8px; font-size: 15px; font-weight: 600; letter-spacing: .12em; color: #5E5A4E; }
+  .a .ql { margin: 0 20px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .a .ql div { height: 60px; border: 1.5px solid #17150F; border-radius: 6px; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 15px; font-weight: 600; }
+  .a .ql .ic { font-size: 22px; }
+  .a .card { margin: 12px 20px 0; background: #FBF9F3; border: 1.5px solid #17150F; border-radius: 6px; padding: 16px 16px 18px; }
+  .a .card .k { font-size: 15px; font-weight: 600; letter-spacing: .12em; color: #C8321A; }
+  .a .card .h { font-size: 32px; font-weight: 700; line-height: 1.05; margin-top: 2px; }
+  .a .card .m { font-size: 15px; color: #5E5A4E; margin: 4px 0 8px; }
+  .a .ex { border-top: 1px solid #D9D3C3; font-size: 16px; }
+  .a .ex span { color: #5E5A4E; font-variant-numeric: tabular-nums; font-size: 15px; }
+  .a .btn { background: #C8321A; color: #fff; border-radius: 6px; font-size: 22px; font-weight: 700; letter-spacing: .08em; margin-top: 10px; }
+  .a .tab { background: #F2EEE4; border-top: 1.5px solid #17150F; }
+  .a .tab .t { color: #5E5A4E; font-weight: 500; }
+  .a .tab .on { color: #17150F; font-weight: 700; }
+  .a .fab { background: #17150F; color: #F2EEE4; border-radius: 6px; }
+  .a .homebar { background: #17150F; }
+
+  /* B: Volt */
+  .b .phone { background: #000; color: #F4F4F0; font-family: "Red Hat Display", sans-serif; }
+  .b .mono { font-family: "Red Hat Mono", ui-monospace, monospace; }
+  .b .date { font-size: 13px; letter-spacing: .08em; color: #9A9A94; }
+  .b .title { font-size: 38px; font-weight: 600; letter-spacing: -.02em; line-height: 1.1; margin-top: 4px; }
+  .b .lv { height: 32px; padding: 0 12px; border-radius: 16px; background: #121212; border: 1px solid #2A2A2A; color: #C6FF3D; font-size: 13px; display: grid; place-items: center; }
+  .b .av { background: #1C1C1C; }
+  .b .panel { margin: 18px 20px 0; background: #121212; border-radius: 18px; padding: 4px 16px; }
+  .b .m { display: grid; grid-template-columns: 32px 1fr auto; align-items: center; row-gap: 9px; padding: 15px 0; }
+  .b .m + .m { border-top: 1px solid #222; }
+  .b .m .ic { font-size: 22px; color: #C6FF3D; }
+  .b .m .l { font-size: 16px; font-weight: 500; }
+  .b .m .v { font-size: 17px; font-weight: 500; }
+  .b .m .v small { font-size: 13px; color: #9A9A94; font-weight: 400; }
+  .b .seg { grid-column: 2 / 4; display: grid; grid-template-columns: repeat(12, 1fr); gap: 3px; }
+  .b .seg i { height: 6px; border-radius: 2px; background: #2A2A2A; }
+  .b .seg i.on { background: #C6FF3D; }
+  .b .ql { margin: 10px 20px 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .b .ql div { height: 56px; border-radius: 14px; background: #121212; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 15px; font-weight: 500; }
+  .b .ql .ic { font-size: 20px; color: #C6FF3D; }
+  .b .card { margin: 10px 20px 0; background: #121212; border-radius: 18px; padding: 18px; }
+  .b .card .k { font-size: 12px; letter-spacing: .1em; color: #9A9A94; }
+  .b .card .h { font-size: 25px; font-weight: 600; letter-spacing: -.01em; margin-top: 6px; }
+  .b .card .mm { font-size: 13px; color: #9A9A94; margin: 4px 0 8px; }
+  .b .ex { border-top: 1px solid #222; font-size: 16px; }
+  .b .ex span { color: #9A9A94; font: 14px "Red Hat Mono", monospace; }
+  .b .btn { background: #C6FF3D; color: #0A0A0A; border-radius: 14px; font-size: 17px; font-weight: 600; margin-top: 10px; }
+  .b .tab { background: #000; border-top: 1px solid #1F1F1F; }
+  .b .tab .t { color: #9A9A94; font-weight: 500; }
+  .b .tab .on { color: #F4F4F0; font-weight: 600; }
+  .b .tab .on .ic { color: #C6FF3D; }
+  .b .fab { background: #C6FF3D; color: #0A0A0A; border-radius: 50%; }
+  .b .homebar { background: #F4F4F0; }
+
+  /* C: Sorbet */
+  .c .phone { background: #FFF8EE; color: #1E1B2E; font-family: Figtree, sans-serif; }
+  .c .bg { font-family: "Bricolage Grotesque", sans-serif; }
+  .c .date { font-size: 15px; font-weight: 500; color: #5C586B; }
+  .c .title { font-size: 42px; font-weight: 800; letter-spacing: -.02em; line-height: 1.05; }
+  .c .lv { height: 32px; padding: 0 13px; border-radius: 16px; background: #1E1B2E; color: #FFF8EE; font-size: 14px; font-weight: 700; display: grid; place-items: center; }
+  .c .av { background: #fff; border: 2px solid #1E1B2E; }
+  .c .bento { margin: 14px 20px 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .c .blk { position: relative; border-radius: 28px; padding: 16px 18px 18px; }
+  .c .blk .l { display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 700; }
+  .c .blk .l .ic { font-size: 18px; }
+  .c .blk .n { font-weight: 800; letter-spacing: -.02em; line-height: 1.1; margin-top: 8px; }
+  .c .blk .s { font-size: 15px; font-weight: 600; }
+  .c .food .s, .c .food .n small { color: #6B3F10; }
+  .c .sleep .s { color: #3F3482; }
+  .c .train .s { color: #1C5A38; }
+  .c .blk .plus { position: absolute; top: 12px; right: 12px; width: 44px; height: 44px; border-radius: 50%; background: #1E1B2E; color: #FFF8EE; display: grid; place-items: center; font-size: 24px; }
+  .c .food { grid-column: span 2; background: #FFD3A1; }
+  .c .food .n { font-size: 46px; }
+  .c .food .n small { font: 600 15px Figtree, sans-serif; letter-spacing: 0; }
+  .c .food .bar { height: 10px; border-radius: 5px; background: rgba(30,27,46,.14); margin: 10px 0 8px; }
+  .c .food .bar b { display: block; height: 10px; border-radius: 5px; background: #1E1B2E; }
+  .c .sleep { background: #D9D0FF; }
+  .c .train { background: #BDEFD0; }
+  .c .sleep .n, .c .train .n { font-size: 32px; margin-top: 18px; }
+  .c .card { margin: 10px 20px 0; background: #fff; border-radius: 28px; padding: 18px 20px 20px; }
+  .c .card .k { font-size: 14px; font-weight: 700; color: #5C586B; }
+  .c .card .h { font-size: 28px; font-weight: 700; letter-spacing: -.01em; line-height: 1.15; margin-top: 2px; }
+  .c .card .m { font-size: 15px; color: #5C586B; margin: 4px 0 6px; }
+  .c .ex { border-top: 1px solid #EEE7DA; font-size: 16px; font-weight: 500; }
+  .c .ex span { color: #5C586B; font-size: 15px; }
+  .c .btn { background: #1E1B2E; color: #FFF8EE; border-radius: 27px; font-size: 17px; font-weight: 700; margin-top: 10px; }
+  .c .tab { background: #FFF8EE; border-top: 1px solid rgba(30,27,46,.1); }
+  .c .tab .t { color: #5C586B; font-weight: 500; }
+  .c .tab .on { color: #1E1B2E; font-weight: 700; }
+  .c .tab .on .ic { background: #1E1B2E; color: #FFF8EE; width: 56px; height: 30px; padding: 4px 0; border-radius: 15px; }
+  .c .fab { background: #FFD3A1; color: #1E1B2E; border-radius: 50%; border: 2px solid #1E1B2E; }
+  .c .homebar { background: #1E1B2E; }
+</style>
+</head>
+<body>
+<h1>Redy redesign v2: one screen, three directions</h1>
+<p class="lede">The Today screen with the same content in each. All numbers are sample data.</p>
+
+<div class="row">
+
+<figure class="a">
+  <div class="phone">
+    <div class="sb"><span>9:41</span><span class="r"><i class="ic" aria-hidden="true">&#xf208;</i><i class="ic" aria-hidden="true">&#xf631;</i><i class="ic" aria-hidden="true">&#xf187;</i></span></div>
+    <div class="island"></div>
+    <div class="hd">
+      <div><div class="bc date">Mon 7 Dec</div><div class="bc title">Today</div></div>
+      <div class="right"><div class="bc lv">Lv 4</div><div class="av">M</div></div>
+    </div>
+    <div class="board">
+      <div class="cell"><div class="l">Sleep</div><div class="bc n">7:20</div><div class="s">of 8 h</div><div class="bar"><b style="width:92%"></b></div></div>
+      <div class="cell"><div class="l">Food</div><div class="bc n">1,420</div><div class="s">of 2,500 cal</div><div class="bar"><b style="width:57%"></b></div></div>
+      <div class="cell"><div class="l">Training</div><div class="bc n">12</div><div class="s">of 20 sets</div><div class="bar"><b style="width:60%"></b></div></div>
+    </div>
+    <div class="bc sec">Log</div>
+    <div class="ql">
+      <div><i class="ic" aria-hidden="true">&#xf536;</i>Food</div>
+      <div><i class="ic" aria-hidden="true">&#xf173;</i>Workout</div>
+      <div><i class="ic" aria-hidden="true">&#xf461;</i>Sleep</div>
+    </div>
+    <div class="card">
+      <div class="bc k">Suggested today</div>
+      <div class="bc h">Chest &amp; triceps</div>
+      <div class="m">6 exercises · 50 min · last done 4 days ago</div>
+      <div class="ex">Incline chest press<span>2 sets</span></div>
+      <div class="ex">Cable fly<span>2 sets</span></div>
+      <div class="ex">Shoulder machine press<span>2 sets</span></div>
+      <div class="bc btn"><i class="ic" aria-hidden="true">&#xf4c6;</i>Start workout</div>
+    </div>
+    <div class="tab">
+      <div class="t on"><i class="ic" aria-hidden="true">&#xf5e3;</i>Today</div>
+      <div class="t"><i class="ic" aria-hidden="true">&#xf173;</i>Train</div>
+      <div class="fab"><i class="ic" aria-hidden="true">&#xf103;</i></div>
+      <div class="t"><i class="ic" aria-hidden="true">&#xf536;</i>Food</div>
+      <div class="t"><i class="ic" aria-hidden="true">&#xf59c;</i>Progress</div>
+    </div>
+    <div class="homebar"></div>
+  </div>
+  <figcaption>
+    <h2>A · Logbook</h2>
+    <p class="feel">Feels like a well-kept training log: bright, calm, numbers first.</p>
+    <dl>
+      <dt>Colours</dt><dd class="sw"><span><i style="background:#F2EEE4"></i>#F2EEE4 paper</span><span><i style="background:#17150F"></i>#17150F ink</span><span><i style="background:#C8321A"></i>#C8321A plate red</span><span><i style="background:#5E5A4E"></i>#5E5A4E muted</span></dd>
+      <dt>Type</dt><dd>Barlow Condensed (titles, numbers) with the system font for reading text</dd>
+      <dt>Shape</dt><dd>Sharp 6 pt corners, ink outlines, one red action per screen. Light first, with a dark "night gym" twin.</dd>
+    </dl>
+  </figcaption>
+</figure>
+
+<figure class="b">
+  <div class="phone">
+    <div class="sb"><span>9:41</span><span class="r"><i class="ic" aria-hidden="true">&#xf208;</i><i class="ic" aria-hidden="true">&#xf631;</i><i class="ic" aria-hidden="true">&#xf187;</i></span></div>
+    <div class="island"></div>
+    <div class="hd">
+      <div><div class="mono date">MON 07 DEC</div><div class="title">Today</div></div>
+      <div class="right"><div class="mono lv">LV 4</div><div class="av">M</div></div>
+    </div>
+    <div class="panel">
+      <div class="m"><i class="ic" aria-hidden="true">&#xf461;</i><div class="l">Sleep</div><div class="mono v">7h 20m <small>/ 8h</small></div>
+        <div class="seg"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></div></div>
+      <div class="m"><i class="ic" aria-hidden="true">&#xf536;</i><div class="l">Food</div><div class="mono v">1,420 <small>/ 2,500 cal</small></div>
+        <div class="seg"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div></div>
+      <div class="m"><i class="ic" aria-hidden="true">&#xf173;</i><div class="l">Training</div><div class="mono v">12 <small>/ 20 sets</small></div>
+        <div class="seg"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div></div>
+    </div>
+    <div class="ql">
+      <div><i class="ic" aria-hidden="true">&#xf536;</i>Food</div>
+      <div><i class="ic" aria-hidden="true">&#xf173;</i>Workout</div>
+      <div><i class="ic" aria-hidden="true">&#xf461;</i>Sleep</div>
+    </div>
+    <div class="card">
+      <div class="mono k">SUGGESTED TODAY</div>
+      <div class="h">Chest &amp; triceps</div>
+      <div class="mono mm">6 exercises · 50 min · 4d ago</div>
+      <div class="ex">Incline chest press<span>2 sets</span></div>
+      <div class="ex">Cable fly<span>2 sets</span></div>
+      <div class="ex">Shoulder machine press<span>2 sets</span></div>
+      <div class="btn"><i class="ic" aria-hidden="true">&#xf4c6;</i>Start workout</div>
+    </div>
+    <div class="tab">
+      <div class="t on"><i class="ic" aria-hidden="true">&#xf5e3;</i>Today</div>
+      <div class="t"><i class="ic" aria-hidden="true">&#xf173;</i>Train</div>
+      <div class="fab"><i class="ic" aria-hidden="true">&#xf103;</i></div>
+      <div class="t"><i class="ic" aria-hidden="true">&#xf536;</i>Food</div>
+      <div class="t"><i class="ic" aria-hidden="true">&#xf59c;</i>Progress</div>
+    </div>
+    <div class="homebar"></div>
+  </div>
+  <figcaption>
+    <h2>B · Volt</h2>
+    <p class="feel">Feels like a precise instrument on the gym floor: fast, sharp, focused.</p>
+    <dl>
+      <dt>Colours</dt><dd class="sw"><span><i style="background:#000"></i>#000000 black</span><span><i style="background:#121212"></i>#121212 panel</span><span><i style="background:#C6FF3D"></i>#C6FF3D volt</span><span><i style="background:#F4F4F0"></i>#F4F4F0 text</span></dd>
+      <dt>Type</dt><dd>Red Hat Display for text, Red Hat Mono for every number</dd>
+      <dt>Shape</dt><dd>Flat black panels, 14 to 18 pt corners, one lime accent, segmented meters. Dark first, with a light twin.</dd>
+    </dl>
+  </figcaption>
+</figure>
+
+<figure class="c">
+  <div class="phone">
+    <div class="sb"><span>9:41</span><span class="r"><i class="ic" aria-hidden="true">&#xf208;</i><i class="ic" aria-hidden="true">&#xf631;</i><i class="ic" aria-hidden="true">&#xf187;</i></span></div>
+    <div class="island"></div>
+    <div class="hd">
+      <div><div class="date">Monday, Dec 7</div><div class="bg title">Today</div></div>
+      <div class="right"><div class="lv">Lv 4</div><div class="av">M</div></div>
+    </div>
+    <div class="bento">
+      <div class="blk food">
+        <div class="l"><i class="ic" aria-hidden="true">&#xf536;</i>Food</div>
+        <div class="bg n">1,420 <small>of 2,500 cal</small></div>
+        <div class="bar"><b style="width:57%"></b></div>
+        <div class="s">Protein 96 of 180 g</div>
+        <div class="plus"><i class="ic" aria-hidden="true">&#xf103;</i></div>
+      </div>
+      <div class="blk sleep">
+        <div class="l"><i class="ic" aria-hidden="true">&#xf461;</i>Sleep</div>
+        <div class="bg n">7h 20m</div>
+        <div class="s">Recovery 7 of 10</div>
+        <div class="plus"><i class="ic" aria-hidden="true">&#xf103;</i></div>
+      </div>
+      <div class="blk train">
+        <div class="l"><i class="ic" aria-hidden="true">&#xf173;</i>Training</div>
+        <div class="bg n">12 sets</div>
+        <div class="s">Goal 20 today</div>
+        <div class="plus"><i class="ic" aria-hidden="true">&#xf103;</i></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="k">Suggested today</div>
+      <div class="bg h">Chest &amp; triceps</div>
+      <div class="m">6 exercises · 50 min · last done 4 days ago</div>
+      <div class="ex">Incline chest press<span>2 sets</span></div>
+      <div class="ex">Cable fly<span>2 sets</span></div>
+      <div class="btn"><i class="ic" aria-hidden="true">&#xf4c6;</i>Start workout</div>
+    </div>
+    <div class="tab">
+      <div class="t on"><i class="ic" aria-hidden="true">&#xf5e3;</i>Today</div>
+      <div class="t"><i class="ic" aria-hidden="true">&#xf173;</i>Train</div>
+      <div class="fab"><i class="ic" aria-hidden="true">&#xf103;</i></div>
+      <div class="t"><i class="ic" aria-hidden="true">&#xf536;</i>Food</div>
+      <div class="t"><i class="ic" aria-hidden="true">&#xf59c;</i>Progress</div>
+    </div>
+    <div class="homebar"></div>
+  </div>
+  <figcaption>
+    <h2>C · Sorbet</h2>
+    <p class="feel">Feels like a friendly coach: warm, encouraging, readable at a glance.</p>
+    <dl>
+      <dt>Colours</dt><dd class="sw"><span><i style="background:#FFF8EE"></i>#FFF8EE cream</span><span><i style="background:#1E1B2E"></i>#1E1B2E ink</span><span><i style="background:#FFD3A1"></i>#FFD3A1 food</span><span><i style="background:#D9D0FF"></i>#D9D0FF sleep</span><span><i style="background:#BDEFD0"></i>#BDEFD0 training</span></dd>
+      <dt>Type</dt><dd>Bricolage Grotesque (titles, numbers) with Figtree for text</dd>
+      <dt>Shape</dt><dd>Big 28 pt colour blocks, one colour per pillar, the + on each block logs it. Light first, with a dark twin.</dd>
+    </dl>
+  </figcaption>
+</figure>
+
+</div>
+</body>
+</html>

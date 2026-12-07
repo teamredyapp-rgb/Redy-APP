@@ -397,7 +397,7 @@ export default function TodayScreen() {
             ] as const).map(b => (
               <PressableScale key={b.a11y} onPress={b.onPress} haptic="light" accessibilityLabel={b.a11y} style={s.logBtn}>
                 <Ionicons name={b.icon} size={20} color={c.accentFg} />
-                <Txt variant="subStrong" numberOfLines={1}>{b.label}</Txt>
+                <Txt variant="subStrong" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={s.chipLabel}>{b.label}</Txt>
               </PressableScale>
             ))}
           </View>
@@ -458,7 +458,7 @@ export default function TodayScreen() {
                   style={[s.goalBtn, goalDone[i] && s.goalBtnDone]}
                 >
                   <Ionicons name={goalDone[i] ? 'checkmark-circle' : 'ellipse-outline'} size={20} color={goalDone[i] ? c.accentFg : c.textMuted} />
-                  <Txt variant="subStrong" tone={goalDone[i] ? 'muted' : 'text'} numberOfLines={1}>{label}</Txt>
+                  <Txt variant="subStrong" tone={goalDone[i] ? 'muted' : 'text'} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={s.chipLabel}>{label}</Txt>
                 </PressableScale>
               ))}
             </View>
@@ -577,7 +577,10 @@ const useStyles = makeStyles(c => ({
   logBtn: {
     flex: 1, height: 56, borderRadius: radius.md, backgroundColor: c.panel,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm,
+    paddingHorizontal: space.sm,
   },
+  // Lets a label shrink a little on narrow phones instead of ending in "…"
+  chipLabel: { flexShrink: 1 },
   goalBtn: {
     flex: 1, minHeight: Math.max(minHit, 48), borderRadius: radius.md,
     borderWidth: 1, borderColor: c.border,

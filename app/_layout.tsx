@@ -8,6 +8,7 @@ import * as Linking from 'expo-linking';
 import 'react-native-reanimated';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { View } from 'react-native';
 
 import { UndoToastProvider } from '@/components/ui/UndoToast';
 import { font, useTheme } from '@/theme';
@@ -64,11 +65,14 @@ export default function RootLayout() {
   }, [scheme, c]);
   const [splashDone, setSplashDone] = useState(false);
 
-  // Volt typefaces. Text falls back to the system font until they are ready (the intro covers that moment).
-  useFonts({
+  // Volt typefaces. Nothing is drawn until they are ready: on a phone, text sized with the
+  // system font keeps that width after the real font arrives, which cuts words off.
+  const [fontsLoaded, fontError] = useFonts({
     RedHatDisplay_400Regular, RedHatDisplay_500Medium, RedHatDisplay_600SemiBold, RedHatDisplay_700Bold,
     RedHatMono_400Regular, RedHatMono_500Medium,
   });
+  // A failed font load still opens the app, in the system font
+  const fontsReady = fontsLoaded || !!fontError;
 
   const isMounted      = useRef(false);
   const recoveryMode   = useRef(false); // set when PASSWORD_RECOVERY deep link detected
@@ -191,6 +195,8 @@ export default function RootLayout() {
       if (isMounted.current) router.replace('/login');
     }
   }, []);
+
+  if (!fontsReady) return <View style={{ flex: 1, backgroundColor: c.bg }} />;
 
   return withPhoneFrameInsets(
     <GestureHandlerRootView style={{ flex: 1 }}>

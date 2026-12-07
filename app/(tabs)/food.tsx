@@ -88,19 +88,31 @@ const MEAL_ORDER: MealType[] = ['Breakfast', 'Lunch', 'Snack', 'Dinner'];
 const FAVORITES_KEY = 'redy_food_favorites';
 const RECENTS_KEY   = 'redy_recent_foods';
 
-async function loadFavorites(): Promise<FoodResult[]> {
-  try { const r = await AsyncStorage.getItem(FAVORITES_KEY); return r ? JSON.parse(r) : []; }
+// Stored per account so people sharing a phone keep separate lists.
+// Lists saved before this change (one shared key) move to the first account that loads them.
+async function loadPerUser(key: string, uid: string): Promise<FoodResult[]> {
+  const own = await AsyncStorage.getItem(`${key}_${uid}`);
+  if (own) return JSON.parse(own);
+  const legacy = await AsyncStorage.getItem(key);
+  if (!legacy) return [];
+  await AsyncStorage.setItem(`${key}_${uid}`, legacy);
+  await AsyncStorage.removeItem(key);
+  return JSON.parse(legacy);
+}
+
+async function loadFavorites(uid: string): Promise<FoodResult[]> {
+  try { return await loadPerUser(FAVORITES_KEY, uid); }
   catch { return []; }
 }
-async function saveFavorites(v: FoodResult[]): Promise<void> {
-  await AsyncStorage.setItem(FAVORITES_KEY, JSON.stringify(v));
+async function saveFavorites(uid: string, v: FoodResult[]): Promise<void> {
+  await AsyncStorage.setItem(`${FAVORITES_KEY}_${uid}`, JSON.stringify(v));
 }
-async function loadRecents(): Promise<FoodResult[]> {
-  try { const r = await AsyncStorage.getItem(RECENTS_KEY); return r ? JSON.parse(r) : []; }
+async function loadRecents(uid: string): Promise<FoodResult[]> {
+  try { return await loadPerUser(RECENTS_KEY, uid); }
   catch { return []; }
 }
-async function saveRecents(v: FoodResult[]): Promise<void> {
-  await AsyncStorage.setItem(RECENTS_KEY, JSON.stringify(v));
+async function saveRecents(uid: string, v: FoodResult[]): Promise<void> {
+  await AsyncStorage.setItem(`${RECENTS_KEY}_${uid}`, JSON.stringify(v));
 }
 
 // ─── Open Food Facts API ──────────────────────────────────────────────────────
@@ -1563,9 +1575,10 @@ export default function FoodScreen() {
 
   // ── Load favorites + recents on mount ────────────────────────────────────
   useEffect(() => {
-    loadFavorites().then(setFavorites);
-    loadRecents().then(setRecentFoods);
-  }, []);
+    if (!uid) return;
+    loadFavorites(uid).then(setFavorites);
+    loadRecents(uid).then(setRecentFoods);
+  }, [uid]);
 
   // ── Load food logs for selected date ─────────────────────────────────────
   const loadMeals = useCallback(async (date: Date) => {
@@ -1659,7 +1672,7 @@ export default function FoodScreen() {
     // Update recents
     const newRecents = [item, ...recentFoods.filter(r => r.id !== item.id)].slice(0, 10);
     setRecentFoods(newRecents);
-    saveRecents(newRecents);
+    if (uid) saveRecents(uid, newRecents);
 
     // Persist to Supabase (insert for selected date or today)
     const loggedAt = isSameDay(selectedDate, new Date())
@@ -1730,7 +1743,7 @@ export default function FoodScreen() {
     setFavorites(prev => {
       const exists = prev.some(f => f.id === item.id);
       const next   = exists ? prev.filter(f => f.id !== item.id) : [item, ...prev];
-      saveFavorites(next);
+      if (uid) saveFavorites(uid, next);
       return next;
     });
   }, []);

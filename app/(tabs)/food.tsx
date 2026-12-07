@@ -14,9 +14,11 @@ import {
   fetchFoodLogsForDate,
 } from '@/lib/database';
 import { useAuth } from '@/lib/authContext';
+import { requireAccount } from '@/lib/accountGate';
+import { onUIEvent } from '@/lib/uiEvents';
 import { identifyFoodFromImage } from '@/lib/claude';
 import { CameraView, useCameraPermissions, BarcodeScanningResult } from 'expo-camera';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -223,12 +225,12 @@ function MacroBar({ label, logged, target, color }: {
 const mbS = StyleSheet.create({
   wrap:   { flex: 1 },
   top:    { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 6 },
-  label:  { fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.35)', letterSpacing: 0.6 },
+  label:  { fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.50)', letterSpacing: 0.6 },
   val:    { fontSize: 15, fontWeight: '800' },
   unit:   { fontSize: 10, fontWeight: '600' },
   track:  { height: 4, backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 2, overflow: 'hidden', marginBottom: 4 },
   fill:   { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: 2 },
-  target: { fontSize: 10, color: 'rgba(255,255,255,0.22)', fontWeight: '600' },
+  target: { fontSize: 10, color: 'rgba(255,255,255,0.50)', fontWeight: '600' },
 });
 
 // ─── Skeleton shimmer ─────────────────────────────────────────────────────────
@@ -329,13 +331,13 @@ const frS = StyleSheet.create({
              borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.07)' },
   info:    { flex: 1, gap: 3 },
   name:    { fontSize: 14, fontWeight: '700', color: '#ffffff' },
-  brand:   { fontSize: 11, color: 'rgba(255,255,255,0.32)' },
+  brand:   { fontSize: 11, color: 'rgba(255,255,255,0.50)' },
   macroRow:{ flexDirection: 'row', gap: 10, marginTop: 1 },
-  mi:      { fontSize: 11, color: 'rgba(255,255,255,0.32)', fontWeight: '600' },
+  mi:      { fontSize: 11, color: 'rgba(255,255,255,0.50)', fontWeight: '600' },
   mv:      { color: 'rgba(255,255,255,0.55)' },
   right:   { alignItems: 'flex-end', gap: 1, flexShrink: 0 },
   kcal:    { fontSize: 17, fontWeight: '800', color: '#ff9500' },
-  kcalUnit:{ fontSize: 10, fontWeight: '600', color: 'rgba(255,255,255,0.28)' },
+  kcalUnit:{ fontSize: 10, fontWeight: '600', color: 'rgba(255,255,255,0.50)' },
   chevron: { width: 24, alignItems: 'center' },
 });
 
@@ -407,15 +409,15 @@ function SearchSuggestions({ favorites, recents, onTap }: {
 const sgS = StyleSheet.create({
   sectionRow:   { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 10,
                   borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.07)' },
-  sectionLabel: { fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.28)', letterSpacing: 1.4 },
+  sectionLabel: { fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.50)', letterSpacing: 1.4 },
   row:          { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10,
                   borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.06)' },
   info:         { flex: 1, gap: 3 },
   name:         { fontSize: 14, fontWeight: '700', color: '#ffffff' },
-  sub:          { fontSize: 11, color: 'rgba(255,255,255,0.32)' },
+  sub:          { fontSize: 11, color: 'rgba(255,255,255,0.50)' },
   cal:          { fontSize: 14, fontWeight: '800', color: '#ff9500' },
   empty:        { alignItems: 'center', paddingVertical: 32, gap: 10 },
-  emptyText:    { fontSize: 13, color: 'rgba(255,255,255,0.22)', textAlign: 'center' },
+  emptyText:    { fontSize: 13, color: 'rgba(255,255,255,0.50)', textAlign: 'center' },
 });
 
 // ─── Food Detail Bottom Sheet ─────────────────────────────────────────────────
@@ -704,7 +706,7 @@ const dsS = StyleSheet.create({
   },
   headerInfo:  { flex: 1 },
   headerName:  { fontSize: 17, fontWeight: '800', color: '#ffffff', lineHeight: 22 },
-  headerBrand: { fontSize: 12, color: 'rgba(255,255,255,0.38)', marginTop: 2 },
+  headerBrand: { fontSize: 12, color: 'rgba(255,255,255,0.60)', marginTop: 2 },
   starBtn: {
     width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.08)',
     alignItems: 'center', justifyContent: 'center',
@@ -715,7 +717,7 @@ const dsS = StyleSheet.create({
   },
 
   sectionLabel: { marginTop: 20, marginBottom: 10 },
-  sectionText:  { fontSize: 11, fontWeight: '700', color: 'rgba(255,255,255,0.28)', letterSpacing: 1.5 },
+  sectionText:  { fontSize: 11, fontWeight: '700', color: 'rgba(255,255,255,0.50)', letterSpacing: 1.5 },
 
   servingCard: {
     flexDirection: 'row', alignItems: 'center',
@@ -735,7 +737,7 @@ const dsS = StyleSheet.create({
                      minWidth: 60, textAlign: 'center' },
   servingUnitInline: { fontSize: 16, fontWeight: '600', color: 'rgba(255,149,0,0.70)' },
   servingLabel:    { fontSize: 13, color: 'rgba(255,255,255,0.55)', fontWeight: '600' },
-  servingGrams:    { fontSize: 11, color: 'rgba(255,255,255,0.28)', fontWeight: '600' },
+  servingGrams:    { fontSize: 11, color: 'rgba(255,255,255,0.50)', fontWeight: '600' },
 
   unitRow:        { marginTop: 10 },
   unitRowContent: { gap: 6, paddingHorizontal: 2 },
@@ -745,7 +747,7 @@ const dsS = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.30)', borderColor: 'rgba(255,255,255,0.12)',
   },
   unitPillActive:     { backgroundColor: 'rgba(255,149,0,0.18)', borderColor: 'rgba(255,149,0,0.55)' },
-  unitPillText:       { fontSize: 12, fontWeight: '700', color: 'rgba(255,255,255,0.38)' },
+  unitPillText:       { fontSize: 12, fontWeight: '700', color: 'rgba(255,255,255,0.60)' },
   unitPillTextActive: { color: '#ff9500' },
 
   macroCard: {
@@ -755,11 +757,11 @@ const dsS = StyleSheet.create({
   },
   kcalRow:   { flexDirection: 'row', alignItems: 'baseline', gap: 6, justifyContent: 'center' },
   kcalNum:   { fontSize: 46, fontWeight: '900', color: '#ffffff' },
-  kcalUnit:  { fontSize: 16, color: 'rgba(255,255,255,0.35)', fontWeight: '600' },
+  kcalUnit:  { fontSize: 16, color: 'rgba(255,255,255,0.50)', fontWeight: '600' },
   macroBars: { flexDirection: 'row', justifyContent: 'space-around' },
   macroItem: { alignItems: 'center', gap: 3 },
   macroVal:  { fontSize: 20, fontWeight: '800' },
-  macroLabel:{ fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.28)', letterSpacing: 0.8 },
+  macroLabel:{ fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.50)', letterSpacing: 0.8 },
 
   mealGrid:      { flexDirection: 'row', gap: 8 },
   mealBtn:       { flex: 1, alignItems: 'center', paddingVertical: 12, borderRadius: 14, borderWidth: 1, gap: 4 },
@@ -930,14 +932,14 @@ function EditLogSheet({ item, visible, onClose, onSave, onDelete }: {
 const edS = StyleSheet.create({
   mealDot:    { width: 10, height: 10, borderRadius: 5, flexShrink: 0 },
   sectionLabel:{ marginTop: 20, marginBottom: 12 },
-  sectionText: { fontSize: 11, fontWeight: '700', color: 'rgba(255,255,255,0.28)', letterSpacing: 1.5 },
+  sectionText: { fontSize: 11, fontWeight: '700', color: 'rgba(255,255,255,0.50)', letterSpacing: 1.5 },
   fields: { flexDirection: 'row', gap: 10, marginBottom: 20 },
   field:  { flex: 1, backgroundColor: 'rgba(0,0,0,0.40)', borderRadius: 14, borderWidth: 1,
             borderColor: 'rgba(255,255,255,0.12)', padding: 12, gap: 6 },
-  fieldLabel: { fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.30)', letterSpacing: 0.8 },
+  fieldLabel: { fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.50)', letterSpacing: 0.8 },
   fieldRow:   { flexDirection: 'row', alignItems: 'baseline', gap: 2 },
   fieldInput: { fontSize: 22, fontWeight: '800', minWidth: 30 },
-  fieldUnit:  { fontSize: 11, fontWeight: '600', color: 'rgba(255,255,255,0.30)' },
+  fieldUnit:  { fontSize: 11, fontWeight: '600', color: 'rgba(255,255,255,0.50)' },
   saveBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10,
     borderRadius: 16, paddingVertical: 15, marginBottom: 10, overflow: 'hidden',
@@ -965,6 +967,8 @@ function DateNavRow({ selectedDate, onSelect, onOpenCalendar }: {
     return d;
   });
 
+  const stripRef = useRef<ComponentRef<typeof ScrollView>>(null);
+
   return (
     <View style={dnS.card}>
       <LinearGradient
@@ -973,6 +977,8 @@ function DateNavRow({ selectedDate, onSelect, onOpenCalendar }: {
         style={StyleSheet.absoluteFill} pointerEvents="none"
       />
       <ScrollView
+        ref={stripRef}
+        onContentSizeChange={() => stripRef.current?.scrollToEnd({ animated: false })}
         horizontal
         showsHorizontalScrollIndicator={false}
         style={{ flex: 1 }}
@@ -1022,9 +1028,9 @@ const dnS = StyleSheet.create({
     backgroundColor: 'transparent', borderColor: 'transparent',
   },
   pillActive:      { backgroundColor: 'rgba(255,149,0,0.15)', borderColor: 'rgba(255,149,0,0.38)' },
-  pillLabel:       { fontSize: 9, fontWeight: '700', color: 'rgba(255,255,255,0.28)', letterSpacing: 0.2 },
+  pillLabel:       { fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.50)', letterSpacing: 0.2 },
   pillLabelActive: { color: '#ff9500' },
-  pillNum:         { fontSize: 17, fontWeight: '900', color: 'rgba(255,255,255,0.50)', marginTop: 1 },
+  pillNum:         { fontSize: 17, fontWeight: '900', color: 'rgba(255,255,255,0.70)', marginTop: 1 },
   pillNumActive:   { color: '#ff9500' },
   divider:         { width: 1, height: 34, backgroundColor: 'rgba(255,255,255,0.08)', marginHorizontal: 2 },
   calBtn:          { width: 50, height: 66, alignItems: 'center', justifyContent: 'center' },
@@ -1128,10 +1134,10 @@ const dpS = StyleSheet.create({
   dateBox:  { width: 44, height: 44, borderRadius: 12, backgroundColor: 'rgba(255,149,0,0.12)',
               borderWidth: 1, borderColor: 'rgba(255,149,0,0.25)', alignItems: 'center', justifyContent: 'center' },
   dateNum:  { fontSize: 18, fontWeight: '900', color: '#ff9500', lineHeight: 20 },
-  dateMon:  { fontSize: 9, fontWeight: '700', color: 'rgba(255,149,0,0.60)', letterSpacing: 0.5 },
+  dateMon:  { fontSize: 10, fontWeight: '700', color: 'rgba(255,149,0,0.60)', letterSpacing: 0.5 },
   info:     { flex: 1 },
   dayLabel: { fontSize: 14, fontWeight: '700', color: '#ffffff' },
-  fullDate: { fontSize: 11, color: 'rgba(255,255,255,0.35)', marginTop: 2 },
+  fullDate: { fontSize: 11, color: 'rgba(255,255,255,0.50)', marginTop: 2 },
 });
 
 // ─── History Picker Modal (full past dates for date navigation) ───────────────
@@ -1256,7 +1262,7 @@ const hpS = StyleSheet.create({
     marginBottom: 8,
   },
   title:    { fontSize: 18, fontWeight: '800', color: '#ffffff' },
-  subtitle: { fontSize: 12, color: 'rgba(255,255,255,0.35)', marginTop: 2 },
+  subtitle: { fontSize: 12, color: 'rgba(255,255,255,0.50)', marginTop: 2 },
   scroll:   { flex: 1 },
   monthHeader: {
     paddingVertical: 10, marginTop: 6,
@@ -1264,7 +1270,7 @@ const hpS = StyleSheet.create({
     marginBottom: 6,
   },
   monthLabel: {
-    fontSize: 10, fontWeight: '800', color: 'rgba(255,255,255,0.28)', letterSpacing: 1.8,
+    fontSize: 10, fontWeight: '800', color: 'rgba(255,255,255,0.50)', letterSpacing: 1.8,
   },
   daysGrid: {
     flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingBottom: 4,
@@ -1275,7 +1281,7 @@ const hpS = StyleSheet.create({
     borderRadius: 12, borderWidth: 1,
     backgroundColor: 'rgba(255,255,255,0.04)', borderColor: 'rgba(255,255,255,0.09)',
   },
-  dayWeekday:     { fontSize: 9, fontWeight: '700', color: 'rgba(255,255,255,0.28)', letterSpacing: 0.2 },
+  dayWeekday:     { fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.50)', letterSpacing: 0.2 },
   dayNum:         { fontSize: 17, fontWeight: '900', color: 'rgba(255,255,255,0.55)', marginTop: 1 },
   dayTodayAccent: { color: '#ff9500' },
 });
@@ -1311,10 +1317,10 @@ const mlS = StyleSheet.create({
   dot:      { width: 8, height: 8, borderRadius: 4, flexShrink: 0 },
   info:     { flex: 1, gap: 3 },
   name:     { fontSize: 14, fontWeight: '700', color: '#ffffff' },
-  meta:     { fontSize: 11, color: 'rgba(255,255,255,0.32)' },
+  meta:     { fontSize: 11, color: 'rgba(255,255,255,0.50)' },
   right:    { alignItems: 'flex-end' },
   kcal:     { fontSize: 16, fontWeight: '800' },
-  kcalUnit: { fontSize: 10, fontWeight: '600', color: 'rgba(255,255,255,0.28)' },
+  kcalUnit: { fontSize: 10, fontWeight: '600', color: 'rgba(255,255,255,0.50)' },
   editIcon: { marginLeft: 2 },
 });
 
@@ -1510,7 +1516,7 @@ const camS = StyleSheet.create({
   permBtn:     { backgroundColor: '#ff9500', borderRadius: 14, paddingVertical: 14, paddingHorizontal: 50, marginTop: 12 },
   permBtnText: { fontSize: 16, fontWeight: '700', color: '#ffffff' },
   permCancel:      { padding: 12 },
-  permCancelText:  { fontSize: 14, color: 'rgba(255,255,255,0.38)', fontWeight: '600' },
+  permCancelText:  { fontSize: 14, color: 'rgba(255,255,255,0.60)', fontWeight: '600' },
 });
 
 // ─── foodLogToMeal ────────────────────────────────────────────────────────────
@@ -1553,6 +1559,13 @@ export default function FoodScreen() {
   const [saveStatus,     setSaveStatus]     = useState<ToastStatus>(null);
   const [cameraMode,     setCameraMode]     = useState<CameraMode>(null);
   const [searchFocused,  setSearchFocused]  = useState(false);
+  const searchRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const focusSearch = useCallback(() => {
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
+    setTimeout(() => searchRef.current?.focus(), 150);
+  }, []);
+  useEffect(() => onUIEvent('food:search', focusSearch), [focusSearch]);
 
   // Edit sheet
   const [editItem,       setEditItem]       = useState<LoggedMeal | null>(null);
@@ -1653,6 +1666,7 @@ export default function FoodScreen() {
   }, []);
 
   const handleAdd = useCallback(async (item: FoodResult, scale: number, meal: MealType) => {
+    if (!uid) { setSheetVisible(false); requireAccount(uid, 'food', { afterModal: true }); return; }
     const now     = new Date();
     const kcal    = Math.round(item.kcalPerServing    * scale);
     const protein = Math.round(item.proteinPerServing * scale * 10) / 10;
@@ -1740,13 +1754,14 @@ export default function FoodScreen() {
 
   // ── Favorites ─────────────────────────────────────────────────────────────
   const handleToggleFavorite = useCallback((item: FoodResult) => {
+    if (!uid) { setSheetVisible(false); requireAccount(uid, 'favorite', { afterModal: true }); return; }
     setFavorites(prev => {
       const exists = prev.some(f => f.id === item.id);
       const next   = exists ? prev.filter(f => f.id !== item.id) : [item, ...prev];
-      if (uid) saveFavorites(uid, next);
+      saveFavorites(uid, next);
       return next;
     });
-  }, []);
+  }, [uid]);
 
   // ── Copy from date ────────────────────────────────────────────────────────
   const handleCopyDate = useCallback(async (fromDate: Date) => {
@@ -1852,6 +1867,7 @@ export default function FoodScreen() {
         />
 
         <ScrollView
+          ref={scrollRef}
           style={s.scroll}
           contentContainerStyle={s.content}
           showsVerticalScrollIndicator={false}
@@ -1866,26 +1882,38 @@ export default function FoodScreen() {
               start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
               style={StyleSheet.absoluteFill} pointerEvents="none"
             />
-            <View style={s.ringWrap}>
-              <View style={s.ringTrack}>
-                <View style={[s.ringFill, { transform: [{ rotate: `${kcalPct * 360 - 90}deg` }] }]} />
-                <View style={s.ringCenter}>
-                  <Text style={s.ringPct}>{Math.round(kcalPct * 100)}%</Text>
-                  <Text style={s.ringLabel}>daily goal</Text>
+            {kcalLogged === 0 ? (
+              <View style={s.freshDay}>
+                <Text style={s.freshNum}>{KCAL_TARGET.toLocaleString()}</Text>
+                <Text style={s.freshLabel}>cal to go {isToday ? 'today' : 'this day'}</Text>
+                <Text style={s.freshMacros}>
+                  Targets · Protein {MACRO_TARGETS.protein}g · Carbs {MACRO_TARGETS.carbs}g · Fat {MACRO_TARGETS.fat}g
+                </Text>
+              </View>
+            ) : (
+              <>
+              <View style={s.ringWrap}>
+                <View style={s.ringTrack}>
+                  <View style={[s.ringFill, { transform: [{ rotate: `${kcalPct * 360 - 90}deg` }] }]} />
+                  <View style={s.ringCenter}>
+                    <Text style={s.ringPct}>{Math.round(kcalPct * 100)}%</Text>
+                    <Text style={s.ringLabel}>daily goal</Text>
+                  </View>
+                </View>
+                <View style={s.ringRemain}>
+                  <Text style={s.ringRemainNum}>{Math.max(0, KCAL_TARGET - kcalLogged).toLocaleString()}</Text>
+                  <Text style={s.ringRemainLabel}>cal remaining</Text>
                 </View>
               </View>
-              <View style={s.ringRemain}>
-                <Text style={s.ringRemainNum}>{Math.max(0, KCAL_TARGET - kcalLogged).toLocaleString()}</Text>
-                <Text style={s.ringRemainLabel}>cal remaining</Text>
+              <View style={s.macroRow}>
+                <MacroBar label="PROTEIN" logged={macroLogged.protein} target={MACRO_TARGETS.protein} color="#4a90e2" />
+                <View style={s.macroDivider} />
+                <MacroBar label="CARBS"   logged={macroLogged.carbs}   target={MACRO_TARGETS.carbs}   color="#ff9500" />
+                <View style={s.macroDivider} />
+                <MacroBar label="FAT"     logged={macroLogged.fat}     target={MACRO_TARGETS.fat}     color="#c084fc" />
               </View>
-            </View>
-            <View style={s.macroRow}>
-              <MacroBar label="PROTEIN" logged={macroLogged.protein} target={MACRO_TARGETS.protein} color="#4a90e2" />
-              <View style={s.macroDivider} />
-              <MacroBar label="CARBS"   logged={macroLogged.carbs}   target={MACRO_TARGETS.carbs}   color="#ff9500" />
-              <View style={s.macroDivider} />
-              <MacroBar label="FAT"     logged={macroLogged.fat}     target={MACRO_TARGETS.fat}     color="#c084fc" />
-            </View>
+              </>
+            )}
           </View>
 
           {/* Quick Add Bar */}
@@ -1894,17 +1922,16 @@ export default function FoodScreen() {
           </View>
           <View style={s.quickRow}>
             {([
-              { icon: 'camera-outline',  label: 'Scan Food', color: '#ff9500' },
-              { icon: 'barcode-outline', label: 'Barcode',   color: '#4a90e2' },
-              { icon: 'mic-outline',     label: 'Speak',     color: '#3ecf8e' },
+              { icon: 'camera-outline',  label: 'Snap a Photo', color: '#ff9500' },
+              { icon: 'barcode-outline', label: 'Scan Barcode', color: '#4a90e2' },
             ] as const).map(({ icon, label, color }) => (
               <Pressable
                 key={label}
                 style={({ pressed }) => [s.quickCard, pressed && { opacity: 0.72 }]}
                 onPress={() => {
                   Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                  if (label === 'Scan Food') { setCameraMode('scan');    return; }
-                  if (label === 'Barcode')   { setCameraMode('barcode'); return; }
+                  if (label === 'Snap a Photo') { if (requireAccount(uid, 'scan')) setCameraMode('scan'); return; }
+                  if (label === 'Scan Barcode') { setCameraMode('barcode'); return; }
                 }}
               >
                 <LinearGradient
@@ -1925,13 +1952,14 @@ export default function FoodScreen() {
           <View style={[s.searchRow, s.searchRowInWrap, searchFocused && s.searchRowFocused]}>
             <Ionicons name="search-outline" size={17} color="rgba(255,255,255,0.35)" />
             <TextInput
+              ref={searchRef}
               style={s.searchInput}
               value={query}
               onChangeText={setQuery}
               onFocus={() => setSearchFocused(true)}
               onBlur={() => setSearchFocused(false)}
-              placeholder="Search food database..."
-              placeholderTextColor="rgba(255,255,255,0.22)"
+              placeholder="Search foods or brands"
+              placeholderTextColor="rgba(255,255,255,0.45)"
               selectionColor="#ff9500"
               returnKeyType="search"
               clearButtonMode="while-editing"
@@ -2044,7 +2072,15 @@ export default function FoodScreen() {
                 <Text style={s.sectionLabel}>{isToday ? "TODAY'S MEALS" : dateHeaderStr.toUpperCase()}</Text>
                 <Text style={s.kcalBadge}>{kcalLogged.toLocaleString()} cal</Text>
               </View>
-              {MEAL_ORDER.map(mealType => {
+              {meals.length === 0 ? (
+                <Pressable style={s.mealsEmpty} onPress={focusSearch}>
+                  <Ionicons name="restaurant-outline" size={22} color="rgba(255,255,255,0.55)" />
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.mealsEmptyTitle}>Nothing logged {isToday ? 'today' : 'this day'}</Text>
+                    <Text style={s.mealsEmptyText}>Search, scan a barcode, or snap a photo to add your first meal.</Text>
+                  </View>
+                </Pressable>
+              ) : MEAL_ORDER.filter(m => mealGroups[m]?.length).map(mealType => {
                 const group = mealGroups[mealType];
                 const color = MEAL_COLOR[mealType];
                 const groupKcal = group?.reduce((a, m) => a + m.kcal, 0) ?? 0;
@@ -2062,29 +2098,36 @@ export default function FoodScreen() {
                       {groupKcal > 0 && <Text style={s.mealGroupKcal}>{groupKcal} cal</Text>}
                       <Pressable
                         style={s.mealMenuBtn}
+                        hitSlop={8}
+                        accessibilityLabel={`Copy ${mealType} from another day`}
                         onPress={() => {
+                          if (!requireAccount(uid, 'food')) return;
                           Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                           setCopyMealType(mealType);
                           setDatePickerOpen(true);
                         }}
                       >
-                        <Ionicons name="ellipsis-horizontal" size={16} color="rgba(255,255,255,0.30)" />
+                        <Ionicons name="ellipsis-horizontal" size={16} color="rgba(255,255,255,0.60)" />
                       </Pressable>
                     </View>
-                    {group?.length ? (
-                      group.map((item, i) => (
-                        <View key={item.id} style={i === group.length - 1 ? { borderBottomWidth: 0 } : undefined}>
-                          <MealRow item={item} onPress={m => { setEditItem(m); setEditVisible(true); }} />
-                        </View>
-                      ))
-                    ) : (
-                      <View style={s.emptyMeal}>
-                        <Text style={s.emptyMealText}>Nothing logged yet</Text>
+                    {group!.map((item, i) => (
+                      <View key={item.id} style={i === group!.length - 1 ? { borderBottomWidth: 0 } : undefined}>
+                        <MealRow item={item} onPress={m => { setEditItem(m); setEditVisible(true); }} />
                       </View>
-                    )}
+                    ))}
                   </View>
                 );
               })}
+              {meals.length > 0 && (
+                <View style={s.addToRow}>
+                  {MEAL_ORDER.filter(m => !mealGroups[m]?.length).map(m => (
+                    <Pressable key={m} style={({ pressed }) => [s.addToChip, pressed && { opacity: 0.7 }]} onPress={focusSearch}>
+                      <Ionicons name="add" size={14} color={MEAL_COLOR[m]} />
+                      <Text style={[s.addToText, { color: MEAL_COLOR[m] }]}>{m}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
             </>
           )}
 
@@ -2107,7 +2150,7 @@ const s = StyleSheet.create({
     paddingHorizontal: 20, paddingTop: 12, paddingBottom: 10,
   },
   title: { fontSize: 28, fontWeight: '800', color: '#ffffff', letterSpacing: 0.5 },
-  date:  { fontSize: 13, color: 'rgba(255,255,255,0.32)', marginTop: 2 },
+  date:  { fontSize: 13, color: 'rgba(255,255,255,0.55)', marginTop: 2 },
   calorieBadge: {
     flexDirection: 'row', alignItems: 'baseline',
     backgroundColor: 'rgba(255,149,0,0.12)',
@@ -2115,9 +2158,9 @@ const s = StyleSheet.create({
     paddingHorizontal: 12, paddingVertical: 7,
   },
   kcalConsumed: { fontSize: 16, fontWeight: '800', color: '#ff9500' },
-  kcalSep:      { fontSize: 13, color: 'rgba(255,255,255,0.28)', fontWeight: '600' },
-  kcalTarget:   { fontSize: 14, fontWeight: '700', color: 'rgba(255,255,255,0.45)' },
-  kcalLabel:    { fontSize: 11, color: 'rgba(255,255,255,0.28)', fontWeight: '600' },
+  kcalSep:      { fontSize: 13, color: 'rgba(255,255,255,0.50)', fontWeight: '600' },
+  kcalTarget:   { fontSize: 14, fontWeight: '700', color: 'rgba(255,255,255,0.60)' },
+  kcalLabel:    { fontSize: 11, color: 'rgba(255,255,255,0.50)', fontWeight: '600' },
 
   calorieCard: {
     backgroundColor: 'rgba(0,0,0,0.45)',
@@ -2137,10 +2180,10 @@ const s = StyleSheet.create({
   },
   ringCenter:      { alignItems: 'center', gap: 1 },
   ringPct:         { fontSize: 16, fontWeight: '900', color: '#ff9500' },
-  ringLabel:       { fontSize: 9, fontWeight: '700', color: 'rgba(255,255,255,0.30)', letterSpacing: 0.5 },
+  ringLabel:       { fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.50)', letterSpacing: 0.5 },
   ringRemain:      { flex: 1, gap: 3 },
   ringRemainNum:   { fontSize: 28, fontWeight: '900', color: '#ffffff' },
-  ringRemainLabel: { fontSize: 12, color: 'rgba(255,255,255,0.35)', fontWeight: '600' },
+  ringRemainLabel: { fontSize: 12, color: 'rgba(255,255,255,0.50)', fontWeight: '600' },
   macroRow:        { flexDirection: 'row' },
   macroDivider:    { width: 1, backgroundColor: 'rgba(255,255,255,0.08)', marginHorizontal: 12 },
 
@@ -2169,7 +2212,7 @@ const s = StyleSheet.create({
   searchInput: { flex: 1, fontSize: 15, color: '#ffffff', padding: 0 },
 
   sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
-  sectionLabel:  { fontSize: 11, fontWeight: '700', color: 'rgba(255,255,255,0.28)', letterSpacing: 1.5 },
+  sectionLabel:  { fontSize: 11, fontWeight: '800', color: 'rgba(255,255,255,0.50)', letterSpacing: 1.4 },
   resultCount: {
     fontSize: 11, fontWeight: '700', color: '#ff9500',
     backgroundColor: 'rgba(255,149,0,0.15)',
@@ -2188,8 +2231,8 @@ const s = StyleSheet.create({
   },
 
   emptyState: { alignItems: 'center', paddingVertical: 36, gap: 10 },
-  emptyText:  { fontSize: 13, color: 'rgba(255,255,255,0.30)', textAlign: 'center' },
-  emptyHint:  { fontSize: 11, color: 'rgba(255,255,255,0.18)', textAlign: 'center' },
+  emptyText:  { fontSize: 13, color: 'rgba(255,255,255,0.50)', textAlign: 'center' },
+  emptyHint:  { fontSize: 11, color: 'rgba(255,255,255,0.50)', textAlign: 'center' },
   retryBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4,
     backgroundColor: 'rgba(255,149,0,0.12)',
@@ -2204,7 +2247,7 @@ const s = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.07)',
     marginTop: 4,
   },
-  attributionText: { fontSize: 11, color: 'rgba(255,255,255,0.22)', flex: 1 },
+  attributionText: { fontSize: 11, color: 'rgba(255,255,255,0.50)', flex: 1 },
   attributionLink: { color: 'rgba(255,149,0,0.65)', fontWeight: '600' },
 
   mealGroup: {
@@ -2218,10 +2261,24 @@ const s = StyleSheet.create({
   },
   mealGroupDot:   { width: 8, height: 8, borderRadius: 4 },
   mealGroupTitle: { fontSize: 11, fontWeight: '700', letterSpacing: 1.2 },
-  mealGroupKcal:  { fontSize: 13, fontWeight: '700', color: 'rgba(255,255,255,0.38)' },
-  mealMenuBtn:    { width: 32, height: 32, alignItems: 'center', justifyContent: 'center',
+  mealGroupKcal:  { fontSize: 13, fontWeight: '700', color: 'rgba(255,255,255,0.65)', fontVariant: ['tabular-nums'] },
+  mealMenuBtn:    { width: 36, height: 36, alignItems: 'center', justifyContent: 'center',
                     borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.06)' },
 
-  emptyMeal:     { paddingVertical: 14, alignItems: 'center' },
-  emptyMealText: { fontSize: 12, color: 'rgba(255,255,255,0.18)', fontWeight: '600' },
+  mealsEmpty: {
+    flexDirection: 'row', alignItems: 'center', gap: 14, padding: 18, borderRadius: 18,
+    borderWidth: 1, borderStyle: 'dashed', borderColor: 'rgba(255,255,255,0.18)',
+  },
+  mealsEmptyTitle: { fontSize: 15, fontWeight: '700', color: '#ffffff' },
+  mealsEmptyText:  { fontSize: 13, lineHeight: 18, color: 'rgba(255,255,255,0.55)', marginTop: 2 },
+  addToRow:  { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 2 },
+  addToChip: {
+    flexDirection: 'row', alignItems: 'center', gap: 4, height: 36, paddingHorizontal: 14,
+    borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.40)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)',
+  },
+  addToText: { fontSize: 13, fontWeight: '700' },
+  freshDay:    { paddingVertical: 4 },
+  freshNum:    { fontSize: 40, fontWeight: '900', color: '#ffffff', letterSpacing: -1, fontVariant: ['tabular-nums'] },
+  freshLabel:  { fontSize: 15, fontWeight: '600', color: 'rgba(255,255,255,0.65)', marginTop: -2 },
+  freshMacros: { fontSize: 13, color: 'rgba(255,255,255,0.55)', marginTop: 12 },
 });

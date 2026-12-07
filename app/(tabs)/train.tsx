@@ -35,7 +35,9 @@ import {
   fetchWorkoutTemplates,
 } from '@/lib/database';
 import { useAuth } from '@/lib/authContext';
+import { LinkUpEntryCard } from '@/components/LinkUpEntryCard';
 import { useWorkout } from '@/lib/workoutContext';
+import { refreshProgress, useProgress } from '@/lib/progressData';
 import {
   QUICK_START_TEMPLATES,
   type QuickStartTemplate,
@@ -48,7 +50,8 @@ const TODAY_STR = new Date().toLocaleDateString('en-US', {
 });
 
 const CARD_W = 162;
-const { width: SW } = Dimensions.get('window');
+// Quick Start cards: wide enough for full names, with the next card peeking in
+const QS_CARD_W = Math.round(Dimensions.get('window').width * 0.64);
 
 // ─── Rookie Path Data ───────────────────────────────────────────────────────────
 
@@ -120,11 +123,10 @@ function funComparison(lbs: number): string {
 // ─── Quick Start Card ──────────────────────────────────────────────────────────
 
 function QuickStartCard({
-  template, onPress, onEdit,
+  template, onPress,
 }: {
   template: QuickStartTemplate;
   onPress:  () => void;
-  onEdit:   () => void;
 }) {
   return (
     <View style={qsS.cardWrap}>
@@ -151,32 +153,24 @@ function QuickStartCard({
 
         <View style={qsS.footer}>
           <View style={qsS.metaRow}>
-            <Ionicons name="time-outline" size={11} color="rgba(255,255,255,0.35)" />
+            <Ionicons name="time-outline" size={13} color="rgba(255,255,255,0.55)" />
             <Text style={qsS.meta}>{template.duration}</Text>
             <Text style={qsS.dot}>·</Text>
             <Text style={qsS.meta}>{template.exercises.length} exercises</Text>
           </View>
           <View style={[qsS.playBtn, { backgroundColor: template.color }]}>
-            <Ionicons name="play" size={12} color="#ffffff" />
+            <Ionicons name="play" size={15} color="#ffffff" />
           </View>
         </View>
       </Pressable>
 
-      {/* Edit pencil — absolutely positioned so it doesn't trigger card press */}
-      <Pressable
-        style={({ pressed }) => [qsS.editBtn, pressed && { opacity: 0.5 }]}
-        onPress={onEdit}
-        hitSlop={10}
-      >
-        <Ionicons name="pencil-outline" size={13} color="rgba(255,255,255,0.45)" />
-      </Pressable>
     </View>
   );
 }
 
 const qsS = StyleSheet.create({
   card: {
-    width: 168,
+    width: QS_CARD_W,
     backgroundColor: 'rgba(0,0,0,0.55)',
     borderRadius: 18, borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.10)',
@@ -185,23 +179,23 @@ const qsS = StyleSheet.create({
   topBorder: { height: 3, width: '100%' },
   body: {
     flexDirection: 'row', alignItems: 'center', gap: 10,
-    padding: 14, paddingBottom: 10,
+    padding: 16, paddingBottom: 12,
   },
   iconBox: {
-    width: 34, height: 34, borderRadius: 10,
+    width: 40, height: 40, borderRadius: 12,
     alignItems: 'center', justifyContent: 'center',
   },
-  name:   { fontSize: 13, fontWeight: '800', color: '#ffffff', lineHeight: 17 },
-  muscle: { fontSize: 10, color: 'rgba(255,255,255,0.40)', fontWeight: '600', marginTop: 2 },
+  name:   { fontSize: 16, fontWeight: '800', color: '#ffffff', lineHeight: 20 },
+  muscle: { fontSize: 12, color: 'rgba(255,255,255,0.55)', fontWeight: '600', marginTop: 2 },
   footer: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 14, paddingBottom: 13,
+    paddingHorizontal: 16, paddingBottom: 14,
   },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  meta:    { fontSize: 10, color: 'rgba(255,255,255,0.35)', fontWeight: '600' },
-  dot:     { fontSize: 10, color: 'rgba(255,255,255,0.20)' },
+  meta:    { fontSize: 12, color: 'rgba(255,255,255,0.55)', fontWeight: '600' },
+  dot:     { fontSize: 12, color: 'rgba(255,255,255,0.50)' },
   playBtn: {
-    width: 26, height: 26, borderRadius: 13,
+    width: 34, height: 34, borderRadius: 17,
     alignItems: 'center', justifyContent: 'center',
   },
   cardWrap: { position: 'relative' },
@@ -297,7 +291,7 @@ const rookS = StyleSheet.create({
     paddingHorizontal: 8, paddingVertical: 4,
   },
   lockText:  { fontSize: 10, fontWeight: '800', color: '#c084fc' },
-  desc:      { fontSize: 12, color: 'rgba(255,255,255,0.45)', lineHeight: 18 },
+  desc:      { fontSize: 12, color: 'rgba(255,255,255,0.60)', lineHeight: 18 },
   weekRow:   { flexDirection: 'row', gap: 6 },
   weekChip: {
     flex: 1, backgroundColor: 'rgba(192,132,252,0.10)',
@@ -418,7 +412,7 @@ function RookiePathSheet({
                       {isComplete ? (
                         <Ionicons name="checkmark" size={14} color="#3ecf8e" />
                       ) : (
-                        <Text style={[rpS.weekNum, isLocked && { color: 'rgba(255,255,255,0.20)' }]}>
+                        <Text style={[rpS.weekNum, isLocked && { color: 'rgba(255,255,255,0.50)' }]}>
                           {w.week}
                         </Text>
                       )}
@@ -426,7 +420,7 @@ function RookiePathSheet({
 
                     <View style={{ flex: 1, gap: 3 }}>
                       <View style={rpS.weekTopRow}>
-                        <Text style={[rpS.weekPhase, isLocked && { color: 'rgba(255,255,255,0.25)' }]}>
+                        <Text style={[rpS.weekPhase, isLocked && { color: 'rgba(255,255,255,0.50)' }]}>
                           Week {w.week} — {w.phase}
                         </Text>
                         <View style={rpS.xpMini}>
@@ -434,7 +428,7 @@ function RookiePathSheet({
                           <Text style={rpS.xpMiniText}>+{w.xp}</Text>
                         </View>
                       </View>
-                      <Text style={[rpS.weekSplit, isLocked && { color: 'rgba(255,255,255,0.18)' }]}>
+                      <Text style={[rpS.weekSplit, isLocked && { color: 'rgba(255,255,255,0.50)' }]}>
                         {w.days}× / week · {w.split}
                       </Text>
                       {!isLocked && (
@@ -544,8 +538,8 @@ const rpS = StyleSheet.create({
   weekPhase:   { fontSize: 13, fontWeight: '800', color: '#ffffff' },
   xpMini:      { flexDirection: 'row', alignItems: 'center', gap: 3 },
   xpMiniText:  { fontSize: 10, fontWeight: '700', color: '#ffd700' },
-  weekSplit:   { fontSize: 11, color: 'rgba(255,255,255,0.38)', fontWeight: '600' },
-  weekNote:    { fontSize: 12, color: 'rgba(255,255,255,0.45)', lineHeight: 17, marginTop: 2 },
+  weekSplit:   { fontSize: 11, color: 'rgba(255,255,255,0.60)', fontWeight: '600' },
+  weekNote:    { fontSize: 12, color: 'rgba(255,255,255,0.60)', lineHeight: 17, marginTop: 2 },
   progressBar: {
     height: 3, backgroundColor: 'rgba(255,255,255,0.08)',
     borderRadius: 2, marginTop: 6, overflow: 'hidden',
@@ -608,41 +602,8 @@ const tcS = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   name:     { fontSize: 14, fontWeight: '800', color: '#ffffff', lineHeight: 18 },
-  meta:     { fontSize: 11, color: 'rgba(255,255,255,0.40)', fontWeight: '600' },
-  lastUsed: { fontSize: 10, color: 'rgba(255,255,255,0.24)', marginTop: 4 },
-});
-
-// ─── Plus Card ─────────────────────────────────────────────────────────────────
-
-function PlusCard({ onPress }: { onPress: () => void }) {
-  return (
-    <Pressable
-      style={({ pressed }) => [pcS.card, pressed && { opacity: 0.80 }]}
-      onPress={onPress}
-    >
-      <View style={pcS.circle}>
-        <Ionicons name="add" size={24} color="#4a90e2" />
-      </View>
-      <Text style={pcS.label}>New Workout</Text>
-    </Pressable>
-  );
-}
-
-const pcS = StyleSheet.create({
-  card: {
-    width: CARD_W,
-    borderRadius: 18, borderWidth: 1.5,
-    borderColor: 'rgba(74,144,226,0.25)',
-    borderStyle: 'dashed',
-    alignItems: 'center', justifyContent: 'center',
-    gap: 10, paddingVertical: 24,
-  },
-  circle: {
-    width: 44, height: 44, borderRadius: 22,
-    backgroundColor: 'rgba(74,144,226,0.12)',
-    alignItems: 'center', justifyContent: 'center',
-  },
-  label: { fontSize: 12, fontWeight: '700', color: 'rgba(74,144,226,0.70)' },
+  meta:     { fontSize: 11, color: 'rgba(255,255,255,0.60)', fontWeight: '600' },
+  lastUsed: { fontSize: 10, color: 'rgba(255,255,255,0.50)', marginTop: 4 },
 });
 
 // ─── Session Summary Sheet ─────────────────────────────────────────────────────
@@ -798,7 +759,7 @@ const ssS = StyleSheet.create({
   },
   headerInfo:  { flex: 1 },
   headerName:  { fontSize: 17, fontWeight: '800', color: '#ffffff' },
-  headerMeta:  { fontSize: 12, color: 'rgba(255,255,255,0.38)', marginTop: 3 },
+  headerMeta:  { fontSize: 12, color: 'rgba(255,255,255,0.60)', marginTop: 3 },
   closeBtn: {
     width: 34, height: 34, borderRadius: 17,
     backgroundColor: 'rgba(255,255,255,0.08)',
@@ -813,14 +774,14 @@ const ssS = StyleSheet.create({
   },
   statGroup:  { flex: 1, alignItems: 'center', paddingVertical: 13, position: 'relative' },
   statVal:    { fontSize: 16, fontWeight: '800', color: '#ffffff', marginBottom: 3 },
-  statLabel:  { fontSize: 9, color: 'rgba(255,255,255,0.35)', fontWeight: '600', letterSpacing: 0.5 },
+  statLabel:  { fontSize: 10, color: 'rgba(255,255,255,0.50)', fontWeight: '600', letterSpacing: 0.5 },
   statDiv:    { position: 'absolute', right: 0, top: '15%', bottom: '15%', width: 1, backgroundColor: 'rgba(255,255,255,0.08)' },
   funText: {
-    fontSize: 12, color: 'rgba(255,255,255,0.38)',
+    fontSize: 12, color: 'rgba(255,255,255,0.60)',
     textAlign: 'center', fontStyle: 'italic', marginBottom: 20,
   },
   sectionTitle: {
-    fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.28)',
+    fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.50)',
     letterSpacing: 1.5, marginBottom: 10,
   },
   exCard: {
@@ -830,15 +791,15 @@ const ssS = StyleSheet.create({
   },
   exHeader:    { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
   exName:      { flex: 1, fontSize: 13, fontWeight: '800', color: '#ffffff' },
-  exMuscle:    { fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.35)' },
+  exMuscle:    { fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.50)' },
   setLine:     { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 3 },
-  setNum:      { width: 16, fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.25)', textAlign: 'center' },
+  setNum:      { width: 16, fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.50)', textAlign: 'center' },
   setVal:      { flex: 1, fontSize: 13, fontWeight: '600', color: 'rgba(255,255,255,0.65)' },
   setValPR:    { color: '#3ecf8e' },
   prBadge:     { backgroundColor: 'rgba(62,207,142,0.15)', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
-  prBadgeText: { fontSize: 9, fontWeight: '800', color: '#3ecf8e', letterSpacing: 0.5 },
+  prBadgeText: { fontSize: 10, fontWeight: '800', color: '#3ecf8e', letterSpacing: 0.5 },
   noDetail:     { alignItems: 'center', paddingVertical: 30 },
-  noDetailText: { fontSize: 13, color: 'rgba(255,255,255,0.25)', textAlign: 'center' },
+  noDetailText: { fontSize: 13, color: 'rgba(255,255,255,0.50)', textAlign: 'center' },
 });
 
 // ─── Recent Session Row ────────────────────────────────────────────────────────
@@ -893,7 +854,7 @@ const rrS = StyleSheet.create({
   },
   info:    { flex: 1 },
   name:    { fontSize: 14, fontWeight: '700', color: '#ffffff' },
-  meta:    { fontSize: 11, color: 'rgba(255,255,255,0.35)', marginTop: 2 },
+  meta:    { fontSize: 11, color: 'rgba(255,255,255,0.50)', marginTop: 2 },
   menuBtn: { padding: 6 },
 });
 
@@ -911,6 +872,9 @@ export default function TrainScreen() {
   const [sheetVisible,     setSheetVisible]     = useState(false);
   const [rookieVisible,    setRookieVisible]    = useState(false);
 
+  const { data: progressData } = useProgress();
+  const trainingStreak = progressData?.streaks.training ?? 0;
+
   const loadRecent = useCallback(() => {
     fetchRecentWorkoutLogs(uid, 3)
       .then(setRecentSessions)
@@ -919,7 +883,8 @@ export default function TrainScreen() {
 
   // Refresh whenever the tab comes into view (e.g. right after finishing a workout)
   useFocusEffect(useCallback(() => {
-    if (!uid) return;
+    if (!uid) { setLoadingTemplates(false); return; } // guest — nothing saved yet
+    void refreshProgress(uid);
     let cancelled = false;
     Promise.all([
       fetchWorkoutTemplates(uid),
@@ -1061,11 +1026,13 @@ export default function TrainScreen() {
             <Text style={s.title}>Train</Text>
             <Text style={s.date}>{TODAY_STR}</Text>
           </View>
-          <View style={s.streakBadge}>
-            <Text style={s.streakFlame}>🔥</Text>
-            <Text style={s.streakNum}>7</Text>
-            <Text style={s.streakLabel}>day streak</Text>
-          </View>
+          {trainingStreak > 0 && (
+            <View style={s.streakBadge}>
+              <Text style={s.streakFlame}>🔥</Text>
+              <Text style={s.streakNum}>{trainingStreak}</Text>
+              <Text style={s.streakLabel}>day streak</Text>
+            </View>
+          )}
         </View>
 
         <ScrollView
@@ -1073,6 +1040,29 @@ export default function TrainScreen() {
           contentContainerStyle={s.content}
           showsVerticalScrollIndicator={false}
         >
+
+          {/* ── Start Workout ────────────────────────────────────────────── */}
+          <Pressable
+            style={({ pressed }) => [s.startBtn, pressed && { opacity: 0.85 }]}
+            onPress={startNew}
+          >
+            <LinearGradient
+              colors={['rgba(74,144,226,0.90)', 'rgba(94,92,230,0.90)']}
+              start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+              style={StyleSheet.absoluteFill}
+            />
+            <View style={s.startIcon}>
+              <Ionicons name="add" size={22} color="#ffffff" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.startText}>Start Workout</Text>
+              <Text style={s.startSub}>Blank session · add as you go</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color="rgba(255,255,255,0.85)" />
+          </Pressable>
+
+          {/* ── Link Up (train with friends) ─────────────────────────────────── */}
+          <LinkUpEntryCard />
 
           {/* ── Quick Start ─────────────────────────────────────────────────── */}
           <View style={s.sectionHeader}>
@@ -1096,20 +1086,9 @@ export default function TrainScreen() {
                 key={tpl.id}
                 template={tpl}
                 onPress={() => startQuickStart(tpl)}
-                onEdit={() => startQuickStart(tpl)}
               />
             ))}
           </ScrollView>
-
-          {/* ── Rookie Path ──────────────────────────────────────────────────── */}
-          <View style={[s.sectionHeader, { marginTop: 4 }]}>
-            <Text style={s.sectionTitle}>PROGRAMS</Text>
-          </View>
-
-          <RookiePathCard onPress={() => {
-            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-            setRookieVisible(true);
-          }} />
 
           {/* ── My Workouts ──────────────────────────────────────────────────── */}
           <View style={s.sectionHeader}>
@@ -1121,50 +1100,36 @@ export default function TrainScreen() {
             )}
           </View>
 
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={s.hScroll}
-            contentContainerStyle={s.hScrollContent}
-          >
-            {!loadingTemplates && templates.length === 0 ? (
-              <View style={s.emptyTemplates}>
-                <Text style={s.emptyTemplatesText}>No saved workouts yet</Text>
-              </View>
-            ) : (
-              templates.map(tpl => (
-                <TemplateCard key={tpl.id} template={tpl} onPress={() => openTemplate(tpl)} />
-              ))
-            )}
-            <PlusCard onPress={startNew} />
-          </ScrollView>
-
-          {/* ── Start New Workout ────────────────────────────────────────────── */}
-          <Pressable
-            style={({ pressed }) => [s.startBtn, pressed && { opacity: 0.85 }]}
-            onPress={startNew}
-          >
-            <LinearGradient
-              colors={['rgba(74,144,226,0.90)', 'rgba(94,92,230,0.90)']}
-              start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
-              style={StyleSheet.absoluteFill}
-            />
-            <View style={s.startIcon}>
-              <Ionicons name="add" size={22} color="#ffffff" />
+          {!loadingTemplates && templates.length === 0 ? (
+            <View style={s.emptyCard}>
+              <Ionicons name="bookmark-outline" size={20} color="rgba(255,255,255,0.55)" />
+              <Text style={s.emptyCardText}>
+                Finish a workout and tap Save as Template to reuse it here.
+              </Text>
             </View>
-            <Text style={s.startText}>Start New Workout</Text>
-          </Pressable>
+          ) : (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={s.hScroll}
+              contentContainerStyle={s.hScrollContent}
+            >
+              {templates.map(tpl => (
+                <TemplateCard key={tpl.id} template={tpl} onPress={() => openTemplate(tpl)} />
+              ))}
+            </ScrollView>
+          )}
 
           {/* ── Recent Sessions ──────────────────────────────────────────────── */}
-          <View style={[s.sectionHeader, { marginTop: 4 }]}>
+          <View style={s.sectionHeader}>
             <Text style={s.sectionTitle}>RECENT SESSIONS</Text>
           </View>
 
           {recentSessions.length === 0 ? (
             <View style={s.emptyState}>
-              <Ionicons name="barbell-outline" size={32} color="rgba(255,255,255,0.12)" />
-              <Text style={s.emptyText}>No workouts logged yet</Text>
-              <Text style={s.emptyHint}>Complete a session and it will appear here</Text>
+              <Ionicons name="barbell-outline" size={28} color="rgba(255,255,255,0.40)" />
+              <Text style={s.emptyText}>Your first session shows up here</Text>
+              <Text style={s.emptyHint}>Tap Start Workout above, or pick a Quick Start kit.</Text>
             </View>
           ) : (
             <View style={s.glassCard}>
@@ -1187,6 +1152,16 @@ export default function TrainScreen() {
               ))}
             </View>
           )}
+          {/* ── Rookie Path ──────────────────────────────────────────────────── */}
+          <View style={[s.sectionHeader, { marginTop: 8 }]}>
+            <Text style={s.sectionTitle}>PROGRAMS</Text>
+          </View>
+
+          <RookiePathCard onPress={() => {
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            setRookieVisible(true);
+          }} />
+
 
         </ScrollView>
       </SafeAreaView>
@@ -1207,7 +1182,7 @@ const s = StyleSheet.create({
     paddingHorizontal: 20, paddingTop: 12, paddingBottom: 10,
   },
   title: { fontSize: 28, fontWeight: '800', color: '#ffffff', letterSpacing: 0.5 },
-  date:  { fontSize: 13, color: 'rgba(255,255,255,0.32)', marginTop: 2 },
+  date:  { fontSize: 13, color: 'rgba(255,255,255,0.55)', marginTop: 2 },
 
   streakBadge: {
     flexDirection: 'row', alignItems: 'center', gap: 4,
@@ -1217,11 +1192,11 @@ const s = StyleSheet.create({
   },
   streakFlame: { fontSize: 14 },
   streakNum:   { fontSize: 16, fontWeight: '800', color: '#ff6b6b' },
-  streakLabel: { fontSize: 11, color: 'rgba(255,255,255,0.45)', fontWeight: '600' },
+  streakLabel: { fontSize: 11, color: 'rgba(255,255,255,0.60)', fontWeight: '600' },
 
   sectionHeader:  { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 },
-  sectionTitle:   { fontSize: 11, fontWeight: '700', color: 'rgba(255,255,255,0.28)', letterSpacing: 1.5 },
-  sectionHint:    { fontSize: 12, color: 'rgba(255,255,255,0.30)', marginBottom: 14 },
+  sectionTitle:   { fontSize: 11, fontWeight: '800', color: 'rgba(255,255,255,0.50)', letterSpacing: 1.4 },
+  sectionHint:    { fontSize: 13, color: 'rgba(255,255,255,0.55)', marginBottom: 14 },
   countBadge: {
     paddingHorizontal: 8, paddingVertical: 2, borderRadius: 20,
     backgroundColor: 'rgba(74,144,226,0.15)',
@@ -1232,12 +1207,10 @@ const s = StyleSheet.create({
     backgroundColor: 'rgba(62,207,142,0.15)',
     borderWidth: 1, borderColor: 'rgba(62,207,142,0.30)',
   },
-  freePillText: { fontSize: 9, fontWeight: '800', color: '#3ecf8e', letterSpacing: 0.8 },
+  freePillText: { fontSize: 10, fontWeight: '800', color: '#3ecf8e', letterSpacing: 0.8 },
 
   hScroll:        { marginBottom: 24, overflow: 'visible' },
   hScrollContent: { gap: 12, paddingRight: 20, alignItems: 'stretch' },
-  emptyTemplates:     { width: SW - 40 - CARD_W - 12, justifyContent: 'center' },
-  emptyTemplatesText: { fontSize: 13, color: 'rgba(255,255,255,0.25)' },
 
   startBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
@@ -1261,6 +1234,12 @@ const s = StyleSheet.create({
   },
 
   emptyState: { alignItems: 'center', paddingVertical: 40, gap: 8 },
-  emptyText:  { fontSize: 14, color: 'rgba(255,255,255,0.25)' },
-  emptyHint:  { fontSize: 12, color: 'rgba(255,255,255,0.14)', textAlign: 'center' },
+  emptyText:  { fontSize: 15, fontWeight: '700', color: 'rgba(255,255,255,0.75)' },
+  emptyHint:  { fontSize: 13, color: 'rgba(255,255,255,0.50)', textAlign: 'center' },
+  emptyCard: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, marginBottom: 28,
+    borderRadius: 16, borderWidth: 1, borderStyle: 'dashed', borderColor: 'rgba(255,255,255,0.18)',
+  },
+  emptyCardText: { flex: 1, fontSize: 13, lineHeight: 19, color: 'rgba(255,255,255,0.60)' },
+  startSub:  { fontSize: 13, color: 'rgba(255,255,255,0.80)', marginTop: 2, fontWeight: '600' },
 });

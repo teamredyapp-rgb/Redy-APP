@@ -21,6 +21,9 @@ import {
   type QuickStartTemplate,
 } from '@/lib/quickStartTemplates';
 import { useAuth } from '@/lib/authContext';
+import { requireAccount } from '@/lib/accountGate';
+import { emitUIEvent } from '@/lib/uiEvents';
+import { LINKUP_COLOR, LINKUP_NAME } from '@/constants/social';
 import { MUSCLE_COLOR, MUSCLE_GROUPS, type MuscleGroup } from '@/constants/exercises';
 import { useWorkout } from '@/lib/workoutContext';
 import { refreshProgress, useProgress } from '@/lib/progressData';
@@ -53,7 +56,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 type IoniconName = React.ComponentProps<typeof Ionicons>['name'];
-type SheetType = 'checkin' | 'workout' | 'food' | 'weight' | 'home' | null;
+type SheetType = 'checkin' | 'workout' | 'weight' | 'home' | null;
 
 // ─── Slider Row ────────────────────────────────────────────────────────────────
 
@@ -229,7 +232,7 @@ const shS = StyleSheet.create({
     width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center',
   },
   actionTitle: { fontSize: 15, fontWeight: '700', color: '#ffffff' },
-  actionSub:   { fontSize: 12, color: 'rgba(255,255,255,0.40)', marginTop: 2 },
+  actionSub:   { fontSize: 12, color: 'rgba(255,255,255,0.60)', marginTop: 2 },
   // Food
   searchRow: {
     flexDirection: 'row', alignItems: 'center',
@@ -249,8 +252,8 @@ const shS = StyleSheet.create({
   // Weight
   weightInputRow: { flexDirection: 'row', alignItems: 'baseline', gap: 6, justifyContent: 'center', marginTop: 16, marginBottom: 6 },
   weightInput:    { fontSize: 80, fontWeight: '900', color: '#ffffff', padding: 0, minWidth: 140, textAlign: 'center' },
-  weightUnit:     { fontSize: 22, color: 'rgba(255,255,255,0.35)', fontWeight: '600' },
-  weightHint:     { fontSize: 13, color: 'rgba(255,255,255,0.30)', textAlign: 'center', marginBottom: 28 },
+  weightUnit:     { fontSize: 22, color: 'rgba(255,255,255,0.50)', fontWeight: '600' },
+  weightHint:     { fontSize: 13, color: 'rgba(255,255,255,0.50)', textAlign: 'center', marginBottom: 28 },
   wtSaveBtn:      { backgroundColor: 'rgba(62,207,142,0.85)', borderColor: 'rgba(62,207,142,0.5)' },
 
   // Workout sheet — active pip
@@ -264,9 +267,9 @@ const shS = StyleSheet.create({
   // Create Exercise form
   ceSaveBtn:    { backgroundColor: 'rgba(167,139,250,0.85)', borderColor: 'rgba(167,139,250,0.5)' },
   backRow:      { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 18 },
-  backText:     { fontSize: 14, color: 'rgba(255,255,255,0.45)', fontWeight: '600' },
-  formLabel:    { fontSize: 12, fontWeight: '700', color: 'rgba(255,255,255,0.40)', letterSpacing: 1, marginBottom: 8 },
-  formLabelOpt: { fontWeight: '500', fontSize: 11, color: 'rgba(255,255,255,0.25)' },
+  backText:     { fontSize: 14, color: 'rgba(255,255,255,0.60)', fontWeight: '600' },
+  formLabel:    { fontSize: 12, fontWeight: '700', color: 'rgba(255,255,255,0.60)', letterSpacing: 1, marginBottom: 8 },
+  formLabelOpt: { fontWeight: '500', fontSize: 11, color: 'rgba(255,255,255,0.50)' },
   formInput: {
     backgroundColor: 'rgba(0,0,0,0.40)',
     borderRadius: 12, borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)',
@@ -295,7 +298,7 @@ function CheckInSheet({ visible, onClose }: { visible: boolean; onClose: () => v
   const [saveStatus, setSaveStatus] = useState<ToastStatus>(null);
 
   const handleSave = async () => {
-    if (!userId) return;
+    if (!userId) { onClose(); requireAccount(userId, 'checkin', { afterModal: true }); return; }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     // Wellness score: avg of sleep (normalised to 10), energy, inverted soreness, mood
     const score = Math.round(
@@ -443,6 +446,7 @@ function WorkoutSheet({ visible, onClose }: { visible: boolean; onClose: () => v
           <Pressable
             style={({ pressed }) => [shS.actionBtn, shS.actionBtnSecondary, pressed && { opacity: 0.75 }]}
             onPress={() => {
+              if (!userId) { onClose(); requireAccount(userId, 'exercise', { afterModal: true }); return; }
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
               setView('create');
             }}
@@ -690,6 +694,25 @@ function HomeActionSheet({
       <View style={haS.body}>
         {!!greeting && <Text style={haS.greeting}>{greeting}</Text>}
 
+        <Pressable
+          style={({ pressed }) => [haS.linkUpRow, pressed && { opacity: 0.75 }]}
+          onPress={() => {
+            onClose();
+            if (!requireAccount(userId, 'social', { afterModal: true })) return;
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+            setTimeout(() => router.push('/partner'), 250);
+          }}
+        >
+          <View style={[haS.iconBox, { backgroundColor: LINKUP_COLOR + '2a' }]}>
+            <Ionicons name="people" size={18} color={LINKUP_COLOR} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={haS.rowTitle}>{LINKUP_NAME} with a partner</Text>
+            <Text style={haS.rowSub}>Train together live · bonus XP</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={LINKUP_COLOR} />
+        </Pressable>
+
         {savedTemplates.length > 0 && (
           <>
             <Text style={haS.sectionLabel}>YOUR WORKOUTS</Text>
@@ -758,15 +781,20 @@ function HomeActionSheet({
 }
 
 const haS = StyleSheet.create({
+  linkUpRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 14,
+    padding: 12, borderRadius: 16, marginBottom: 20,
+    backgroundColor: 'rgba(255,79,139,0.10)', borderWidth: 1, borderColor: 'rgba(255,79,139,0.35)',
+  },
   body:         { paddingTop: 4, paddingBottom: 8 },
   greeting: {
     fontSize: 14, fontStyle: 'italic',
-    color: 'rgba(255,255,255,0.45)',
+    color: 'rgba(255,255,255,0.60)',
     marginBottom: 20, lineHeight: 20,
   },
   sectionLabel: {
     fontSize: 10, fontWeight: '700',
-    color: 'rgba(255,255,255,0.28)',
+    color: 'rgba(255,255,255,0.50)',
     letterSpacing: 1.4, marginBottom: 10,
   },
   row: {
@@ -780,7 +808,7 @@ const haS = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   rowTitle: { fontSize: 15, fontWeight: '700', color: '#ffffff' },
-  rowSub:   { fontSize: 12, color: 'rgba(255,255,255,0.38)', marginTop: 2 },
+  rowSub:   { fontSize: 12, color: 'rgba(255,255,255,0.60)', marginTop: 2 },
   divider: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: 'rgba(255,255,255,0.08)',
@@ -798,46 +826,6 @@ const haS = StyleSheet.create({
   },
 });
 
-// ─── Food Sheet ────────────────────────────────────────────────────────────────
-
-function FoodSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
-  const [search, setSearch] = useState('');
-
-  return (
-    <BottomSheet visible={visible} onClose={onClose} title="Log Food">
-      <View style={shS.body}>
-        <View style={shS.searchRow}>
-          <Ionicons name="search-outline" size={18} color="rgba(255,255,255,0.35)" />
-          <TextInput
-            style={shS.searchInput}
-            value={search}
-            onChangeText={setSearch}
-            placeholder="Search food or barcode..."
-            placeholderTextColor="rgba(255,255,255,0.22)"
-            selectionColor="#ff9500"
-            returnKeyType="search"
-          />
-          <Pressable
-            style={shS.cameraBtn}
-            onPress={() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)}
-          >
-            <Ionicons name="camera-outline" size={22} color="#ff9500" />
-          </Pressable>
-        </View>
-        <Pressable
-          style={({ pressed }) => [shS.manualRow, pressed && { opacity: 0.75 }]}
-          onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onClose(); }}
-        >
-          <Ionicons name="create-outline" size={20} color="rgba(255,255,255,0.50)" />
-          <Text style={shS.manualText}>Manual Entry</Text>
-          <View style={{ flex: 1 }} />
-          <Ionicons name="chevron-forward" size={16} color="rgba(255,255,255,0.25)" />
-        </Pressable>
-      </View>
-    </BottomSheet>
-  );
-}
-
 // ─── Weight Sheet ──────────────────────────────────────────────────────────────
 
 function WeightSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
@@ -854,7 +842,8 @@ function WeightSheet({ visible, onClose }: { visible: boolean; onClose: () => vo
 
   const handleSave = async () => {
     const lbs = parseFloat(weight);
-    if (isNaN(lbs) || lbs <= 0 || !userId) return;
+    if (!userId) { onClose(); requireAccount(userId, 'weight', { afterModal: true }); return; }
+    if (isNaN(lbs) || lbs <= 0) return;
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
 
     setSaveStatus('saving');
@@ -924,7 +913,7 @@ function TabBtn({
 }) {
   const cfg = TAB_CONFIG[route.name];
   if (!cfg) return null;
-  const tint = isActive ? cfg.color : 'rgba(255,255,255,0.38)';
+  const tint = isActive ? cfg.color : 'rgba(255,255,255,0.60)';
   return (
     <Pressable
       style={({ pressed }) => [tbS.tab, pressed && { opacity: 0.7 }]}
@@ -967,7 +956,7 @@ function CustomTabBar({ state, emitter, navigateToTab }: any) {
       withSpring(1, { damping: 12, stiffness: 220 }),
     );
     if (activeRoute === 'train')         setSheet('workout');
-    else if (activeRoute === 'food')     setSheet('food');
+    else if (activeRoute === 'food')     emitUIEvent('food:search');
     else if (activeRoute === 'progress') setSheet('weight');
     else                                 setSheet('home');
   }, [activeRoute]);
@@ -1000,11 +989,17 @@ function CustomTabBar({ state, emitter, navigateToTab }: any) {
       <HomeActionSheet
         visible={sheet === 'home'}
         onClose={() => setSheet(null)}
-        onQuickLog={(type) => setSheet(type)}
+        onQuickLog={(type) => {
+          if (type !== 'food') { setSheet(type); return; }
+          // Food logging lives on the Food tab: go there and open its search
+          setSheet(null);
+          const food = state.routes.find((r: { name: string }) => r.name === 'food');
+          if (food) navigateToTab(food.key);
+          setTimeout(() => emitUIEvent('food:search'), 400);
+        }}
       />
       <CheckInSheet visible={sheet === 'checkin'} onClose={() => setSheet(null)} />
       <WorkoutSheet visible={sheet === 'workout'} onClose={() => setSheet(null)} />
-      <FoodSheet    visible={sheet === 'food'}    onClose={() => setSheet(null)} />
       <WeightSheet  visible={sheet === 'weight'}  onClose={() => setSheet(null)} />
 
       <View style={[tbS.container, { bottom: bottomOffset }]}>

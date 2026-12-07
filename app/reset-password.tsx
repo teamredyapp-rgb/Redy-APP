@@ -225,7 +225,7 @@ const s = StyleSheet.create({
   },
   successIcon:  { marginBottom: 24 },
   successTitle: { fontSize: 28, fontWeight: '900', color: '#ffffff', marginBottom: 12, textAlign: 'center' },
-  successBody:  { fontSize: 15, color: 'rgba(255,255,255,0.45)', textAlign: 'center', lineHeight: 22 },
+  successBody:  { fontSize: 15, color: 'rgba(255,255,255,0.60)', textAlign: 'center', lineHeight: 22 },
   dotsRow:      { flexDirection: 'row', gap: 8, marginTop: 32 },
   dot:          { width: 8, height: 8, borderRadius: 4, backgroundColor: GREEN },
 
@@ -240,7 +240,7 @@ const s = StyleSheet.create({
     marginBottom: 20,
   },
   title:    { fontSize: 24, fontWeight: '800', color: '#ffffff', marginBottom: 10, textAlign: 'center' },
-  subtitle: { fontSize: 14, color: 'rgba(255,255,255,0.42)', textAlign: 'center', lineHeight: 20, marginBottom: 28 },
+  subtitle: { fontSize: 14, color: 'rgba(255,255,255,0.60)', textAlign: 'center', lineHeight: 20, marginBottom: 28 },
 
   card: {
     width: '100%',
@@ -259,7 +259,7 @@ const s = StyleSheet.create({
 
   inputGroup: { marginBottom: 16 },
   inputLabel: {
-    fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.30)',
+    fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.50)',
     letterSpacing: 1.4, marginBottom: 8,
   },
   inputWrap: {
@@ -270,12 +270,12 @@ const s = StyleSheet.create({
   },
   inputWrapError: { borderColor: 'rgba(255,107,107,0.50)' },
   inputIcon:      { marginRight: 10 },
-  input:          { flex: 1, fontSize: 15, color: '#ffffff', padding: 0 },
+  input:          { flex: 1, minWidth: 0, fontSize: 15, color: '#ffffff', padding: 0 },
   eyeBtn:         { padding: 4, marginLeft: 6 },
 
   strengthRow:  { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 8 },
   strengthBar:  { flex: 1, height: 3, borderRadius: 2 },
-  strengthLabel:{ fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.35)', marginLeft: 4 },
+  strengthLabel:{ fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.50)', marginLeft: 4 },
 
   matchError: { fontSize: 11, color: '#ff6b6b', fontWeight: '600', marginTop: 5 },
 

@@ -24,6 +24,10 @@ import {
   type RecoveryLog,
 } from '@/lib/database';
 import { useAuth } from '@/lib/authContext';
+import { requireAccount } from '@/lib/accountGate';
+import { claimRecentLinkUpXP, setActiveLinkUp } from '@/lib/linkUp';
+import { suggestKit } from '@/lib/suggestWorkout';
+import { Orb3D } from '@/components/Orb3D';
 import { useWorkout } from '@/lib/workoutContext';
 import { supabase } from '@/lib/supabase';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -35,7 +39,6 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
-  Dimensions,
   Modal,
   Pressable,
   ScrollView,
@@ -48,6 +51,7 @@ import {
 import Animated, {
   cancelAnimation,
   Easing,
+  FadeIn,
   SharedValue,
   interpolateColor,
   useAnimatedProps,
@@ -94,7 +98,8 @@ const SVG_SIZE = 270;
 const CENTER   = SVG_SIZE / 2;
 const GAUGE_R  = 124;
 const GAUGE_CIRCUMFERENCE = 2 * Math.PI * GAUGE_R;
-const DEFAULT_GAUGE_PCTS = [0.74, 0.7133, 0.6667] as const;
+// Empty ring until there's real data — never a made-up fill
+const DEFAULT_GAUGE_PCTS = [0, 0, 0] as const;
 
 const ORB_LAYERS: [number, number, number][] = [
   [110, 0.02, 0.08], [91, 0.04, 0.14], [73, 0.09, 0.24],
@@ -163,7 +168,8 @@ function GaugeArcFill({ pct, colorIdx }: {
   );
 }
 
-function GlowOrb({ modeIndex, gaugePcts = DEFAULT_GAUGE_PCTS, active = true }: {
+/** The original 2D orb — used when the device can't run the 3D one. */
+function SvgOrb({ modeIndex, gaugePcts = DEFAULT_GAUGE_PCTS, active = true }: {
   modeIndex: number;
   gaugePcts?: readonly number[];
   /** Pauses the looping animations (e.g. while the tab isn't visible) to save battery. */
@@ -223,6 +229,37 @@ function GlowOrb({ modeIndex, gaugePcts = DEFAULT_GAUGE_PCTS, active = true }: {
         <Circle cx={CENTER - 18} cy={CENTER - 20} r={5} fill="rgba(255,255,255,0.25)" />
       </Svg>
     </Animated.View>
+  );
+}
+
+/**
+ * The Home score orb: a 3D energy sphere (Three.js) inside the progress ring.
+ * Falls back to the 2D orb if WebGL isn't available.
+ */
+function GlowOrb({ modeIndex, gaugePcts = DEFAULT_GAUGE_PCTS, active = true }: {
+  modeIndex: number;
+  gaugePcts?: readonly number[];
+  active?: boolean;
+}) {
+  const [use3D, setUse3D] = useState(true);
+  const colorIdx = useSharedValue(modeIndex);
+  const gaugePct = useSharedValue(gaugePcts[modeIndex]);
+
+  useEffect(() => {
+    colorIdx.value = withTiming(modeIndex, { duration: 700, easing: Easing.out(Easing.cubic) });
+    gaugePct.value = withTiming(gaugePcts[modeIndex], { duration: 700, easing: Easing.out(Easing.cubic) });
+  }, [modeIndex, gaugePcts]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!use3D) return <SvgOrb modeIndex={modeIndex} gaugePcts={gaugePcts} active={active} />;
+
+  return (
+    <View style={{ width: SVG_SIZE, height: SVG_SIZE }}>
+      <Orb3D size={SVG_SIZE} colorIndex={modeIndex} active={active} onFail={() => setUse3D(false)} />
+      <Svg width={SVG_SIZE} height={SVG_SIZE} style={StyleSheet.absoluteFill} pointerEvents="none">
+        <Circle cx={CENTER} cy={CENTER} r={GAUGE_R} fill="none" stroke="rgba(255,255,255,0.10)" strokeWidth={2.5} />
+        <GaugeArcFill pct={gaugePct} colorIdx={colorIdx} />
+      </Svg>
+    </View>
   );
 }
 
@@ -325,78 +362,6 @@ const fStyles = StyleSheet.create({
   },
 });
 
-// ─── XP Bar ───────────────────────────────────────────────────────────────────
-
-const SCREEN_W  = Dimensions.get('window').width;
-// content padding 20 each side + card padding 16 each side = 72 total
-const XP_BAR_W  = SCREEN_W - 72;
-
-function XPBar({ totalXP }: { totalXP: number }) {
-  const info = levelFromXP(totalXP);
-  const rank = rankForLevel(info.level);
-  const fill = useSharedValue(0);
-  const isFirst = useRef(true);
-
-  useEffect(() => {
-    const target = info.progress * XP_BAR_W;
-    if (isFirst.current) {
-      fill.value = target;
-      isFirst.current = false;
-    } else {
-      fill.value = withTiming(target, { duration: 700, easing: Easing.out(Easing.quad) });
-    }
-  }, [totalXP]);
-
-  const fillStyle = useAnimatedStyle(() => ({ width: fill.value }));
-
-  return (
-    <View style={xpS.card}>
-      <LinearGradient
-        colors={['rgba(255,255,255,0.05)', 'rgba(0,0,0,0.00)']}
-        start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }}
-        style={StyleSheet.absoluteFill} pointerEvents="none"
-      />
-      <View style={xpS.row}>
-        <Text style={xpS.icon}>{rank.icon}</Text>
-        <View>
-          <Text style={xpS.title}>{rank.title}</Text>
-          <Text style={xpS.level}>Level {info.level}</Text>
-        </View>
-        <View style={{ flex: 1 }} />
-        <Text style={xpS.counter}>{info.xpIn} / {info.xpNeeded} XP</Text>
-      </View>
-      <View style={xpS.track}>
-        <Animated.View style={[xpS.fill, fillStyle]} />
-      </View>
-    </View>
-  );
-}
-
-const xpS = StyleSheet.create({
-  card: {
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    borderRadius: 18, borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
-    padding: 16, marginBottom: 14, overflow: 'hidden',
-    shadowColor: '#ffffff',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.05,
-    shadowRadius: 14,
-  },
-  row:     { flexDirection: 'row', alignItems: 'center', marginBottom: 12, gap: 10 },
-  icon:    { fontSize: 26 },
-  title:   { fontSize: 14, fontWeight: '800', color: '#fff', letterSpacing: 0.4 },
-  level:   { fontSize: 11, color: 'rgba(255,255,255,0.40)', marginTop: 1 },
-  counter: { fontSize: 11, color: 'rgba(255,255,255,0.45)', fontWeight: '600' },
-  track:   { height: 6, backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 3, overflow: 'hidden' },
-  fill: {
-    height: 6, borderRadius: 3,
-    backgroundColor: '#ffd700',
-    shadowColor: '#ffd700', shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.9, shadowRadius: 8,
-  },
-});
-
 // ─── Level-Up Overlay ─────────────────────────────────────────────────────────
 
 interface LevelUpInfo { level: number; rank: string; icon: string }
@@ -485,14 +450,16 @@ const glassS = StyleSheet.create({
 
 // ─── Recovery Breakdown ───────────────────────────────────────────────────────
 
-function RecoveryBreakdown({ latestRecovery, proteinToday, proteinTarget, steps }: {
+function RecoveryBreakdown({ latestRecovery, proteinToday, proteinTarget, steps, bare }: {
   latestRecovery: RecoveryLog | null;
   proteinToday:   number;
   proteinTarget:  number;
   steps:          number | null;
+  /** Render without its own card (inside the score card). */
+  bare?:          boolean;
 }) {
   const sleep = latestRecovery?.sleep_hours ?? null;
-  const sleepText = sleep === null ? '--' : `${Math.floor(sleep)}h${sleep % 1 ? ` ${Math.round((sleep % 1) * 60)}m` : ''}`;
+  const sleepText = sleep === null ? '—' : `${Math.floor(sleep)}h${sleep % 1 ? ` ${Math.round((sleep % 1) * 60)}m` : ''}`;
   const proteinPct = proteinTarget > 0 ? proteinToday / proteinTarget : 0;
 
   const indicators: RecoveryIndicator[] = [
@@ -512,7 +479,7 @@ function RecoveryBreakdown({ latestRecovery, proteinToday, proteinTarget, steps 
     },
     {
       icon: 'walk-outline', iconColor: '#e09060', label: 'Steps',
-      value: steps === null ? '--' : steps.toLocaleString(),
+      value: steps === null ? '—' : steps.toLocaleString(),
       ...(steps === null ? { note: 'Allow motion access to track', impact: 'neutral' as Impact }
         : steps >= STEPS_GOAL ? { note: 'Goal reached', impact: 'positive' as Impact }
         : steps >= STEPS_GOAL * 0.7 ? { note: 'Getting there', impact: 'neutral' as Impact }
@@ -522,9 +489,8 @@ function RecoveryBreakdown({ latestRecovery, proteinToday, proteinTarget, steps 
 
   const stepsPct = steps === null ? 0 : Math.min(steps / STEPS_GOAL, 1);
 
-  return (
-    <GlassCard>
-      <Text style={styles.cardLabel}>WHAT AFFECTED YOUR SCORE</Text>
+  const body = (
+    <>
       {indicators.map((item, idx) => (
         <View
           key={item.label}
@@ -546,7 +512,7 @@ function RecoveryBreakdown({ latestRecovery, proteinToday, proteinTarget, steps 
         <View style={rStyles.stepsHeader}>
           <Text style={rStyles.stepsTitle}>Steps Today</Text>
           <Text>
-            <Text style={rStyles.stepsHi}>{steps === null ? '--' : steps.toLocaleString()}</Text>
+            <Text style={rStyles.stepsHi}>{steps === null ? '—' : steps.toLocaleString()}</Text>
             <Text style={rStyles.stepsLo}> / {STEPS_GOAL.toLocaleString()}</Text>
           </Text>
         </View>
@@ -561,11 +527,18 @@ function RecoveryBreakdown({ latestRecovery, proteinToday, proteinTarget, steps 
               : `${(STEPS_GOAL - steps).toLocaleString()} more steps to hit your daily goal`}
         </Text>
       </View>
-    </GlassCard>
+    </>
   );
+  return bare
+    ? <View style={rStyles.bare}>{body}</View>
+    : <GlassCard><Text style={styles.cardLabel}>WHAT AFFECTED YOUR SCORE</Text>{body}</GlassCard>;
 }
 
 const rStyles = StyleSheet.create({
+  bare: {
+    alignSelf: 'stretch', marginTop: 12, paddingTop: 4,
+    borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.10)',
+  },
   row:       { flexDirection: 'row', alignItems: 'center', paddingVertical: 13, gap: 12 },
   rowBorder: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.07)' },
   iconBox:   { width: 38, height: 38, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
@@ -578,23 +551,18 @@ const rStyles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.08)',
   },
   stepsHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 10 },
-  stepsTitle: { fontSize: 12, color: 'rgba(255,255,255,0.30)', fontWeight: '600', letterSpacing: 0.5 },
+  stepsTitle: { fontSize: 12, color: 'rgba(255,255,255,0.50)', fontWeight: '600', letterSpacing: 0.5 },
   stepsHi:   { fontSize: 16, fontWeight: '700', color: '#ffffff' },
-  stepsLo:   { fontSize: 13, color: 'rgba(255,255,255,0.30)' },
+  stepsLo:   { fontSize: 13, color: 'rgba(255,255,255,0.50)' },
   barBg:     { height: 8, backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 4, marginBottom: 7 },
   barFill:   { height: 8, backgroundColor: '#4a90e2', borderRadius: 4 },
-  stepsNote: { fontSize: 11, color: 'rgba(255,255,255,0.22)' },
+  stepsNote: { fontSize: 11, color: 'rgba(255,255,255,0.50)' },
 });
 
 // ─── Workout Card Sheet ───────────────────────────────────────────────────────
 
-const TODAY_WORKOUT_EXERCISES = [
-  { exId: 'c1', name: 'Bench Press',            muscle: 'Chest',     prevWeight: '', prevReps: '', setCount: 4 },
-  { exId: 'b1', name: 'Pull-Ups',               muscle: 'Back',      prevWeight: '', prevReps: '', setCount: 3 },
-  { exId: 's1', name: 'Barbell Overhead Press', muscle: 'Shoulders', prevWeight: '', prevReps: '', setCount: 3 },
-];
 
-function WorkoutCardSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+function WorkoutCardSheet({ visible, onClose, kit }: { visible: boolean; onClose: () => void; kit: QuickStartTemplate }) {
   const { userId }     = useAuth();
   const { loadTemplate, confirmStartNew } = useWorkout();
   const uid = userId ?? '';
@@ -630,11 +598,7 @@ function WorkoutCardSheet({ visible, onClose }: { visible: boolean; onClose: () 
 
   const startThisWorkout = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    confirmStartNew(() => {
-      loadTemplate(TODAY_WORKOUT_EXERCISES, 'Upper Body Strength', null);
-      onClose();
-      router.push('/workout');
-    }, onClose);
+    confirmStartNew(() => launchKit(kit), onClose);
   };
 
   const startKit = (tpl: QuickStartTemplate) => {
@@ -723,7 +687,7 @@ function WorkoutCardSheet({ visible, onClose }: { visible: boolean; onClose: () 
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={wcsS.rowTitle}>Start This Workout</Text>
-                  <Text style={wcsS.rowSub}>Begin Upper Body Strength now</Text>
+                  <Text style={wcsS.rowSub}>Begin {kit.name} now</Text>
                 </View>
                 <Ionicons name="chevron-forward" size={16} color="rgba(74,144,226,0.50)" />
               </Pressable>
@@ -883,10 +847,10 @@ const wcsS = StyleSheet.create({
   rowPrimary: { /* highlighted by icon bg only */ },
   iconBox:    { width: 44, height: 44, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   rowTitle:   { fontSize: 15, fontWeight: '700', color: '#ffffff' },
-  rowSub:     { fontSize: 12, color: 'rgba(255,255,255,0.40)', marginTop: 2 },
+  rowSub:     { fontSize: 12, color: 'rgba(255,255,255,0.60)', marginTop: 2 },
   sectionLabel: {
     fontSize: 10, fontWeight: '700',
-    color: 'rgba(255,255,255,0.28)',
+    color: 'rgba(255,255,255,0.50)',
     letterSpacing: 1.4, marginBottom: 6, marginTop: 12,
   },
   divider: {
@@ -908,13 +872,13 @@ function goalsKey(uid: string): string {
 
 export default function HomeScreen() {
   const { userId, session } = useAuth();
-  const { endWorkout } = useWorkout();
+  const { endWorkout, loadTemplate, confirmStartNew } = useWorkout();
   const uid = userId ?? '';
 
   const [modeIndex,       setModeIndex]       = useState(0);
   const [unitSystem,      setUnitSystem]      = useState<UnitSystem>('imperial');
-  const [currentWeight,   setCurrentWeight]   = useState('182');
-  const [goalWeight,      setGoalWeight]      = useState('170');
+  const [currentWeight,   setCurrentWeight]   = useState('');
+  const [goalWeight,      setGoalWeight]      = useState('');
   const [totalXP,         setTotalXP]         = useState(0);
   const [pillarDone,      setPillarDone]      = useState([false, false, false]);
   const [burstTriggers,   setBurstTriggers]   = useState([0, 0, 0]);
@@ -930,6 +894,22 @@ export default function HomeScreen() {
   const setsToday = progress?.today.sets ?? 0;
   const { steps } = useStepsToday();
 
+  // Today's suggested workout, from real history
+  const suggestion = useMemo(() => suggestKit(progress?.workouts ?? []), [progress?.workouts]);
+  const startSuggested = useCallback(() => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    const kit = suggestion.kit;
+    confirmStartNew(() => {
+      loadTemplate(
+        kit.exercises.map(e => ({ exId: e.exId, name: e.name, muscle: e.muscle, prevWeight: '', prevReps: '', setCount: e.sets })),
+        kit.name, null,
+      );
+      router.push('/workout');
+    });
+  }, [suggestion.kit, confirmStartNew, loadTemplate]);
+
+  const [whyOpen, setWhyOpen] = useState(false);
+
   // User initials for avatar
   const userInitial = session?.user?.email?.[0]?.toUpperCase() ?? '?';
 
@@ -937,7 +917,7 @@ export default function HomeScreen() {
   const modes = useMemo((): GaugeMode[] => [
     {
       id: 'recovery', label: 'RECOVERY', color: '#4a90e2',
-      value:    recoveryScore !== null ? String(recoveryScore) : '--',
+      value:    recoveryScore !== null ? String(recoveryScore) : '—',
       unit:     '/ 10',
       subtitle: recoveryScore !== null
         ? recoveryScore >= 8 ? 'Excellent · Peak performance ready'
@@ -947,7 +927,7 @@ export default function HomeScreen() {
     },
     {
       id: 'nutrition', label: 'NUTRITION', color: '#ff9500',
-      value:    kcalToday !== null ? kcalToday.toLocaleString() : '--',
+      value:    kcalToday !== null ? kcalToday.toLocaleString() : '—',
       unit:     'cal',
       subtitle: kcalToday !== null
         ? `${Math.round(kcalToday / targets.kcal * 100)}% of ${targets.kcal.toLocaleString()} cal target`
@@ -955,7 +935,7 @@ export default function HomeScreen() {
     },
     {
       id: 'training', label: 'TRAINING', color: '#ff3b30',
-      value: setsToday > 0 ? String(setsToday) : '--', unit: 'sets',
+      value: setsToday > 0 ? String(setsToday) : '—', unit: 'sets',
       subtitle: setsToday > 0
         ? `${setsToday} set${setsToday === 1 ? '' : 's'} logged today`
         : 'Start a workout to track',
@@ -985,6 +965,10 @@ export default function HomeScreen() {
   useFocusEffect(useCallback(() => {
     if (!uid) return;
     void refreshProgress(uid);
+    // Link Up rewards that unlocked after you left (e.g. a partner PR'd later)
+    claimRecentLinkUpXP().then(got => {
+      if (got > 0) { setTotalXP(prev => prev + got); void refreshProgress(uid); }
+    });
     let cancelled = false;
     (async () => {
       try {
@@ -1022,6 +1006,7 @@ export default function HomeScreen() {
   }, []);
 
   const handleCompleteGoal = useCallback((idx: number) => {
+    if (!requireAccount(uid, 'goal')) return;
     if (pillarDone[idx]) return; // already claimed today
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     const newXP  = totalXP + 100;
@@ -1076,6 +1061,7 @@ export default function HomeScreen() {
       <WorkoutCardSheet
         visible={workoutSheetVisible}
         onClose={() => setWorkoutSheetVisible(false)}
+        kit={suggestion.kit}
       />
 
       <SafeAreaView style={styles.safe}>
@@ -1086,30 +1072,50 @@ export default function HomeScreen() {
             <Text style={styles.appName}>Redy</Text>
             <Text style={styles.dateText}>{TODAY_STR}</Text>
           </View>
+          <View style={styles.headerRight}>
+          <Pressable
+            style={({ pressed }) => [styles.levelChip, pressed && { opacity: 0.75 }]}
+            onPress={() => { Haptics.selectionAsync(); router.navigate('/progress'); }}
+            accessibilityLabel={`Level ${levelFromXP(totalXP).level}, ${rankForLevel(levelFromXP(totalXP).level).title}`}
+          >
+            <Text style={styles.levelIcon}>{rankForLevel(levelFromXP(totalXP).level).icon}</Text>
+            <View>
+              <Text style={styles.levelText}>Lv {levelFromXP(totalXP).level}</Text>
+              <View style={styles.levelTrack}>
+                <View style={[styles.levelFill, { width: `${Math.round(levelFromXP(totalXP).progress * 100)}%` }]} />
+              </View>
+            </View>
+          </Pressable>
           <Pressable
             style={({ pressed }) => [styles.avatar, pressed && { opacity: 0.75 }]}
             onPress={() => {
+              if (!requireAccount(uid, 'profile')) return;
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
               Alert.alert(
-                'Sign Out',
-                'Are you sure you want to sign out?',
+                session?.user?.email ?? 'Account',
+                undefined,
                 [
-                  { text: 'Cancel', style: 'cancel' },
+                  { text: 'Friends', onPress: () => router.push('/friends') },
                   {
                     text: 'Sign Out', style: 'destructive',
                     onPress: async () => {
                       endWorkout(); // don't carry an unfinished workout into another account
                       resetProgress();
+                      setActiveLinkUp(null);
                       await supabase.auth.signOut();
                       // _layout.tsx auth listener handles redirect to /login
                     },
                   },
+                  { text: 'Cancel', style: 'cancel' },
                 ],
               );
             }}
           >
-            <Text style={styles.avatarText}>{userInitial}</Text>
+            {uid
+              ? <Text style={styles.avatarText}>{userInitial}</Text>
+              : <Ionicons name="person-outline" size={18} color="#ffffff" />}
           </Pressable>
+          </View>
         </View>
 
         <ScrollView
@@ -1118,12 +1124,8 @@ export default function HomeScreen() {
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          {/* ── XP Bar ─────────────────────────────────────────────────────── */}
-          <XPBar totalXP={totalXP} />
-
-          {/* ── Orb card ────────────────────────────────────────────────────── */}
+          {/* ── Score orb (hero) ──────────────────────────────────────────── */}
           <View style={styles.gaugeCard}>
-            {/* Glass gradient overlay */}
             <LinearGradient
               colors={['rgba(255,255,255,0.05)', 'rgba(0,0,0,0.00)']}
               start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }}
@@ -1132,15 +1134,22 @@ export default function HomeScreen() {
 
             <Pressable
               onPress={cycleMode}
-              style={({ pressed }) => [pressed && { opacity: 0.88 }]}
+              style={({ pressed }) => [styles.orbWrap, pressed && { opacity: 0.9 }]}
+              accessibilityLabel={`${mode.label} ${mode.value} ${mode.unit}. Tap to switch.`}
             >
               <GlowOrb modeIndex={modeIndex} gaugePcts={gaugePcts} active={isFocused} />
-              <View style={styles.scoreBlock}>
-                <Text style={[styles.scoreValue, { color: mode.color }]}>{mode.value}</Text>
-                <Text style={styles.scoreUnit}>{mode.unit}</Text>
+              <View style={styles.orbCenter} pointerEvents="none">
+                {mode.value === '—' ? (
+                  <Text style={styles.scoreEmpty}>No data{'\n'}yet</Text>
+                ) : (
+                  <>
+                    <Text style={styles.scoreValue}>{mode.value}</Text>
+                    <Text style={styles.scoreUnit}>{mode.unit}</Text>
+                  </>
+                )}
               </View>
-              <Text style={[styles.scoreSub, { color: mode.color + 'cc' }]}>{mode.subtitle}</Text>
             </Pressable>
+            <Text style={[styles.scoreSub, { color: mode.color }]}>{mode.subtitle}</Text>
 
             {/* Mode selector pills */}
             <View style={styles.modeRow}>
@@ -1192,22 +1201,120 @@ export default function HomeScreen() {
               )}
             </View>
 
-            <Text style={styles.tapHint}>TAP ORB TO CYCLE · TAP PILL TO SELECT</Text>
+            {modeIndex === 0 && (
+              <>
+                <Pressable
+                  onPress={() => { Haptics.selectionAsync(); setWhyOpen(o => !o); }}
+                  style={({ pressed }) => [styles.whyRow, pressed && { opacity: 0.6 }]}
+                >
+                  <Text style={styles.whyText}>{whyOpen ? 'Hide details' : 'What affected your score'}</Text>
+                  <Ionicons name={whyOpen ? 'chevron-up' : 'chevron-down'} size={14} color="rgba(255,255,255,0.6)" />
+                </Pressable>
+                {whyOpen && (
+                  <RecoveryBreakdown
+                    bare
+                    latestRecovery={progress?.today.latestRecovery ?? null}
+                    proteinToday={progress?.today.protein ?? 0}
+                    proteinTarget={targets.protein}
+                    steps={steps}
+                  />
+                )}
+              </>
+            )}
           </View>
 
-          {/* ── Recovery breakdown (Recovery mode only) ─────────────────────── */}
-          {modeIndex === 0 && (
-            <RecoveryBreakdown
-              latestRecovery={progress?.today.latestRecovery ?? null}
-              proteinToday={progress?.today.protein ?? 0}
-              proteinTarget={targets.protein}
-              steps={steps}
+          <Animated.View key={progress ? 'ready' : 'loading'} entering={FadeIn.duration(320)}>
+          {/* ── Suggested workout ────────────────────────────────────────── */}
+          <Pressable
+            onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setWorkoutSheetVisible(true); }}
+            style={({ pressed }) => [glassS.card, pressed && { opacity: 0.9 }]}
+          >
+            <LinearGradient
+              colors={['rgba(255,255,255,0.05)', 'rgba(0,0,0,0.00)']}
+              start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }}
+              style={StyleSheet.absoluteFill} pointerEvents="none"
             />
-          )}
+            <View style={styles.cardHeader}>
+              <Text style={styles.cardLabelInline}>{suggestion.trainedToday ? 'NEXT UP' : 'SUGGESTED FOR TODAY'}</Text>
+              <Text style={[styles.cardLink, { color: '#4a90e2' }]}>Change</Text>
+            </View>
+            <Text style={styles.workoutTitle}>{suggestion.kit.name}</Text>
+            <Text style={styles.suggestMeta}>
+              {suggestion.kit.exercises.length} exercises · {suggestion.kit.duration.replace('~', '')} ·{' '}
+              {suggestion.lastDoneDays === null ? 'New for you'
+                : suggestion.lastDoneDays === 0 ? 'Done today'
+                : `Last done ${suggestion.lastDoneDays}d ago`}
+            </Text>
+            <View style={styles.exerciseList}>
+              {suggestion.kit.exercises.slice(0, 3).map(ex => (
+                <View key={ex.exId} style={styles.exerciseRow}>
+                  <View style={[styles.exerciseDot, { backgroundColor: suggestion.kit.color }]} />
+                  <Text style={styles.exerciseText} numberOfLines={1}>{ex.name}</Text>
+                  <Text style={styles.exSets}>{ex.sets} {ex.sets === 1 ? 'set' : 'sets'}</Text>
+                </View>
+              ))}
+              {suggestion.kit.exercises.length > 3 && (
+                <Text style={styles.moreText}>+{suggestion.kit.exercises.length - 3} more</Text>
+              )}
+            </View>
+            <Pressable onPress={startSuggested} style={({ pressed }) => [styles.startButton, pressed && { opacity: 0.82 }]}>
+              <Ionicons name="play" size={15} color="#ffffff" />
+              <Text style={styles.startButtonText}>Start Workout</Text>
+            </Pressable>
+          </Pressable>
+
+          {/* ── Today's fuel ─────────────────────────────────────────────── */}
+          <Pressable
+            onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); router.navigate('/food'); }}
+            style={({ pressed }) => [glassS.card, pressed && { opacity: 0.9 }]}
+          >
+            <LinearGradient
+              colors={['rgba(255,149,0,0.06)', 'rgba(0,0,0,0.00)']}
+              start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }}
+              style={StyleSheet.absoluteFill} pointerEvents="none"
+            />
+            <View style={styles.cardHeader}>
+              <Text style={styles.cardLabelInline}>TODAY&apos;S FUEL</Text>
+              <Text style={[styles.cardLink, { color: '#ff9500' }]}>Log food</Text>
+            </View>
+            {(progress?.today.kcal ?? 0) > 0 ? (
+              <>
+                <Text style={styles.fuelBig}>
+                  {progress!.today.kcal.toLocaleString()}
+                  <Text style={styles.fuelOf}>  / {targets.kcal.toLocaleString()} cal</Text>
+                </Text>
+                <View style={styles.barBg}>
+                  <View style={[styles.barFill, {
+                    width: `${Math.min(progress!.today.kcal / targets.kcal, 1) * 100}%`, backgroundColor: '#ff9500',
+                  }]} />
+                </View>
+                <View style={styles.macroRow}>
+                  {[
+                    { label: 'Protein', v: progress!.today.protein, t: targets.protein, c: '#3ecf8e' },
+                    { label: 'Carbs',   v: progress!.today.carbs,   t: targets.carbs,   c: '#4a90e2' },
+                    { label: 'Fat',     v: progress!.today.fat,     t: targets.fat,     c: '#c084fc' },
+                  ].map(m => (
+                    <View key={m.label} style={styles.macroCell}>
+                      <Text style={styles.macroVal}>{m.v}<Text style={styles.macroOf}> / {m.t}g</Text></Text>
+                      <Text style={[styles.macroLabel, { color: m.c }]}>{m.label}</Text>
+                    </View>
+                  ))}
+                </View>
+              </>
+            ) : (
+              <>
+                <Text style={styles.emptyTitle}>Nothing logged yet today</Text>
+                <Text style={styles.emptyText}>
+                  Your {targets.kcal.toLocaleString()} cal target and macros fill in as you log meals.
+                </Text>
+              </>
+            )}
+          </Pressable>
+          </Animated.View>
 
           {/* ── Profile stats ────────────────────────────────────────────────── */}
           <GlassCard>
-            <Text style={styles.cardLabel}>MY STATS</Text>
+            <Text style={styles.cardLabel}>BODY WEIGHT</Text>
             <View style={sStyles.row}>
               <View style={sStyles.field}>
                 <Text style={sStyles.fieldLabel}>Current Weight</Text>
@@ -1219,11 +1326,16 @@ export default function HomeScreen() {
                     onEndEditing={() => handleWeightBlur('current')}
                     keyboardType="decimal-pad"
                     inputAccessoryViewID={DONE_BAR_ID}
-                    placeholderTextColor="rgba(255,255,255,0.20)"
+                    placeholder="Add"
+                    placeholderTextColor="rgba(255,255,255,0.35)"
                     selectionColor="#4a90e2"
                     returnKeyType="done"
+                    editable={!!uid}
                   />
                   <Text style={sStyles.unit}>{weightLabel(unitSystem)}</Text>
+                  {!uid && (
+                    <Pressable style={StyleSheet.absoluteFill} onPress={() => requireAccount(uid, 'weight')} />
+                  )}
                 </View>
                 <View style={sStyles.underline} />
               </View>
@@ -1238,84 +1350,22 @@ export default function HomeScreen() {
                     onEndEditing={() => handleWeightBlur('goal')}
                     keyboardType="decimal-pad"
                     inputAccessoryViewID={DONE_BAR_ID}
-                    placeholderTextColor="rgba(255,255,255,0.20)"
+                    placeholder="Add"
+                    placeholderTextColor="rgba(255,255,255,0.35)"
                     selectionColor="#4a90e2"
                     returnKeyType="done"
+                    editable={!!uid}
                   />
                   <Text style={sStyles.unit}>{weightLabel(unitSystem)}</Text>
+                  {!uid && (
+                    <Pressable style={StyleSheet.absoluteFill} onPress={() => requireAccount(uid, 'weight')} />
+                  )}
                 </View>
                 <View style={sStyles.underline} />
               </View>
             </View>
             <SaveToast status={weightSaveStatus} />
           </GlassCard>
-
-          {/* ── Nutrition macros ─────────────────────────────────────────────── */}
-          <GlassCard>
-            <Text style={styles.cardLabel}>NUTRITION TODAY</Text>
-            <View style={styles.macroRow}>
-              {[
-                { label: 'Calories', value: '2,140' },
-                { label: 'Protein',  value: '178g'  },
-                { label: 'Carbs',    value: '210g'  },
-                { label: 'Fat',      value: '62g'   },
-              ].map(item => (
-                <View key={item.label} style={styles.macroItem}>
-                  <Text style={styles.macroValue}>{item.value}</Text>
-                  <Text style={styles.macroLabel}>{item.label}</Text>
-                </View>
-              ))}
-            </View>
-            <View style={styles.barBg}>
-              <View style={[styles.barFill, { width: '71%', backgroundColor: '#ff9500' }]} />
-            </View>
-            <Text style={styles.cardSubtext}>2,140 / 3,000 cal target</Text>
-          </GlassCard>
-
-          {/* ── Workout card ─────────────────────────────────────────────────── */}
-          <Pressable
-            onPress={() => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              setWorkoutSheetVisible(true);
-            }}
-            style={({ pressed }) => [glassS.card, pressed && { opacity: 0.88 }]}
-          >
-            <LinearGradient
-              colors={['rgba(255,255,255,0.05)', 'rgba(0,0,0,0.00)']}
-              start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }}
-              style={StyleSheet.absoluteFill} pointerEvents="none"
-            />
-            <Text style={styles.cardLabel}>TODAY'S WORKOUT</Text>
-            <Text style={styles.workoutTitle}>Upper Body Strength</Text>
-            <View style={styles.badgeRow}>
-              {[
-                { text: '45 min',      accent: false },
-                { text: '6 exercises', accent: false },
-                { text: 'Moderate',    accent: true  },
-              ].map(b => (
-                <View key={b.text} style={[styles.badge, b.accent && styles.badgeAccent]}>
-                  <Text style={[styles.badgeText, b.accent && styles.badgeTextAccent]}>{b.text}</Text>
-                </View>
-              ))}
-            </View>
-            <View style={styles.exerciseList}>
-              {['Bench Press  4×8', 'Pull-Ups  3×10', 'Overhead Press  3×10'].map(ex => (
-                <View key={ex} style={styles.exerciseRow}>
-                  <View style={[styles.exerciseDot, { backgroundColor: '#4a90e2' }]} />
-                  <Text style={styles.exerciseText}>{ex}</Text>
-                </View>
-              ))}
-            </View>
-            <Pressable
-              onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                setWorkoutSheetVisible(true);
-              }}
-              style={({ pressed }) => [styles.startButton, pressed && { opacity: 0.82 }]}
-            >
-              <Text style={styles.startButtonText}>Start Workout</Text>
-            </Pressable>
-          </Pressable>
 
         </ScrollView>
       </SafeAreaView>
@@ -1337,7 +1387,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20, paddingTop: 12, paddingBottom: 14,
   },
   appName:   { fontSize: 28, fontWeight: '800', color: '#ffffff', letterSpacing: 1 },
-  dateText:  { fontSize: 13, color: 'rgba(255,255,255,0.32)', marginTop: 2 },
+  dateText:  { fontSize: 13, color: 'rgba(255,255,255,0.55)', marginTop: 2 },
   avatar: {
     width: 40, height: 40, borderRadius: 20,
     backgroundColor: 'rgba(74,144,226,0.80)',
@@ -1345,6 +1395,39 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   avatarText: { color: '#fff', fontWeight: '700', fontSize: 16 },
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  levelChip: {
+    flexDirection: 'row', alignItems: 'center', gap: 7, height: 40,
+    paddingLeft: 10, paddingRight: 12, borderRadius: 20,
+    backgroundColor: 'rgba(255,215,0,0.10)', borderWidth: 1, borderColor: 'rgba(255,215,0,0.30)',
+  },
+  levelIcon:  { fontSize: 17 },
+  levelText:  { fontSize: 13, fontWeight: '800', color: '#ffd700', fontVariant: ['tabular-nums'] },
+  levelTrack: { width: 38, height: 3, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.15)', marginTop: 3, overflow: 'hidden' },
+  levelFill:  { height: 3, borderRadius: 2, backgroundColor: '#ffd700' },
+
+  orbWrap:   { alignItems: 'center', justifyContent: 'center' },
+  orbCenter: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
+  scoreEmpty: {
+    color: 'rgba(255,255,255,0.85)', fontSize: 15, fontWeight: '800', textAlign: 'center', lineHeight: 19,
+    textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 10,
+  },
+  whyRow:  { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 14, paddingVertical: 8, paddingHorizontal: 12 },
+  whyText: { fontSize: 13, fontWeight: '700', color: 'rgba(255,255,255,0.65)' },
+
+  cardHeader:      { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
+  cardLabelInline: { fontSize: 11, fontWeight: '800', color: 'rgba(255,255,255,0.50)', letterSpacing: 1.4 },
+  cardLink:        { fontSize: 13, fontWeight: '700' },
+  suggestMeta:     { fontSize: 13, color: 'rgba(255,255,255,0.55)', marginTop: -6, marginBottom: 16 },
+  exSets:          { fontSize: 13, color: 'rgba(255,255,255,0.50)', fontVariant: ['tabular-nums'] },
+  moreText:        { fontSize: 13, color: 'rgba(255,255,255,0.50)', marginLeft: 16 },
+  fuelBig:  { fontSize: 34, fontWeight: '900', color: '#ffffff', fontVariant: ['tabular-nums'], marginBottom: 12, letterSpacing: -0.5 },
+  fuelOf:   { fontSize: 15, fontWeight: '600', color: 'rgba(255,255,255,0.50)', letterSpacing: 0 },
+  macroCell:  { flex: 1 },
+  macroVal:   { fontSize: 17, fontWeight: '800', color: '#ffffff', fontVariant: ['tabular-nums'] },
+  macroOf:    { fontSize: 12, fontWeight: '600', color: 'rgba(255,255,255,0.60)' },
+  emptyTitle: { fontSize: 17, fontWeight: '700', color: '#ffffff' },
+  emptyText:  { fontSize: 13, lineHeight: 19, color: 'rgba(255,255,255,0.55)', marginTop: 4 },
 
   // Orb card (glass)
   gaugeCard: {
@@ -1364,14 +1447,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'baseline',
     justifyContent: 'center', marginTop: 4, gap: 6,
   },
-  scoreValue: { fontSize: 48, fontWeight: '800', lineHeight: 52 },
-  scoreUnit:  { fontSize: 15, color: 'rgba(255,255,255,0.32)' },
-  scoreSub:   { fontSize: 13, fontWeight: '500', textAlign: 'center', marginTop: 4 },
+  scoreValue: {
+    fontSize: 54, fontWeight: '900', lineHeight: 60, color: '#ffffff', fontVariant: ['tabular-nums'],
+    textShadowColor: 'rgba(0,0,0,0.55)', textShadowRadius: 14, textShadowOffset: { width: 0, height: 1 },
+  },
+  scoreUnit:  { fontSize: 13, fontWeight: '700', color: 'rgba(255,255,255,0.80)', letterSpacing: 0.4, marginTop: -2 },
+  scoreSub:   { fontSize: 14, fontWeight: '600', textAlign: 'center', marginTop: 2 },
 
   // Mode pills
   modeRow:      { flexDirection: 'row', gap: 8, marginTop: 20, width: '100%' },
-  modePill:     { flex: 1, paddingVertical: 9, borderRadius: 20, alignItems: 'center' },
-  modePillText: { fontSize: 10, fontWeight: '700', letterSpacing: 1.4 },
+  modePill:     { flex: 1, height: 38, justifyContent: 'center', borderRadius: 19, alignItems: 'center' },
+  modePillText: { fontSize: 11, fontWeight: '800', letterSpacing: 1.2 },
 
   // Complete Goal
   goalRow:     { marginTop: 16, width: '100%', alignItems: 'center' },
@@ -1388,51 +1474,47 @@ const styles = StyleSheet.create({
   goalDone:     { paddingVertical: 10 },
   goalDoneText: { fontSize: 14, fontWeight: '700' },
 
-  tapHint: {
-    textAlign: 'center', fontSize: 9, color: 'rgba(255,255,255,0.13)',
-    letterSpacing: 1.4, marginTop: 12, fontWeight: '600',
-  },
 
   // Generic card label
-  cardLabel:   { fontSize: 11, fontWeight: '700', color: 'rgba(255,255,255,0.28)', letterSpacing: 1.5, marginBottom: 14 },
-  cardSubtext: { fontSize: 12, color: 'rgba(255,255,255,0.25)', marginTop: 8 },
+  cardLabel:   { fontSize: 11, fontWeight: '800', color: 'rgba(255,255,255,0.50)', letterSpacing: 1.4, marginBottom: 14 },
+  cardSubtext: { fontSize: 12, color: 'rgba(255,255,255,0.50)', marginTop: 8 },
 
   // Nutrition
-  macroRow:   { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 14 },
+  macroRow:   { flexDirection: 'row', justifyContent: 'space-between', marginTop: 16 },
   macroItem:  { alignItems: 'center' },
   macroValue: { fontSize: 20, fontWeight: '700', color: '#ffffff' },
-  macroLabel: { fontSize: 11, color: 'rgba(255,255,255,0.28)', marginTop: 2 },
-  barBg:      { height: 5, backgroundColor: 'rgba(255,255,255,0.07)', borderRadius: 3 },
-  barFill:    { height: 5, borderRadius: 3 },
+  macroLabel: { fontSize: 12, fontWeight: '700', marginTop: 2 },
+  barBg:      { height: 6, backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 3, overflow: 'hidden' },
+  barFill:    { height: 6, borderRadius: 3 },
 
   // Workout
-  workoutTitle:    { fontSize: 20, fontWeight: '700', color: '#ffffff', marginBottom: 12 },
+  workoutTitle:    { fontSize: 22, fontWeight: '800', color: '#ffffff', marginBottom: 10 },
   badgeRow:        { flexDirection: 'row', gap: 8, marginBottom: 18 },
   badge:           { paddingHorizontal: 10, paddingVertical: 4, backgroundColor: 'rgba(0,0,0,0.35)', borderRadius: 20, borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)' },
   badgeAccent:     { backgroundColor: 'rgba(74,144,226,0.18)', borderColor: 'rgba(74,144,226,0.38)' },
-  badgeText:       { fontSize: 12, color: 'rgba(255,255,255,0.38)' },
+  badgeText:       { fontSize: 12, color: 'rgba(255,255,255,0.60)' },
   badgeTextAccent: { color: '#4a90e2' },
   exerciseList:    { gap: 10, marginBottom: 20 },
   exerciseRow:     { flexDirection: 'row', alignItems: 'center', gap: 10 },
   exerciseDot:     { width: 6, height: 6, borderRadius: 3 },
-  exerciseText:    { fontSize: 14, color: 'rgba(255,255,255,0.72)' },
+  exerciseText:    { flex: 1, fontSize: 15, color: 'rgba(255,255,255,0.85)' },
   startButton: {
     backgroundColor: 'rgba(74,144,226,0.82)',
     borderRadius: 12, borderWidth: 1,
     borderColor: 'rgba(74,144,226,0.55)',
-    paddingVertical: 14, alignItems: 'center',
+    height: 50, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8,
   },
-  startButtonText: { color: '#ffffff', fontSize: 15, fontWeight: '700', letterSpacing: 0.5 },
+  startButtonText: { color: '#ffffff', fontSize: 16, fontWeight: '800', letterSpacing: 0.3 },
 });
 
 // ─── Profile stats styles ─────────────────────────────────────────────────────
 const sStyles = StyleSheet.create({
   row:        { flexDirection: 'row', alignItems: 'flex-start' },
   field:      { flex: 1, paddingHorizontal: 6 },
-  fieldLabel: { fontSize: 11, color: 'rgba(255,255,255,0.28)', marginBottom: 8, letterSpacing: 0.4 },
+  fieldLabel: { fontSize: 11, color: 'rgba(255,255,255,0.50)', marginBottom: 8, letterSpacing: 0.4 },
   inputRow:   { flexDirection: 'row', alignItems: 'baseline' },
   input:      { fontSize: 32, fontWeight: '700', color: '#ffffff', flex: 1, padding: 0 },
-  unit:       { fontSize: 14, color: 'rgba(255,255,255,0.28)', marginLeft: 5 },
+  unit:       { fontSize: 14, color: 'rgba(255,255,255,0.50)', marginLeft: 5 },
   underline:  { height: 1, backgroundColor: 'rgba(255,255,255,0.08)', marginTop: 10 },
   divider: {
     width: 1, height: 56,

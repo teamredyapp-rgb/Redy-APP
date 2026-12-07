@@ -263,7 +263,7 @@ const s = StyleSheet.create({
   },
 
   title:          { fontSize: 24, fontWeight: '800', color: '#ffffff', marginBottom: 10, textAlign: 'center' },
-  subtitle:       { fontSize: 14, color: 'rgba(255,255,255,0.42)', textAlign: 'center', lineHeight: 22, marginBottom: 28 },
+  subtitle:       { fontSize: 14, color: 'rgba(255,255,255,0.60)', textAlign: 'center', lineHeight: 22, marginBottom: 28 },
   emailHighlight: { color: '#ffffff', fontWeight: '700' },
 
   // ── Success card ──────────────────────────────────────────────────────────
@@ -284,9 +284,9 @@ const s = StyleSheet.create({
   stepLabel:   { fontSize: 14, color: 'rgba(255,255,255,0.65)', flex: 1, lineHeight: 20 },
 
   resendRow:     { flexDirection: 'row', alignItems: 'center', paddingTop: 4, marginTop: 4, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.07)' },
-  resendHint:    { fontSize: 13, color: 'rgba(255,255,255,0.35)' },
+  resendHint:    { fontSize: 13, color: 'rgba(255,255,255,0.50)' },
   resendActive:  { fontSize: 13, color: BLUE, fontWeight: '700' },
-  resendDisabled:{ fontSize: 13, color: 'rgba(255,255,255,0.25)', fontWeight: '600' },
+  resendDisabled:{ fontSize: 13, color: 'rgba(255,255,255,0.50)', fontWeight: '600' },
 
   backToLogin: {
     marginTop: 20,
@@ -314,7 +314,7 @@ const s = StyleSheet.create({
 
   inputGroup: { marginBottom: 20 },
   inputLabel: {
-    fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.30)',
+    fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.50)',
     letterSpacing: 1.4, marginBottom: 8,
   },
   inputWrap: {
@@ -324,7 +324,7 @@ const s = StyleSheet.create({
     paddingHorizontal: 14, paddingVertical: 13,
   },
   inputIcon: { marginRight: 10 },
-  input:     { flex: 1, fontSize: 15, color: '#ffffff', padding: 0 },
+  input:     { flex: 1, minWidth: 0, fontSize: 15, color: '#ffffff', padding: 0 },
 
   sendBtn: {
     borderRadius: 16, paddingVertical: 16,

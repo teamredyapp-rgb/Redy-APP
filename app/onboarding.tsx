@@ -54,6 +54,7 @@ import {
   lbsToKg,
 } from '@/lib/unitSystem';
 import { obKeyFor } from '@/lib/onboardingStatus';
+import { goHome } from '@/lib/accountGate';
 import { calcMacros, type Gender } from '@/lib/nutritionTargets';
 
 // ─── Constants ─────────────────────────────────────────────────────────────────
@@ -360,7 +361,7 @@ export default function OnboardingScreen() {
       if (userId) await AsyncStorage.setItem(obKeyFor(userId), 'true');
     } catch {}
 
-    router.replace('/(tabs)');
+    goHome('/(tabs)');
   }
 
   // ─── Screen renders ──────────────────────────────────────────────────────────
@@ -708,7 +709,7 @@ const s = StyleSheet.create({
   },
   sub: {
     fontSize: 15,
-    color: 'rgba(255,255,255,0.45)',
+    color: 'rgba(255,255,255,0.60)',
     lineHeight: 22,
     fontWeight: '500',
   },
@@ -717,7 +718,7 @@ const s = StyleSheet.create({
   fieldLabel: {
     fontSize: 12,
     fontWeight: '700',
-    color: 'rgba(255,255,255,0.40)',
+    color: 'rgba(255,255,255,0.60)',
     letterSpacing: 0.9,
     marginBottom: 8,
     textTransform: 'uppercase',
@@ -767,7 +768,7 @@ const s = StyleSheet.create({
   },
   backLinkText: {
     fontSize: 14,
-    color: 'rgba(255,255,255,0.38)',
+    color: 'rgba(255,255,255,0.60)',
     fontWeight: '600',
   },
 
@@ -830,7 +831,7 @@ const s = StyleSheet.create({
   },
   actSub: {
     fontSize: 12,
-    color: 'rgba(255,255,255,0.38)',
+    color: 'rgba(255,255,255,0.60)',
     fontWeight: '500',
   },
 
@@ -858,7 +859,7 @@ const s = StyleSheet.create({
   },
   macroUnit: {
     fontSize: 11,
-    color: 'rgba(255,255,255,0.40)',
+    color: 'rgba(255,255,255,0.60)',
     fontWeight: '700',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
@@ -904,7 +905,7 @@ const gt = StyleSheet.create({
   optionText: {
     fontSize: 12,
     fontWeight: '700',
-    color: 'rgba(255,255,255,0.38)',
+    color: 'rgba(255,255,255,0.60)',
   },
   optionTextActive: {
     color: ACCENT,
@@ -949,7 +950,7 @@ const ut = StyleSheet.create({
   toggleText: {
     fontSize: 11,
     fontWeight: '700',
-    color: 'rgba(255,255,255,0.32)',
+    color: 'rgba(255,255,255,0.50)',
     letterSpacing: 0.3,
   },
   toggleTextActive: {

@@ -28,6 +28,7 @@ import Reanimated, {
 import {
   BadgeCategory,
   BadgeState,
+  type Tier,
   CATEGORY_COLOR,
   CATEGORY_ICON,
   EMPTY_STATS,
@@ -39,6 +40,7 @@ import {
   recentBadges,
 } from '@/lib/achievements';
 import { useAuth } from '@/lib/authContext';
+import { WrappedEntryCard } from '@/components/WrappedEntryCard';
 import {
   pillarAverages,
   refreshProgress,
@@ -66,6 +68,7 @@ const CATEGORIES: ('All' | BadgeCategory)[] = ['All', 'Strength', 'Cardio', 'Con
 
 // ─── Weight Chart ─────────────────────────────────────────────────────────────
 
+const TIER_ORDER: Tier[] = ['Bronze', 'Silver', 'Gold', 'Legendary'];
 const CHART_H = 140, CHART_PAD_V = 16, CHART_PAD_LEFT = 4;
 
 function WeightChart({ data, goal }: { data: { label: string; value: number }[]; goal: number | null }) {
@@ -125,7 +128,7 @@ function WeightChart({ data, goal }: { data: { label: string; value: number }[];
 const wcS = StyleSheet.create({
   wrap:  { gap: 4 },
   xAxis: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 4, marginTop: 4 },
-  xLabel:       { fontSize: 10, color: 'rgba(255,255,255,0.28)', fontWeight: '600', textAlign: 'center', flex: 1 },
+  xLabel:       { fontSize: 10, color: 'rgba(255,255,255,0.50)', fontWeight: '600', textAlign: 'center', flex: 1 },
   xLabelActive: { color: '#4a90e2', fontWeight: '800' },
   goalLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
   goalDot:      { width: 8, height: 2, backgroundColor: '#3ecf8e', borderRadius: 1 },
@@ -151,8 +154,8 @@ const stS = StyleSheet.create({
   card:  { flex: 1, alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.45)', borderRadius: 18, borderWidth: 1, overflow: 'hidden', paddingVertical: 18, gap: 2 },
   icon:  { fontSize: 22, marginBottom: 4 },
   days:  { fontSize: 30, fontWeight: '900', lineHeight: 34 },
-  unit:  { fontSize: 10, color: 'rgba(255,255,255,0.30)', fontWeight: '600' },
-  label: { fontSize: 11, color: 'rgba(255,255,255,0.45)', fontWeight: '700', letterSpacing: 0.3, marginTop: 2 },
+  unit:  { fontSize: 10, color: 'rgba(255,255,255,0.50)', fontWeight: '600' },
+  label: { fontSize: 11, color: 'rgba(255,255,255,0.60)', fontWeight: '700', letterSpacing: 0.3, marginTop: 2 },
 });
 
 // ─── Pillar Card ──────────────────────────────────────────────────────────────
@@ -169,7 +172,7 @@ function PillarCard({ label, icon, value, unit, note, color, progress }: {
         <Ionicons name={icon} size={18} color={color} />
       </View>
       <Text style={plS.label}>{label}</Text>
-      <Text style={[plS.value, { color }]}>{value}</Text>
+      <Text style={[plS.value, { color: value === '—' ? 'rgba(255,255,255,0.35)' : color }]}>{value}</Text>
       <Text style={plS.unit}>{unit}</Text>
       <View style={plS.barTrack}>
         <View style={[plS.barFill, { width: `${Math.min(progress, 1) * 100}%` as any, backgroundColor: color }]} />
@@ -182,12 +185,12 @@ function PillarCard({ label, icon, value, unit, note, color, progress }: {
 const plS = StyleSheet.create({
   card:    { flex: 1, alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.45)', borderRadius: 18, borderWidth: 1, overflow: 'hidden', paddingVertical: 16, paddingHorizontal: 10, gap: 4 },
   iconBox: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
-  label:   { fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.30)', letterSpacing: 1 },
+  label:   { fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.50)', letterSpacing: 1 },
   value:   { fontSize: 22, fontWeight: '900', lineHeight: 26 },
-  unit:    { fontSize: 10, color: 'rgba(255,255,255,0.30)', fontWeight: '600' },
+  unit:    { fontSize: 10, color: 'rgba(255,255,255,0.50)', fontWeight: '600' },
   barTrack:{ width: '80%', height: 3, backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 2, overflow: 'hidden', marginTop: 6 },
   barFill: { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: 2 },
-  note:    { fontSize: 10, color: 'rgba(255,255,255,0.28)', textAlign: 'center', marginTop: 2 },
+  note:    { fontSize: 10, color: 'rgba(255,255,255,0.50)', textAlign: 'center', marginTop: 2 },
 });
 
 // ─── XP Progress Bar ─────────────────────────────────────────────────────────
@@ -392,7 +395,7 @@ const celS = StyleSheet.create({
     shadowOpacity: 0.6, shadowRadius: 18,
   },
   toastDot:      { width: 10, height: 10, borderRadius: 5 },
-  toastLabel:    { fontSize: 11, color: 'rgba(255,255,255,0.40)', fontWeight: '700', letterSpacing: 0.8 },
+  toastLabel:    { fontSize: 11, color: 'rgba(255,255,255,0.60)', fontWeight: '700', letterSpacing: 0.8 },
   toastName:     { flex: 1, fontSize: 15, fontWeight: '800', color: '#ffffff' },
   toastTierPill: { borderRadius: 20, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 4 },
   toastTierText: { fontSize: 11, fontWeight: '800' },
@@ -411,7 +414,7 @@ const celS = StyleSheet.create({
   },
   specialEmoji: { position: 'absolute', bottom: 12, right: 12, fontSize: 18 },
   badgeName:     { fontSize: 22, fontWeight: '900', textAlign: 'center', marginTop: 8 },
-  badgeDesc:     { fontSize: 13, color: 'rgba(255,255,255,0.45)', textAlign: 'center', paddingHorizontal: 32, lineHeight: 18 },
+  badgeDesc:     { fontSize: 13, color: 'rgba(255,255,255,0.60)', textAlign: 'center', paddingHorizontal: 32, lineHeight: 18 },
 });
 
 // ─── Badge Detail Sheet ───────────────────────────────────────────────────────
@@ -601,16 +604,16 @@ const bdS = StyleSheet.create({
     borderRadius: 14, borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)',
     paddingHorizontal: 16, paddingVertical: 12, marginBottom: 20,
   },
-  requirementLabel: { fontSize: 10, color: 'rgba(255,255,255,0.30)', fontWeight: '700', letterSpacing: 1.2 },
+  requirementLabel: { fontSize: 10, color: 'rgba(255,255,255,0.50)', fontWeight: '700', letterSpacing: 1.2 },
   requirementText:  { fontSize: 15, color: '#ffffff', fontWeight: '700' },
 
   progressSection:  { gap: 8, marginBottom: 16 },
   progressLabelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
-  progressLabel:    { fontSize: 12, fontWeight: '700', color: 'rgba(255,255,255,0.35)', letterSpacing: 0.8 },
+  progressLabel:    { fontSize: 12, fontWeight: '700', color: 'rgba(255,255,255,0.50)', letterSpacing: 0.8 },
   progressPct:      { fontSize: 14, fontWeight: '900', color: '#ffffff' },
   progressTrack:    { height: 8, backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 4, overflow: 'hidden' },
   progressFill:     { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: 4 },
-  progressDetail:   { fontSize: 12, color: 'rgba(255,255,255,0.35)', fontWeight: '600' },
+  progressDetail:   { fontSize: 12, color: 'rgba(255,255,255,0.50)', fontWeight: '600' },
 
   unlockedRow: { flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'center', marginBottom: 16 },
   unlockedText:{ fontSize: 13, color: '#3ecf8e', fontWeight: '700' },
@@ -621,7 +624,9 @@ const bdS = StyleSheet.create({
 
 // ─── Badge Grid Cell ──────────────────────────────────────────────────────────
 
-function BadgeCell({ badge, onPress }: { badge: BadgeState; onPress: () => void }) {
+function BadgeCell({ badge, onPress, earned = 0, tiers = 1 }: {
+  badge: BadgeState; onPress: () => void; earned?: number; tiers?: number;
+}) {
   const color    = TIER_COLOR[badge.tier];
   const glow     = TIER_GLOW[badge.tier];
   const catColor = CATEGORY_COLOR[badge.category];
@@ -694,7 +699,20 @@ function BadgeCell({ badge, onPress }: { badge: BadgeState; onPress: () => void 
           </Text>
         ) : null
       ) : (
-        <Text style={bgS.reqText} numberOfLines={2}>{badge.requirement}</Text>
+        <>
+          <Text style={bgS.reqText} numberOfLines={2}>{badge.requirement}</Text>
+          <View style={bgS.progTrack}>
+            {/* Nothing logged yet = empty bar (time badges would otherwise read 0 as "fastest") */}
+            <View style={[bgS.progFill, { width: `${badge.current > 0 ? Math.round(badge.progress * 100) : 0}%`, backgroundColor: color }]} />
+          </View>
+        </>
+      )}
+      {tiers > 1 && (
+        <View style={bgS.tierDots} accessibilityLabel={`${earned} of ${tiers} tiers earned`}>
+          {Array.from({ length: tiers }, (_, i) => (
+            <View key={i} style={[bgS.tierDot, i < earned && { backgroundColor: color }]} />
+          ))}
+        </View>
       )}
 
       {/* Mini progress bar for locked badges */}
@@ -729,11 +747,15 @@ const bgS = StyleSheet.create({
   },
   specialStar:  { position: 'absolute', bottom: 2, right: 2, fontSize: 10 },
   name:         { fontSize: 11, fontWeight: '800', color: '#ffffff', textAlign: 'center', lineHeight: 14 },
-  nameLocked:   { color: 'rgba(255,255,255,0.28)' },
+  nameLocked:   { color: 'rgba(255,255,255,0.50)' },
   tierChip:     { borderRadius: 20, borderWidth: 1, paddingHorizontal: 8, paddingVertical: 2 },
-  tierText:     { fontSize: 9, fontWeight: '800', letterSpacing: 0.5 },
-  reqText:      { fontSize: 9, color: 'rgba(255,255,255,0.28)', textAlign: 'center', lineHeight: 12, paddingHorizontal: 2 },
-  unlockedDate: { fontSize: 9, color: 'rgba(255,255,255,0.28)', fontWeight: '600' },
+  tierText:     { fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
+  reqText:      { fontSize: 10, color: 'rgba(255,255,255,0.55)', textAlign: 'center', lineHeight: 13, paddingHorizontal: 2 },
+  progTrack:    { alignSelf: 'stretch', height: 3, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.10)', marginTop: 6, marginHorizontal: 6, overflow: 'hidden' },
+  progFill:     { height: 3, borderRadius: 2 },
+  tierDots:     { flexDirection: 'row', gap: 4, marginTop: 6 },
+  tierDot:      { width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.15)' },
+  unlockedDate: { fontSize: 10, color: 'rgba(255,255,255,0.50)', fontWeight: '600' },
   miniTrack:    { width: '80%', height: 2, backgroundColor: 'rgba(255,255,255,0.07)', borderRadius: 1, overflow: 'hidden' },
   miniFill:     { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: 1 },
 });
@@ -788,8 +810,8 @@ const rcS = StyleSheet.create({
     shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.55, shadowRadius: 10,
   },
   name: { fontSize: 10, fontWeight: '800', color: '#ffffff', textAlign: 'center', lineHeight: 13 },
-  tier: { fontSize: 9, fontWeight: '800' },
-  date: { fontSize: 9, color: 'rgba(255,255,255,0.28)', fontWeight: '600' },
+  tier: { fontSize: 10, fontWeight: '800' },
+  date: { fontSize: 10, color: 'rgba(255,255,255,0.50)', fontWeight: '600' },
 });
 
 // ─── Progress Screen ──────────────────────────────────────────────────────────
@@ -835,12 +857,27 @@ export default function ProgressScreen() {
     [badges, selectedCategory],
   );
 
+  // One tile per badge family (Bronze → Legendary): the next tier to earn,
+  // or the top tier once all are earned
+  const families = useMemo(() => {
+    const byName = new Map<string, BadgeState[]>();
+    for (const b of filtered) byName.set(b.name, [...(byName.get(b.name) ?? []), b]);
+    return [...byName.values()].map(list => {
+      const sorted = [...list].sort((a, b) => TIER_ORDER.indexOf(a.tier) - TIER_ORDER.indexOf(b.tier));
+      return {
+        badge:  sorted.find(b => !b.unlocked) ?? sorted[sorted.length - 1],
+        earned: sorted.filter(b => b.unlocked).length,
+        tiers:  sorted.length,
+      };
+    });
+  }, [filtered]);
+
   // Build rows of 3 for the grid
   const gridRows = useMemo(() => {
-    const rows: BadgeState[][] = [];
-    for (let i = 0; i < filtered.length; i += 3) rows.push(filtered.slice(i, i + 3));
+    const rows: typeof families[] = [];
+    for (let i = 0; i < families.length; i += 3) rows.push(families.slice(i, i + 3));
     return rows;
-  }, [filtered]);
+  }, [families]);
 
   const handleBadgePress = useCallback((badge: BadgeState) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -871,23 +908,10 @@ export default function ProgressScreen() {
           </View>
         </View>
 
-        {/* ── Range Selector ──────────────────────────────────────────────── */}
-        <View style={s.rangePillRow}>
-          {RANGES.map(r => {
-            const active = r === range;
-            return (
-              <Pressable
-                key={r}
-                style={[s.rangePill, active && s.rangePillActive]}
-                onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setRange(r); }}
-              >
-                <Text style={[s.rangePillText, active && s.rangePillTextActive]}>{r}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-
         <ScrollView style={s.scroll} contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+
+          {/* ── Redy Wrapped ────────────────────────────────────────────── */}
+          <WrappedEntryCard />
 
           {/* ── XP & Level Card ─────────────────────────────────────────── */}
           <View style={s.glassCard}>
@@ -913,31 +937,60 @@ export default function ProgressScreen() {
             </View>
           </View>
 
+          {/* ── Streaks ──────────────────────────────────────────────────── */}
+          <View style={s.sectionHeader}>
+            <Text style={s.sectionLabel}>CURRENT STREAKS</Text>
+          </View>
+          <View style={s.threeCol}>
+            <StreakCard label="Training"  days={data?.streaks.training  ?? 0} icon="🏋️" color="#ff3b30" />
+            <StreakCard label="Nutrition" days={data?.streaks.nutrition ?? 0} icon="🥗" color="#ff9500" />
+            <StreakCard label="Recovery"  days={data?.streaks.recovery  ?? 0} icon="😴" color="#4a90e2" />
+          </View>
+
           {/* ── Weight Chart ─────────────────────────────────────────────── */}
           <View style={s.sectionHeader}>
-            <Text style={s.sectionLabel}>BODY WEIGHT</Text>
+            <Text style={s.sectionLabel}>TRENDS</Text>
+            <View style={{ flex: 1 }} />
+            <View style={s.rangeMiniRow}>
+              {RANGES.map(r => {
+                const active = r === range;
+                return (
+                  <Pressable
+                    key={r}
+                    hitSlop={{ top: 8, bottom: 8 }}
+                    style={[s.rangeMini, active && s.rangeMiniActive]}
+                    onPress={() => { Haptics.selectionAsync(); setRange(r); }}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                  >
+                    <Text style={[s.rangeMiniText, active && s.rangeMiniTextActive]}>{r}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
           </View>
+          <Text style={s.cardKicker}>BODY WEIGHT</Text>
           <View style={[s.glassCard, { borderColor: 'rgba(74,144,226,0.25)' }]}>
             <LinearGradient colors={['rgba(74,144,226,0.08)', 'rgba(0,0,0,0.00)']}
               start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
               style={StyleSheet.absoluteFill} pointerEvents="none" />
             <View style={s.weightStatRow}>
               <View style={s.weightStat}>
-                <Text style={s.weightStatNum}>{currentWeight ?? '--'}</Text>
+                <Text style={[s.weightStatNum, currentWeight === null && s.muted]}>{currentWeight ?? '—'}</Text>
                 <Text style={s.weightStatLabel}>lbs now</Text>
               </View>
               <View style={s.weightArrow}>
                 <Ionicons name="arrow-forward" size={16} color="rgba(255,255,255,0.20)" />
               </View>
               <View style={[s.weightStat, { alignItems: 'flex-end' }]}>
-                <Text style={[s.weightStatNum, { color: '#3ecf8e' }]}>{weightGoal ?? '--'}</Text>
+                <Text style={[s.weightStatNum, { color: weightGoal === null ? 'rgba(255,255,255,0.35)' : '#3ecf8e' }]}>{weightGoal ?? '—'}</Text>
                 <Text style={s.weightStatLabel}>lbs goal</Text>
               </View>
               <View style={s.weightRemain}>
                 <Text style={s.weightRemainNum}>
                   {currentWeight && weightGoal
                     ? `${currentWeight > weightGoal ? '-' : '+'}${Math.abs(currentWeight - weightGoal).toFixed(1)}`
-                    : '--'}
+                    : '—'}
                 </Text>
                 <Text style={s.weightRemainLabel}>lbs to go</Text>
               </View>
@@ -951,16 +1004,6 @@ export default function ProgressScreen() {
             )}
           </View>
 
-          {/* ── Streaks ──────────────────────────────────────────────────── */}
-          <View style={s.sectionHeader}>
-            <Text style={s.sectionLabel}>CURRENT STREAKS</Text>
-          </View>
-          <View style={s.threeCol}>
-            <StreakCard label="Training"  days={data?.streaks.training  ?? 0} icon="🏋️" color="#ff3b30" />
-            <StreakCard label="Nutrition" days={data?.streaks.nutrition ?? 0} icon="🥗" color="#ff9500" />
-            <StreakCard label="Recovery"  days={data?.streaks.recovery  ?? 0} icon="😴" color="#4a90e2" />
-          </View>
-
           {/* ── Pillar Breakdown ──────────────────────────────────────────── */}
           <View style={s.sectionHeader}>
             <Text style={s.sectionLabel}>PILLAR AVERAGES</Text>
@@ -968,11 +1011,11 @@ export default function ProgressScreen() {
           </View>
           <View style={s.threeCol}>
             <PillarCard label="RECOVERY" icon="moon-outline"
-              value={pillarData.recovery?.toString() ?? '--'} unit="/ 10 avg"
+              value={pillarData.recovery?.toString() ?? '—'} unit="/ 10 avg"
               note={pillarData.recovery === null ? 'No check-ins yet' : pillarData.recovery >= 7 ? 'Above target' : 'Below target'}
               color="#4a90e2" progress={(pillarData.recovery ?? 0) / 10} />
             <PillarCard label="NUTRITION" icon="nutrition-outline"
-              value={pillarData.calories?.toLocaleString() ?? '--'} unit="cal avg"
+              value={pillarData.calories?.toLocaleString() ?? '—'} unit="cal avg"
               note={pillarData.calories === null ? 'No meals logged yet' : `${Math.round((pillarData.calories / kcalTarget) * 100)}% of target`}
               color="#ff9500" progress={Math.min((pillarData.calories ?? 0) / kcalTarget, 1)} />
             <PillarCard label="TRAINING" icon="barbell-outline"
@@ -1044,11 +1087,13 @@ export default function ProgressScreen() {
           <View style={s.grid}>
             {gridRows.map((row, rowIdx) => (
               <View key={rowIdx} style={s.gridRow}>
-                {row.map(badge => (
+                {row.map(f => (
                   <BadgeCell
-                    key={badge.id}
-                    badge={badge}
-                    onPress={() => handleBadgePress(badge)}
+                    key={f.badge.id}
+                    badge={f.badge}
+                    earned={f.earned}
+                    tiers={f.tiers}
+                    onPress={() => handleBadgePress(f.badge)}
                   />
                 ))}
                 {/* Fill empty slots in last row so alignment stays consistent */}
@@ -1101,14 +1146,20 @@ const s = StyleSheet.create({
 
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 12, paddingBottom: 6 },
   title:    { fontSize: 28, fontWeight: '800', color: '#ffffff', letterSpacing: 0.5 },
-  subtitle: { fontSize: 13, color: 'rgba(255,255,255,0.30)', marginTop: 2 },
+  subtitle: { fontSize: 13, color: 'rgba(255,255,255,0.50)', marginTop: 2 },
   headerBadge: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: 'rgba(255,215,0,0.12)', borderRadius: 20, borderWidth: 1, borderColor: 'rgba(255,215,0,0.30)', paddingHorizontal: 12, paddingVertical: 6 },
   headerBadgeText: { fontSize: 12, fontWeight: '800', color: '#ffd700' },
 
-  rangePillRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 20, paddingBottom: 14 },
+  rangeMiniRow: { flexDirection: 'row', gap: 4, padding: 3, borderRadius: 16, backgroundColor: 'rgba(0,0,0,0.45)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)' },
+  rangeMini:    { height: 28, paddingHorizontal: 10, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  rangeMiniActive: { backgroundColor: 'rgba(74,144,226,0.28)' },
+  rangeMiniText:   { fontSize: 12, fontWeight: '700', color: 'rgba(255,255,255,0.60)' },
+  rangeMiniTextActive: { color: '#ffffff' },
+  muted:        { color: 'rgba(255,255,255,0.50)' },
+  cardKicker:   { fontSize: 11, fontWeight: '800', color: 'rgba(255,255,255,0.50)', letterSpacing: 1.4, marginBottom: 8 },
   rangePill:       { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.45)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)' },
   rangePillActive: { backgroundColor: 'rgba(74,144,226,0.22)', borderColor: 'rgba(74,144,226,0.55)' },
-  rangePillText:       { fontSize: 13, fontWeight: '700', color: 'rgba(255,255,255,0.38)' },
+  rangePillText:       { fontSize: 13, fontWeight: '700', color: 'rgba(255,255,255,0.60)' },
   rangePillTextActive: { color: '#4a90e2' },
 
   glassCard: { backgroundColor: 'rgba(0,0,0,0.45)', borderRadius: 20, borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', padding: 18, overflow: 'hidden', marginBottom: 20 },
@@ -1117,25 +1168,25 @@ const s = StyleSheet.create({
   levelBadge:{ width: 58, height: 58, borderRadius: 17, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', flexShrink: 0, shadowColor: '#ffd700', shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.55, shadowRadius: 12 },
   levelNum:  { fontSize: 26, fontWeight: '900', color: '#ffffff' },
   xpInfo:    { flex: 1, gap: 6 },
-  emptyHint: { fontSize: 13, color: 'rgba(255,255,255,0.40)', textAlign: 'center', paddingVertical: 28, paddingHorizontal: 12, lineHeight: 19 },
+  emptyHint: { fontSize: 13, color: 'rgba(255,255,255,0.60)', textAlign: 'center', paddingVertical: 28, paddingHorizontal: 12, lineHeight: 19 },
   rankRow:   { flexDirection: 'row', alignItems: 'center', gap: 6 },
   rankIcon:  { fontSize: 15 },
   rankTitle: { fontSize: 16, fontWeight: '800', color: '#ffffff' },
   rankDot:   { width: 3, height: 3, borderRadius: 1.5, backgroundColor: 'rgba(255,255,255,0.25)' },
-  xpTotal:   { fontSize: 12, color: 'rgba(255,255,255,0.38)', fontWeight: '600' },
-  xpSub:     { fontSize: 11, color: 'rgba(255,255,255,0.28)', fontWeight: '600', marginTop: 2 },
+  xpTotal:   { fontSize: 12, color: 'rgba(255,255,255,0.60)', fontWeight: '600' },
+  xpSub:     { fontSize: 11, color: 'rgba(255,255,255,0.50)', fontWeight: '600', marginTop: 2 },
 
   weightStatRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 16, gap: 8 },
   weightStat:    { gap: 2 },
   weightStatNum: { fontSize: 22, fontWeight: '900', color: '#ffffff' },
-  weightStatLabel: { fontSize: 10, color: 'rgba(255,255,255,0.30)', fontWeight: '600' },
+  weightStatLabel: { fontSize: 10, color: 'rgba(255,255,255,0.50)', fontWeight: '600' },
   weightArrow:   { flex: 1, alignItems: 'center' },
   weightRemain:  { marginLeft: 'auto' as any, backgroundColor: 'rgba(62,207,142,0.12)', borderRadius: 12, borderWidth: 1, borderColor: 'rgba(62,207,142,0.28)', paddingHorizontal: 10, paddingVertical: 5, alignItems: 'center' },
   weightRemainNum:   { fontSize: 16, fontWeight: '900', color: '#3ecf8e' },
-  weightRemainLabel: { fontSize: 9, color: 'rgba(62,207,142,0.65)', fontWeight: '700' },
+  weightRemainLabel: { fontSize: 10, color: 'rgba(62,207,142,0.65)', fontWeight: '700' },
 
   sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
-  sectionLabel:  { fontSize: 11, fontWeight: '700', color: 'rgba(255,255,255,0.28)', letterSpacing: 1.5 },
+  sectionLabel:  { fontSize: 11, fontWeight: '800', color: 'rgba(255,255,255,0.50)', letterSpacing: 1.4 },
   sectionMeta:   { fontSize: 11, fontWeight: '700', color: '#4a90e2', backgroundColor: 'rgba(74,144,226,0.13)', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 20 },
 
   threeCol: { flexDirection: 'row', gap: 10, marginBottom: 20 },
@@ -1144,7 +1195,7 @@ const s = StyleSheet.create({
   achieveBadgeCount: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: 'rgba(255,215,0,0.12)', borderRadius: 20, borderWidth: 1, borderColor: 'rgba(255,215,0,0.28)', paddingHorizontal: 10, paddingVertical: 3 },
   achieveBadgeText:  { fontSize: 11, fontWeight: '800', color: '#ffd700' },
 
-  subSectionLabel: { fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.22)', letterSpacing: 1.2, marginBottom: 10 },
+  subSectionLabel: { fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.50)', letterSpacing: 1.2, marginBottom: 10 },
   recentRow:       { flexDirection: 'row', gap: 10, marginBottom: 20 },
 
   catFilterScroll:  { marginBottom: 14 },

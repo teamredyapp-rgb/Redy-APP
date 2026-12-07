@@ -1,235 +1,152 @@
-import { Ionicons } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
-import { LinearGradient } from 'expo-linear-gradient';
-import { useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+/**
+ * Exercise detail: what it works, how hard it is and coaching tips, with
+ * "Add to workout" pinned at the bottom. Adding starts a workout first when
+ * none is running, then offers to open it.
+ */
 
-import { BackButton } from '@/components/BackButton';
+import { Ionicons } from '@expo/vector-icons';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
+import { AccessibilityInfo, ScrollView, View } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
+
 import { MiniBody } from '@/components/MiniBody';
-import { DIFF_COLOR, EXERCISES, MUSCLE_COLOR } from '@/constants/exercises';
+import { ActionButton } from '@/components/train/ActionButton';
+import { Panel, SectionLabel, Txt } from '@/components/ui';
+import { EmptyState, Screen, ScreenHeader } from '@/components/ui/Screen';
+import { EXERCISES } from '@/constants/exercises';
+import { useWorkout } from '@/lib/workoutContext';
+import { haptic, layout, makeStyles, space, useTheme } from '@/theme';
 
 const TIPS: Record<string, string[]> = {
-  Chest:     ['Keep your shoulder blades retracted throughout the movement.', 'Control the eccentric — lower slowly for 2–3 seconds.', 'Drive through your chest, not your shoulders.'],
-  Back:      ['Initiate the pull by depressing and retracting the scapula.', 'Think about pulling your elbows to your hips.', 'Avoid using momentum — full range of motion matters.'],
-  Shoulders: ['Keep core tight to avoid lower back compensation.', 'Lead with your elbows on lateral movements.', 'Don\'t let the traps take over — focus on the delts.'],
-  Arms:      ['Supinate at the top of curls for full bicep contraction.', 'Keep elbows stationary — avoid swinging.', 'For triceps, get full lockout at the top.'],
-  Legs:      ['Brace your core before every rep.', 'Keep knees tracking over toes throughout the movement.', 'Drive through the full foot — avoid heel rise.'],
-  Core:      ['Breathe out on the exertion phase.', 'Avoid pulling on your neck — tension stays in the abs.', 'Quality over quantity — slow controlled reps.'],
+  Chest:     ['Keep your shoulder blades pulled back throughout the movement.', 'Control the lowering: take 2 to 3 seconds on the way down.', 'Drive through your chest, not your shoulders.'],
+  Back:      ['Start the pull by setting your shoulder blades down and back.', 'Think about pulling your elbows to your hips.', 'Avoid using momentum. Full range of motion matters.'],
+  Shoulders: ['Keep your core tight so your lower back doesn\'t take over.', 'Lead with your elbows on lateral movements.', 'Don\'t let the traps take over. Focus on the delts.'],
+  Arms:      ['Turn your palm up at the top of curls for a full biceps squeeze.', 'Keep your elbows still and avoid swinging.', 'For triceps, lock out fully at the top.'],
+  Legs:      ['Brace your core before every rep.', 'Keep your knees tracking over your toes.', 'Drive through the whole foot and keep your heels down.'],
+  Core:      ['Breathe out as you work.', 'Don\'t pull on your neck. Keep the tension in your abs.', 'Quality over quantity: slow, controlled reps.'],
 };
 
+const goBack = () => (router.canGoBack() ? router.back() : router.navigate('/train'));
+
 export default function ExerciseDetailScreen() {
+  const { c } = useTheme();
+  const s = useStyles();
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { isActive, exercises, startWorkout, addExercise } = useWorkout();
+  const [justAdded, setJustAdded] = useState(false);
+
   const exercise = EXERCISES.find(e => e.id === id);
-  const [added, setAdded] = useState(false);
 
   if (!exercise) {
     return (
-      <View style={s.root}>
-        <LinearGradient colors={['#050b1a', '#08122a', '#0c1e40']} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
-        <SafeAreaView style={s.safe}>
-          <View style={s.header}>
-            <BackButton />
-          </View>
-          <View style={s.center}>
-            <Text style={s.notFound}>Exercise not found</Text>
-          </View>
-        </SafeAreaView>
-      </View>
+      <Screen edges={['top', 'left', 'right', 'bottom']}>
+        <ScreenHeader onBack={goBack} />
+        <View style={s.notFound}>
+          <EmptyState
+            icon="search-outline"
+            title="Exercise not found"
+            body="This exercise isn't in the built-in library. Custom exercises don't have a detail page yet."
+            actionLabel="Go back"
+            actionIcon="chevron-back"
+            onAction={goBack}
+          />
+        </View>
+      </Screen>
     );
   }
 
-  const muscleColor = MUSCLE_COLOR[exercise.muscle];
-  const diffColor   = DIFF_COLOR[exercise.difficulty];
-  const tips        = TIPS[exercise.muscle] ?? [];
+  const tips = TIPS[exercise.muscle] ?? [];
+  const inWorkout = isActive && exercises.some(e => e.exId === exercise.id);
+
+  const facts = [
+    { label: 'Primary muscle', value: exercise.muscle },
+    ...(exercise.secondary ? [{ label: 'Also works', value: exercise.secondary }] : []),
+    { label: 'Level', value: exercise.difficulty },
+  ];
+
+  const add = () => {
+    if (!isActive) startWorkout(); // starts empty; the exercise goes straight in
+    addExercise({ id: exercise.id, name: exercise.name, muscle: exercise.muscle });
+    haptic('success');
+    setJustAdded(true);
+    AccessibilityInfo.announceForAccessibility(`${exercise.name} added to your workout`);
+  };
 
   return (
-    <View style={s.root}>
-      <LinearGradient
-        colors={['#050b1a', '#08122a', '#0c1e40']}
-        start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }}
-        style={StyleSheet.absoluteFill}
-      />
-      <SafeAreaView style={s.safe}>
+    <Screen edges={['top', 'left', 'right', 'bottom']}>
+      <ScreenHeader />
 
-        {/* ── Header ──────────────────────────────────────────────────────── */}
-        <View style={s.header}>
-          <BackButton />
-          <Text style={s.headerTitle} numberOfLines={1}>{exercise.name}</Text>
-          <View style={s.headerRight} />
+      <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+        <View style={s.hero}>
+          <MiniBody muscle={exercise.muscle} size="large" />
+          <Txt variant="title" accessibilityRole="header" style={s.flex}>{exercise.name}</Txt>
         </View>
 
-        <ScrollView
-          style={s.scroll}
-          contentContainerStyle={s.content}
-          showsVerticalScrollIndicator={false}
-        >
-
-          {/* ── Diagram card ─────────────────────────────────────────────── */}
-          <View style={[s.diagramCard, { borderColor: muscleColor + '30' }]}>
-            <LinearGradient
-              colors={[muscleColor + '0e', 'rgba(0,0,0,0.00)']}
-              start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
-              style={StyleSheet.absoluteFill} pointerEvents="none"
-            />
-            <MiniBody muscle={exercise.muscle} size="large" />
-            <View style={s.diagramInfo}>
-              <Text style={s.exerciseName}>{exercise.name}</Text>
-              <View style={s.badgeRow}>
-                <View style={[s.muscleBadge, { backgroundColor: muscleColor + '22', borderColor: muscleColor + '55' }]}>
-                  <Text style={[s.muscleBadgeText, { color: muscleColor }]}>{exercise.muscle}</Text>
-                </View>
-                <View style={[s.diffBadge, { backgroundColor: diffColor + '18' }]}>
-                  <Text style={[s.diffBadgeText, { color: diffColor }]}>{exercise.difficulty}</Text>
-                </View>
-              </View>
-              {exercise.secondary ? (
-                <Text style={s.secondary}>Also works: {exercise.secondary}</Text>
-              ) : null}
+        <Panel style={s.listPanel}>
+          {facts.map((f, i) => (
+            <View key={f.label} style={[s.fact, i > 0 && s.divider]} accessible accessibilityLabel={`${f.label}: ${f.value}`}>
+              <Txt variant="sub" tone="muted">{f.label}</Txt>
+              <Txt variant="bodyStrong" style={s.factValue}>{f.value}</Txt>
             </View>
-          </View>
+          ))}
+        </Panel>
 
-          {/* ── Coaching tips ─────────────────────────────────────────────── */}
-          <View style={s.sectionHeader}>
-            <Text style={s.sectionLabel}>COACHING TIPS</Text>
+        {tips.length > 0 && (
+          <View>
+            <SectionLabel style={s.label}>Coaching tips</SectionLabel>
+            <Panel style={s.listPanel}>
+              {tips.map((tip, i) => (
+                <View key={tip} style={[s.tip, i > 0 && s.divider]}>
+                  <Txt variant="numSm" tone="accent" style={s.tipNum}>{i + 1}</Txt>
+                  <Txt variant="body" style={s.flex}>{tip}</Txt>
+                </View>
+              ))}
+            </Panel>
           </View>
-          <View style={s.glassCard}>
-            <LinearGradient
-              colors={['rgba(255,255,255,0.05)', 'rgba(0,0,0,0.00)']}
-              start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }}
-              style={StyleSheet.absoluteFill} pointerEvents="none"
+        )}
+      </ScrollView>
+
+      <View style={s.footer}>
+        {inWorkout ? (
+          <Animated.View entering={FadeIn} style={s.status} accessibilityLiveRegion="polite">
+            <Ionicons name="checkmark-circle-outline" size={22} color={c.accentFg} />
+            <Txt variant="bodyStrong" style={s.flex}>{justAdded ? 'Added to your workout' : 'In your current workout'}</Txt>
+          </Animated.View>
+        ) : (
+          <Txt variant="sub" tone="muted" style={s.hint}>
+            {isActive ? 'Adds it to the workout in progress.' : 'Starts a new workout with this exercise.'}
+          </Txt>
+        )}
+        {inWorkout
+          ? <ActionButton
+              label="Open workout"
+              icon="barbell-outline"
+              // Back to the workout already in the stack, or replace this screen with it
+              onPress={() => router.dismissTo('/workout')}
             />
-            {tips.map((tip, i) => (
-              <View
-                key={i}
-                style={[s.tipRow, i < tips.length - 1 && s.tipBorder]}
-              >
-                <View style={[s.tipDot, { backgroundColor: muscleColor }]} />
-                <Text style={s.tipText}>{tip}</Text>
-              </View>
-            ))}
-          </View>
-
-          {/* ── Muscle info ───────────────────────────────────────────────── */}
-          <View style={s.sectionHeader}>
-            <Text style={s.sectionLabel}>MUSCLE FOCUS</Text>
-          </View>
-          <View style={s.glassCard}>
-            <LinearGradient
-              colors={['rgba(255,255,255,0.05)', 'rgba(0,0,0,0.00)']}
-              start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }}
-              style={StyleSheet.absoluteFill} pointerEvents="none"
-            />
-            <View style={s.muscleRow}>
-              <Text style={s.muscleRowLabel}>Primary</Text>
-              <View style={[s.muscleBadge, { backgroundColor: muscleColor + '22', borderColor: muscleColor + '55' }]}>
-                <Text style={[s.muscleBadgeText, { color: muscleColor }]}>{exercise.muscle}</Text>
-              </View>
-            </View>
-            {exercise.secondary ? (
-              <View style={[s.muscleRow, s.muscleRowTop]}>
-                <Text style={s.muscleRowLabel}>Secondary</Text>
-                <Text style={s.muscleSecondary}>{exercise.secondary}</Text>
-              </View>
-            ) : null}
-          </View>
-
-          {/* ── Add button ────────────────────────────────────────────────── */}
-          <Pressable
-            style={({ pressed }) => [
-              s.addBtn,
-              added
-                ? { backgroundColor: muscleColor + '22', borderColor: muscleColor + '60' }
-                : { backgroundColor: '#4a90e2', borderColor: 'rgba(74,144,226,0.50)' },
-              pressed && { opacity: 0.80 },
-            ]}
-            onPress={() => {
-              Haptics.notificationAsync(
-                added
-                  ? Haptics.NotificationFeedbackType.Warning
-                  : Haptics.NotificationFeedbackType.Success,
-              );
-              setAdded(v => !v);
-            }}
-          >
-            <Ionicons
-              name={added ? 'checkmark-circle-outline' : 'add-circle-outline'}
-              size={20}
-              color={added ? muscleColor : '#ffffff'}
-            />
-            <Text style={[s.addBtnText, added && { color: muscleColor }]}>
-              {added ? 'Added to Workout' : 'Add to Workout'}
-            </Text>
-          </Pressable>
-
-        </ScrollView>
-      </SafeAreaView>
-    </View>
+          : <ActionButton label="Add to workout" icon="add" onPress={add} />}
+      </View>
+    </Screen>
   );
 }
 
-const s = StyleSheet.create({
-  root:   { flex: 1 },
-  safe:   { flex: 1 },
-  scroll: { flex: 1 },
-  content: { paddingHorizontal: 20, paddingBottom: 56 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  notFound: { color: 'rgba(255,255,255,0.60)', fontSize: 16 },
-
-  header: {
-    flexDirection: 'row', alignItems: 'center',
-    paddingHorizontal: 20, paddingTop: 8, paddingBottom: 12,
+const useStyles = makeStyles(c => ({
+  flex: { flex: 1 },
+  notFound: { flex: 1, justifyContent: 'center', paddingHorizontal: layout.screenPad },
+  content: { paddingHorizontal: layout.screenPad, paddingTop: space.sm, paddingBottom: space.xxl, gap: space.xl },
+  hero: { flexDirection: 'row', alignItems: 'center', gap: space.xl },
+  listPanel: { paddingVertical: space.xs },
+  label: { marginBottom: space.md },
+  divider: { borderTopWidth: 1, borderTopColor: c.line },
+  fact: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.lg, minHeight: layout.row, paddingVertical: space.sm },
+  factValue: { flexShrink: 1, textAlign: 'right' },
+  tip: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md, paddingVertical: space.md },
+  tipNum: { width: 20, paddingTop: 2 },
+  footer: {
+    paddingHorizontal: layout.screenPad, paddingTop: space.md, paddingBottom: space.sm, gap: space.sm,
+    borderTopWidth: 1, borderTopColor: c.line,
   },
-  headerTitle: {
-    flex: 1, fontSize: 17, fontWeight: '700', color: '#ffffff',
-    textAlign: 'center', marginHorizontal: 8,
-  },
-  headerRight: { width: 68 }, // mirrors BackButton width so title stays centered
-
-  // Diagram card
-  diagramCard: {
-    flexDirection: 'row', alignItems: 'center', gap: 20,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    borderRadius: 22, borderWidth: 1,
-    padding: 20, marginBottom: 20, overflow: 'hidden',
-  },
-  diagramInfo:    { flex: 1, gap: 8 },
-  exerciseName:   { fontSize: 20, fontWeight: '800', color: '#ffffff' },
-  badgeRow:       { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
-  muscleBadge:    { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 20, borderWidth: 1 },
-  muscleBadgeText: { fontSize: 11, fontWeight: '700', letterSpacing: 0.4 },
-  diffBadge:      { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 20 },
-  diffBadgeText:  { fontSize: 11, fontWeight: '600' },
-  secondary:      { fontSize: 12, color: 'rgba(255,255,255,0.60)', lineHeight: 18 },
-
-  // Section
-  sectionHeader: { marginBottom: 10 },
-  sectionLabel:  { fontSize: 11, fontWeight: '700', color: 'rgba(255,255,255,0.50)', letterSpacing: 1.5 },
-
-  // Glass card
-  glassCard: {
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    borderRadius: 18, borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)',
-    paddingHorizontal: 16, overflow: 'hidden', marginBottom: 20,
-  },
-  tipRow:    { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 14 },
-  tipBorder: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.07)' },
-  tipDot:    { width: 7, height: 7, borderRadius: 3.5, marginTop: 6, flexShrink: 0 },
-  tipText:   { flex: 1, fontSize: 14, color: 'rgba(255,255,255,0.70)', lineHeight: 21 },
-
-  muscleRow:     { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 13 },
-  muscleRowTop:  { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.07)' },
-  muscleRowLabel: { fontSize: 13, color: 'rgba(255,255,255,0.60)', fontWeight: '600' },
-  muscleSecondary: { fontSize: 13, color: 'rgba(255,255,255,0.65)', fontWeight: '600', flexShrink: 1, textAlign: 'right', marginLeft: 12 },
-
-  // Add button
-  addBtn: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-    gap: 10, borderRadius: 16, borderWidth: 1,
-    paddingVertical: 16, marginTop: 4,
-    shadowColor: '#4a90e2', shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.4, shadowRadius: 14,
-  },
-  addBtnText: { fontSize: 16, fontWeight: '700', color: '#ffffff', letterSpacing: 0.3 },
-});
+  status: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  hint: { textAlign: 'center' },
+}));

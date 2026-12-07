@@ -1,14 +1,20 @@
+/**
+ * A person's initial on a neutral disc. Everyone looks the same by default;
+ * `ring` marks a meaningful state (you, the host) and the corner badge shows
+ * done / PR / host with an icon big enough to read.
+ */
+
 import { Ionicons } from '@expo/vector-icons';
-import { StyleSheet, Text, View } from 'react-native';
+import { View } from 'react-native';
 
-const PALETTE = ['#4a90e2', '#ff4f8b', '#3ecf8e', '#ff9500', '#a78bfa', '#22d3ee', '#ef4444', '#ffd60a'];
+import { Txt, type IconName } from '@/components/ui';
+import { font, useTheme } from '@/theme';
 
-/** Same person → same colour on every phone. */
-export function colorFor(id: string): string {
-  let h = 0;
-  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0;
-  return PALETTE[Math.abs(h) % PALETTE.length];
-}
+const BADGE_ICON: Record<'pr' | 'done' | 'host', IconName> = {
+  pr: 'trending-up',
+  done: 'checkmark',
+  host: 'star-outline',
+};
 
 export function PlayerAvatar({
   id, name, size = 40, ring, badge,
@@ -16,47 +22,58 @@ export function PlayerAvatar({
   id: string;
   name: string;
   size?: number;
-  /** Optional ring colour (e.g. finished / PR). */
+  /** Optional ring colour (e.g. you, the host). */
   ring?: string;
   /** Small corner badge. */
   badge?: 'pr' | 'done' | 'host';
 }) {
-  const color = colorFor(id);
+  const { c } = useTheme();
   const initial = (name.trim()[0] ?? '?').toUpperCase();
+  const fontSize = Math.max(13, Math.round(size * 0.42));
+  const badgeSize = Math.max(20, Math.round(size * 0.5));
+
   return (
-    <View style={{ width: size, height: size }}>
-      <View style={[
-        st.circle,
-        {
+    // The name and state are always written next to the avatar, so it is hidden from screen readers.
+    <View
+      testID={`avatar-${id}`}
+      style={{ width: size, height: size }}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <View
+        style={{
           width: size, height: size, borderRadius: size / 2,
-          backgroundColor: color + '2e', borderColor: ring ?? color + '80',
+          alignItems: 'center', justifyContent: 'center',
+          backgroundColor: c.panelHi,
           borderWidth: ring ? 2 : 1,
-        },
-      ]}>
-        <Text style={[st.initial, { color, fontSize: size * 0.42 }]}>{initial}</Text>
+          borderColor: ring ?? c.line,
+        }}
+      >
+        <Txt
+          variant="subStrong"
+          maxFontSizeMultiplier={1}
+          style={{ fontFamily: font.semibold, fontSize, lineHeight: Math.round(fontSize * 1.2) }}
+        >
+          {initial}
+        </Txt>
       </View>
       {badge && (
-        <View style={[st.badge, badge === 'pr' && st.badgePR, badge === 'done' && st.badgeDone, badge === 'host' && st.badgeHost]}>
-          {badge === 'pr'   && <Text style={st.badgeEmoji}>🔥</Text>}
-          {badge === 'done' && <Ionicons name="checkmark" size={10} color="#04120b" />}
-          {badge === 'host' && <Ionicons name="star" size={9} color="#2a1f00" />}
+        <View
+          style={{
+            position: 'absolute', right: -4, bottom: -4,
+            width: badgeSize, height: badgeSize, borderRadius: badgeSize / 2,
+            alignItems: 'center', justifyContent: 'center',
+            backgroundColor: badge === 'host' ? c.panelHi : c.accent,
+            borderWidth: 2, borderColor: c.panel,
+          }}
+        >
+          <Ionicons
+            name={BADGE_ICON[badge]}
+            size={Math.round(badgeSize * 0.62)}
+            color={badge === 'host' ? c.accentFg : c.onAccent}
+          />
         </View>
       )}
     </View>
   );
 }
-
-const st = StyleSheet.create({
-  circle:  { alignItems: 'center', justifyContent: 'center' },
-  initial: { fontWeight: '800' },
-  badge: {
-    position: 'absolute', right: -3, bottom: -3,
-    width: 18, height: 18, borderRadius: 9,
-    alignItems: 'center', justifyContent: 'center',
-    borderWidth: 2, borderColor: '#0a0f1e',
-  },
-  badgePR:   { backgroundColor: '#2a0f16' },
-  badgeDone: { backgroundColor: '#3ecf8e' },
-  badgeHost: { backgroundColor: '#ffd60a' },
-  badgeEmoji: { fontSize: 9 },
-});

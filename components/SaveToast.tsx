@@ -1,13 +1,17 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect } from 'react';
-import { StyleSheet, Text } from 'react-native';
+import { StyleSheet } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withDelay,
   withSequence,
+  withSpring,
   withTiming,
 } from 'react-native-reanimated';
+
+import { Txt, toneColor, type Tone } from '@/components/ui';
+import { radius, space, spring, useTheme } from '@/theme';
 
 export type ToastStatus = 'saving' | 'saved' | 'error' | null;
 
@@ -16,69 +20,55 @@ interface SaveToastProps {
   message?: string;
 }
 
+/** Small inline status after a save: saving, saved or failed. */
 export function SaveToast({ status, message }: SaveToastProps) {
+  const { c } = useTheme();
   const opacity = useSharedValue(0);
   const ty      = useSharedValue(6);
 
   useEffect(() => {
     if (!status) {
-      opacity.value = withTiming(0, { duration: 180 });
+      opacity.set(withTiming(0, { duration: 180 }));
       return;
     }
-    // Slide in
-    ty.value      = withTiming(0, { duration: 200 });
-    opacity.value = withTiming(1, { duration: 200 });
-
-    // Auto-dismiss after 2 s for terminal states
-    if (status !== 'saving') {
-      opacity.value = withSequence(
-        withTiming(1, { duration: 200 }),
-        withDelay(1800, withTiming(0, { duration: 300 })),
-      );
-      ty.value = withSequence(
-        withTiming(0,  { duration: 200 }),
-        withDelay(1800, withTiming(6, { duration: 300 })),
-      );
-    }
-  }, [status]);
+    ty.set(withSpring(0, spring.snappy));
+    // Terminal states dismiss themselves after about 2 s
+    opacity.set(status === 'saving'
+      ? withTiming(1, { duration: 200 })
+      : withSequence(withTiming(1, { duration: 200 }), withDelay(1800, withTiming(0, { duration: 300 }))));
+  }, [status, opacity, ty]);
 
   const animStyle = useAnimatedStyle(() => ({
-    opacity:   opacity.value,
-    transform: [{ translateY: ty.value }],
+    opacity:   opacity.get(),
+    transform: [{ translateY: ty.get() }],
   }));
 
   if (!status) return null;
 
-  const isError  = status === 'error';
-  const isSaving = status === 'saving';
-
-  const color: string = isError ? '#ef4444' : isSaving ? '#4a90e2' : '#3ecf8e';
-  const icon = isError
-    ? 'alert-circle-outline'
-    : isSaving
-    ? 'cloud-upload-outline'
+  const tone: Tone = status === 'error' ? 'danger' : status === 'saving' ? 'muted' : 'accent';
+  const icon =
+    status === 'error' ? 'alert-circle-outline'
+    : status === 'saving' ? 'cloud-upload-outline'
     : 'checkmark-circle-outline';
   const text = message
-    ?? (isError ? 'Failed to save' : isSaving ? 'Saving…' : 'Saved');
+    ?? (status === 'error' ? "Couldn't save. Try again." : status === 'saving' ? 'Saving…' : 'Saved');
 
   return (
-    <Animated.View style={[
-      st.toast,
-      { borderColor: color + '45', backgroundColor: color + '18' },
-      animStyle,
-    ]}>
-      <Ionicons name={icon} size={15} color={color} />
-      <Text style={[st.text, { color }]}>{text}</Text>
+    <Animated.View
+      accessibilityLiveRegion="polite"
+      style={[st.toast, { borderColor: c.border, backgroundColor: c.panelHi }, animStyle]}
+    >
+      <Ionicons name={icon} size={18} color={toneColor(c, tone)} />
+      <Txt variant="subStrong" tone={tone}>{text}</Txt>
     </Animated.View>
   );
 }
 
 const st = StyleSheet.create({
   toast: {
-    flexDirection: 'row', alignItems: 'center', gap: 6,
-    paddingHorizontal: 14, paddingVertical: 8,
-    borderRadius: 20, borderWidth: 1,
+    flexDirection: 'row', alignItems: 'center', gap: space.sm,
+    paddingHorizontal: space.lg, paddingVertical: space.sm,
+    borderRadius: radius.pill, borderWidth: 1,
     alignSelf: 'center',
   },
-  text: { fontSize: 13, fontWeight: '600' },
 });

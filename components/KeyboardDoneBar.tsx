@@ -1,4 +1,7 @@
-import { InputAccessoryView, Keyboard, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { InputAccessoryView, Keyboard, Platform, View } from 'react-native';
+
+import { PressableScale, Txt } from '@/components/ui';
+import { minHit, space, useTheme } from '@/theme';
 
 /**
  * iPhone number pads have no Return/Done key, so the keyboard can't be closed.
@@ -9,30 +12,26 @@ import { InputAccessoryView, Keyboard, Platform, Pressable, StyleSheet, Text, Vi
 export const DONE_BAR_ID = 'redy-keyboard-done';
 
 export function KeyboardDoneBar() {
+  const { c } = useTheme();
   if (Platform.OS !== 'ios') return null;
   return (
     <InputAccessoryView nativeID={DONE_BAR_ID}>
-      <View style={styles.bar}>
-        <Pressable
+      <View
+        style={{
+          flexDirection: 'row', justifyContent: 'flex-end',
+          paddingHorizontal: space.sm,
+          backgroundColor: c.panel,
+          borderTopWidth: 1, borderTopColor: c.line,
+        }}
+      >
+        <PressableScale
           onPress={() => Keyboard.dismiss()}
-          hitSlop={10}
-          style={({ pressed }) => pressed && { opacity: 0.6 }}
-          accessibilityRole="button"
           accessibilityLabel="Close keyboard"
+          style={{ minHeight: minHit, minWidth: 64, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.md }}
         >
-          <Text style={styles.done}>Done</Text>
-        </Pressable>
+          <Txt variant="bodyStrong" tone="accent">Done</Txt>
+        </PressableScale>
       </View>
     </InputAccessoryView>
   );
 }
-
-const styles = StyleSheet.create({
-  bar: {
-    flexDirection: 'row', justifyContent: 'flex-end',
-    paddingHorizontal: 16, paddingVertical: 10,
-    backgroundColor: '#141b2e',
-    borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.12)',
-  },
-  done: { fontSize: 16, fontWeight: '700', color: '#4a90e2' },
-});

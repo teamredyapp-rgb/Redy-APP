@@ -11,6 +11,7 @@ import { WorkoutProvider } from '@/lib/workoutContext';
 import { AuthProvider } from '@/lib/authContext';
 import { supabase } from '@/lib/supabase';
 import { homeRouteFor } from '@/lib/onboardingStatus';
+import { devAutoSignIn, withPhoneFrameInsets } from '@/lib/devShortcuts';
 
 const ACCENT  = '#4a90e2';
 
@@ -334,6 +335,7 @@ export default function RootLayout() {
     }
 
     try {
+      await devAutoSignIn();
       const { data: { session } } = await supabase.auth.getSession();
       if (!isMounted.current) return;
       if (!session) {
@@ -347,7 +349,7 @@ export default function RootLayout() {
     }
   }, []);
 
-  return (
+  return withPhoneFrameInsets(
     <AuthProvider>
       <WorkoutProvider>
         <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>

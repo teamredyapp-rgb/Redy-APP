@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
-import { useEffect } from 'react';
-import { View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Easing, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 
 import { LogSheetsProvider, useLogSheets } from '@/components/log/LogSheets';
@@ -70,6 +70,42 @@ function TabButton({ route, active, onPress }: { route: TabRoute; active: boolea
 /** Inactive icons and labels sit a step brighter on glass, where the backdrop can be anything. */
 const INACTIVE = { dark: '#C4C4BE', light: '#4A4A45' } as const;
 
+/** The bubble's leading edge: brisk, with a small bounce as it lands. */
+const BUBBLE_LEAD = { duration: 260, dampingRatio: 0.75 } as const;
+
+/**
+ * Glass bubble behind the selected tab. `slot` is its place among the bar's five
+ * equal slots (the + holds the middle one) and `width` is one slot's width. On a
+ * tab change the edge facing the new tab leaves first and the other edge follows,
+ * so the bubble stretches and swells on the way and closes up when it arrives.
+ * It is clipped to the bar, so the bounce at either end cannot poke out.
+ */
+function TabBubble({ slot, width }: { slot: number; width: number }) {
+  const left = useSharedValue(space.sm + slot * width);
+  const right = useSharedValue(space.sm + (slot + 1) * width);
+
+  useEffect(() => {
+    const to = space.sm + slot * width;
+    const forward = to > left.get();
+    left.set(withSpring(to, forward ? spring.smooth : BUBBLE_LEAD));
+    right.set(withSpring(to + width, forward ? BUBBLE_LEAD : spring.smooth));
+  }, [slot, width, left, right]);
+
+  const style = useAnimatedStyle(() => {
+    const w = right.get() - left.get();
+    return { left: left.get(), width: w, transform: [{ scaleY: 1 + Math.min(w / width - 1, 0.4) * 0.25 }] };
+  });
+
+  const radius = layout.tabRow / 2 - space.sm;
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: layout.tabRow / 2, overflow: 'hidden' }]}>
+      <Animated.View style={[{ position: 'absolute', top: space.sm, bottom: space.sm, borderRadius: radius }, style]}>
+        <GlassFill radius={radius} />
+      </Animated.View>
+    </View>
+  );
+}
+
 /**
  * Floating glass pill: four destinations with the log button in the centre.
  * It hovers over the screens with rounded ends, so content shows through,
@@ -81,6 +117,7 @@ function VoltTabBar({ state, emitter, navigateToTab }: TabBarProps) {
   const bottom = useTabBarBottom();
   const { openMenu } = useLogSheets();
   const activeKey = state.routes[state.index]?.key;
+  const [slotWidth, setSlotWidth] = useState(0);
 
   // Switch tabs the way the built-in bar does: announce the press (so a screen can
   // react, for example scroll to top), then let the navigator change tab.
@@ -96,6 +133,7 @@ function VoltTabBar({ state, emitter, navigateToTab }: TabBarProps) {
 
   return (
     <View
+      onLayout={e => setSlotWidth((e.nativeEvent.layout.width - 2 * space.sm) / 5)}
       style={{
         position: 'absolute', left: TAB_BAR_SIDE, right: TAB_BAR_SIDE, bottom,
         height: layout.tabRow, borderRadius: layout.tabRow / 2,
@@ -104,6 +142,7 @@ function VoltTabBar({ state, emitter, navigateToTab }: TabBarProps) {
       }}
     >
       <GlassFill kind="bar" radius={layout.tabRow / 2} />
+      {slotWidth > 0 && <TabBubble slot={state.index < 2 ? state.index : state.index + 1} width={slotWidth} />}
       <View
         accessibilityRole="tablist"
         style={{ flexDirection: 'row', alignItems: 'center', height: layout.tabRow, paddingHorizontal: space.sm }}
@@ -137,7 +176,11 @@ export default function TabLayout() {
     <LogSheetsProvider>
       <Tabs
         tabBar={(props) => <VoltTabBar {...(props as unknown as TabBarProps)} />}
-        screenOptions={{ headerShown: false, animation: 'fade', sceneStyle: { backgroundColor: c.bg } }}
+        screenOptions={{
+          headerShown: false, sceneStyle: { backgroundColor: c.bg },
+          animation: 'fade',
+          transitionSpec: { animation: 'timing', config: { duration: 150, easing: Easing.out(Easing.cubic) } },
+        }}
       >
         <Tabs.Screen name="index" options={{ title: 'Today' }} />
         <Tabs.Screen name="train" options={{ title: 'Train' }} />

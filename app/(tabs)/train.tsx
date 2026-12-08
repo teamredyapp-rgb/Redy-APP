@@ -209,7 +209,7 @@ export default function TrainScreen() {
   }, [showUndo, uid, load]);
 
   // ── Header ─────────────────────────────────────────────────────────────────
-  const dateLabel = new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  const dateLabel = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
   const streakView = streak > 0 ? (
     <View style={s.streak} accessible accessibilityLabel={`Training streak: ${plural(streak, 'day')}`}>
       <Ionicons name="flash-outline" size={20} color={c.accentFg} />

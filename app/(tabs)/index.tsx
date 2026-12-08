@@ -204,7 +204,7 @@ export default function TodayScreen() {
   // Today's suggested workout, from real history
   const suggestion = useMemo(() => suggestKit(progress?.workouts ?? []), [progress?.workouts]);
 
-  const dateLabel = new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  const dateLabel = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
   const level = levelFromXP(totalXP);
   const rank = rankForLevel(level.level);
   const initial = session?.user?.email?.[0]?.toUpperCase() ?? '';

@@ -126,7 +126,8 @@ export const type = {
   sub: { fontFamily: font.regular, fontSize: 15, lineHeight: 21 },
   subStrong: { fontFamily: font.semibold, fontSize: 15, lineHeight: 21 },
   caption: { fontFamily: font.regular, fontSize: 13, lineHeight: 18 },
-  label: { fontFamily: font.mono, fontSize: 13, lineHeight: 18, letterSpacing: 1.2, textTransform: 'uppercase' },
+  // Same family as the body, sentence case, no added spacing: a mono all-caps label reads as template chrome
+  label: { fontFamily: font.medium, fontSize: 13, lineHeight: 18 },
   num: { fontFamily: font.monoMedium, fontSize: 17, lineHeight: 24 },
   numSm: { fontFamily: font.mono, fontSize: 15, lineHeight: 21 },
   numLg: { fontFamily: font.monoMedium, fontSize: 24, lineHeight: 30 },

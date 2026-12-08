@@ -62,7 +62,7 @@ export function Txt({
   return <Text maxFontSizeMultiplier={1.5} {...rest} style={[type[variant], { color: toneColor(c, tone) }, style]} />;
 }
 
-/** Small mono, upper-case section label. */
+/** Small muted label above a section or a screen title. */
 export function SectionLabel({ children, style }: { children: ReactNode; style?: TextProps['style'] }) {
   return <Txt variant="label" tone="muted" style={style}>{children}</Txt>;
 }

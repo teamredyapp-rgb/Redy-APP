@@ -20,6 +20,8 @@ import { LevelUpOverlay, type LevelUpInfo } from '@/components/today/LevelUpOver
 import { StepsRow } from '@/components/today/StepsRow';
 import { WorkoutPickerSheet } from '@/components/today/WorkoutPickerSheet';
 import { Button, Meter, Panel, PressableScale, SectionLabel, Txt, type IconName, type Tone } from '@/components/ui';
+import { Ambient } from '@/components/ui/Ambient';
+import { GlassFill } from '@/components/ui/Glass';
 import { useTabBarSpace } from '@/components/ui/useTabBarSpace';
 import { requireAccount } from '@/lib/accountGate';
 import { useAuth } from '@/lib/authContext';
@@ -321,6 +323,7 @@ export default function TodayScreen() {
 
   return (
     <View style={s.root}>
+      <Ambient />
       <KeyboardDoneBar />
       <WorkoutPickerSheet visible={pickerOpen} onClose={() => setPickerOpen(false)} suggested={kit} />
       <AccountSheet visible={accountOpen} onClose={() => setAccountOpen(false)} />
@@ -398,6 +401,7 @@ export default function TodayScreen() {
               { label: 'Sleep', icon: 'moon-outline', onPress: openCheckIn, a11y: 'Log sleep in the daily check-in' },
             ] as const).map(b => (
               <PressableScale key={b.a11y} onPress={b.onPress} haptic="light" accessibilityLabel={b.a11y} style={s.logBtn}>
+                <GlassFill radius={radius.md} />
                 <Ionicons name={b.icon} size={20} color={c.accentFg} />
                 <Txt variant="subStrong" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={s.chipLabel}>{b.label}</Txt>
               </PressableScale>
@@ -459,6 +463,7 @@ export default function TodayScreen() {
                   accessibilityLabel={goalDone[i] ? `${label} goal claimed today` : `Mark ${label} goal done for 100 XP`}
                   style={[s.goalBtn, goalDone[i] && s.goalBtnDone]}
                 >
+                  {goalDone[i] && <GlassFill radius={radius.md} />}
                   <Ionicons name={goalDone[i] ? 'checkmark-circle' : 'ellipse-outline'} size={20} color={goalDone[i] ? c.accentFg : c.textMuted} />
                   <Txt variant="subStrong" tone={goalDone[i] ? 'muted' : 'text'} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={s.chipLabel}>{label}</Txt>
                 </PressableScale>
@@ -474,6 +479,7 @@ export default function TodayScreen() {
             accessibilityHint="Opens Food"
             style={s.panelBtn}
           >
+            <GlassFill radius={radius.lg} />
             <View style={s.panelHead}>
               <SectionLabel>Fuel</SectionLabel>
               <Ionicons name="chevron-forward" size={16} color={c.textMuted} />
@@ -577,7 +583,7 @@ const useStyles = makeStyles(c => ({
 
   logRow: { flexDirection: 'row', gap: space.sm },
   logBtn: {
-    flex: 1, height: 56, borderRadius: radius.md, backgroundColor: c.panel,
+    flex: 1, height: 56, borderRadius: radius.md,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm,
     paddingHorizontal: space.sm,
   },
@@ -589,9 +595,9 @@ const useStyles = makeStyles(c => ({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xs + 2,
     paddingHorizontal: space.sm,
   },
-  goalBtnDone: { borderColor: c.line, backgroundColor: c.panel },
+  goalBtnDone: { borderColor: 'transparent' },
 
-  panelBtn: { backgroundColor: c.panel, borderRadius: radius.lg, padding: space.lg },
+  panelBtn: { borderRadius: radius.lg, padding: space.lg },
   panelHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: space.sm },
   textBtn: { minHeight: 24, justifyContent: 'center' },
   exRow: {

@@ -1,13 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
-import { BlurView } from 'expo-blur';
 import { Tabs } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { AccessibilityInfo, Platform, StyleSheet, View } from 'react-native';
+import { useEffect } from 'react';
+import { View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { LogSheetsProvider, useLogSheets } from '@/components/log/LogSheets';
 import { PressableScale, Txt, type IconName } from '@/components/ui';
+import { GlassFill } from '@/components/ui/Glass';
+import { TAB_BAR_SIDE, useTabBarBottom } from '@/components/ui/useTabBarSpace';
 import { font, haptic, layout, space, spring, useTheme } from '@/theme';
 
 // ─── Tabs ──────────────────────────────────────────────────────────────────────
@@ -33,7 +33,7 @@ interface TabBarProps {
  * heavier label. The icon settles in on a small spring when the tab becomes active.
  */
 function TabButton({ route, active, onPress }: { route: TabRoute; active: boolean; onPress: () => void }) {
-  const { c } = useTheme();
+  const { c, scheme } = useTheme();
   const cfg = TABS[route.name];
   const pop = useSharedValue(1);
 
@@ -53,14 +53,13 @@ function TabButton({ route, active, onPress }: { route: TabRoute; active: boolea
       style={{ flex: 1, height: layout.tabRow, alignItems: 'center', justifyContent: 'center', gap: 3 }}
     >
       <Animated.View style={iconStyle}>
-        <Ionicons name={active ? cfg.on : cfg.off} size={24} color={active ? c.accentFg : c.textMuted} />
+        <Ionicons name={active ? cfg.on : cfg.off} size={24} color={active ? c.accentFg : INACTIVE[scheme]} />
       </Animated.View>
       <Txt
         variant="tab"
-        tone={active ? 'text' : 'muted'}
         numberOfLines={1}
         maxFontSizeMultiplier={1.2}
-        style={active ? { fontFamily: font.bold } : undefined}
+        style={active ? { fontFamily: font.bold } : { color: INACTIVE[scheme] }}
       >
         {cfg.label}
       </Txt>
@@ -68,47 +67,18 @@ function TabButton({ route, active, onPress }: { route: TabRoute; active: boolea
   );
 }
 
-// ─── Glass ─────────────────────────────────────────────────────────────────────
+/** Inactive icons and labels sit a step brighter on glass, where the backdrop can be anything. */
+const INACTIVE = { dark: '#C4C4BE', light: '#4A4A45' } as const;
 
 /**
- * The tint laid over the blur. It is what keeps the labels readable: with solid
- * lime (#C6FF3D) or solid near-white behind the bar and no help from the blur at
- * all, the inactive label still measures 5.0:1 or better. Lower the alpha and
- * that no longer holds. Light mode is the mirror case: solid black behind a light bar.
- */
-const GLASS = {
-  blur: 50,
-  dark: { tint: 'rgba(0,0,0,0.83)', edge: 'rgba(255,255,255,0.28)' },
-  light: { tint: 'rgba(244,244,240,0.90)', edge: 'rgba(10,10,10,0.16)' },
-} as const;
-
-/**
- * Whether to draw the bar as glass. Android gets the solid bar because its blur
- * is not reliable on every phone. iOS gets it when Reduce Transparency is on.
- */
-function useGlass(): boolean {
-  const [reduce, setReduce] = useState(false);
-  useEffect(() => {
-    if (Platform.OS !== 'ios') return;
-    let live = true;
-    AccessibilityInfo.isReduceTransparencyEnabled().then(on => { if (live) setReduce(on); }).catch(() => {});
-    const sub = AccessibilityInfo.addEventListener('reduceTransparencyChanged', setReduce);
-    return () => { live = false; sub.remove(); };
-  }, []);
-  return Platform.OS !== 'android' && !reduce;
-}
-
-/**
- * Floating glass bar: four destinations with the log button in the centre. It
- * sits over the screens so content shows through, blurred, as it scrolls under.
- * The tab row stays fully above the home indicator. The + stays solid and opens
- * the same log menu on every tab.
+ * Floating glass pill: four destinations with the log button in the centre.
+ * It hovers over the screens with rounded ends, so content shows through,
+ * blurred, as it scrolls under. It sits fully above the home indicator. The +
+ * stays solid and opens the same log menu on every tab.
  */
 function VoltTabBar({ state, emitter, navigateToTab }: TabBarProps) {
-  const { c, scheme } = useTheme();
-  const insets = useSafeAreaInsets();
-  const glass = useGlass();
-  const look = GLASS[scheme];
+  const { c } = useTheme();
+  const bottom = useTabBarBottom();
   const { openMenu } = useLogSheets();
   const activeKey = state.routes[state.index]?.key;
 
@@ -127,22 +97,17 @@ function VoltTabBar({ state, emitter, navigateToTab }: TabBarProps) {
   return (
     <View
       style={{
-        position: 'absolute', left: 0, right: 0, bottom: 0,
-        overflow: 'hidden',
-        backgroundColor: glass ? 'transparent' : c.bg,
-        borderTopWidth: 1,
-        borderTopColor: glass ? look.edge : c.line,
-        paddingBottom: insets.bottom,
-        paddingHorizontal: space.md,
+        position: 'absolute', left: TAB_BAR_SIDE, right: TAB_BAR_SIDE, bottom,
+        height: layout.tabRow, borderRadius: layout.tabRow / 2,
+        shadowColor: '#000', shadowOpacity: 0.45, shadowRadius: 18, shadowOffset: { width: 0, height: 10 },
+        elevation: 12,
       }}
     >
-      {glass && (
-        <>
-          <BlurView tint={scheme} intensity={GLASS.blur} style={StyleSheet.absoluteFill} />
-          <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: look.tint }]} />
-        </>
-      )}
-      <View accessibilityRole="tablist" style={{ flexDirection: 'row', alignItems: 'center', height: layout.tabRow }}>
+      <GlassFill kind="bar" radius={layout.tabRow / 2} />
+      <View
+        accessibilityRole="tablist"
+        style={{ flexDirection: 'row', alignItems: 'center', height: layout.tabRow, paddingHorizontal: space.sm }}
+      >
         {left.map(r => <TabButton key={r.key} route={r} active={r.key === activeKey} onPress={() => goTo(r)} />)}
         <View style={{ flex: 1, alignItems: 'center' }}>
           <PressableScale
@@ -150,7 +115,7 @@ function VoltTabBar({ state, emitter, navigateToTab }: TabBarProps) {
             haptic="medium"
             accessibilityLabel="Log food, a workout, sleep or weight"
             style={{
-              width: 52, height: 52, borderRadius: 26,
+              width: 50, height: 50, borderRadius: 25,
               backgroundColor: c.accent, borderWidth: 1, borderColor: c.accentBorder,
               alignItems: 'center', justifyContent: 'center',
             }}

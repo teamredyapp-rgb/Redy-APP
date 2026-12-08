@@ -8,6 +8,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { View } from 'react-native';
 
 import { PressableScale, SectionLabel, Txt } from '@/components/ui';
+import { GlassFill } from '@/components/ui/Glass';
 import { Sheet } from '@/components/ui/Sheet';
 import { makeStyles, radius, space, useTheme } from '@/theme';
 
@@ -63,6 +64,7 @@ export function RookiePathCard({ onPress }: { onPress: () => void }) {
       accessibilityHint="Shows what the plan contains"
       style={s.card}
     >
+      <GlassFill radius={radius.lg} />
       <View style={s.cardHead}>
         <Txt variant="heading" style={s.flex}>Rookie Path</Txt>
         {!IS_AVAILABLE && <Txt variant="label" tone="muted">Coming soon</Txt>}
@@ -174,7 +176,7 @@ export function RookiePathSheet({ visible, onClose }: { visible: boolean; onClos
 
 const useStyles = makeStyles(c => ({
   flex: { flex: 1 },
-  card: { backgroundColor: c.panel, borderRadius: radius.lg, padding: space.lg, gap: space.xs },
+  card: { borderRadius: radius.lg, padding: space.lg, gap: space.xs },
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   cardBody: { marginTop: space.xs },
   cardFoot: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginTop: space.md, minHeight: 24 },

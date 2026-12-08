@@ -14,6 +14,7 @@ import { BadgeCelebration } from '@/components/progress/BadgeCelebration';
 import { TrendsSection } from '@/components/progress/Trends';
 import { WrappedEntry } from '@/components/progress/WrappedEntry';
 import { Button, Panel, SectionLabel, Txt } from '@/components/ui';
+import { Ambient } from '@/components/ui/Ambient';
 import { useTabBarSpace } from '@/components/ui/useTabBarSpace';
 import { VoltOrb } from '@/components/VoltOrb';
 import { requireAccount } from '@/lib/accountGate';
@@ -227,6 +228,8 @@ export default function ProgressScreen() {
 
   return (
     <SafeAreaView style={s.root} edges={['top']}>
+      {/* The orb is already a field of dots, so this screen takes the light without them */}
+      <Ambient dots={false} />
       <ScrollView
         contentContainerStyle={[s.content, { paddingBottom: space.xxxl + tabBarSpace }]}
         showsVerticalScrollIndicator={false}

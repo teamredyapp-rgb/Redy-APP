@@ -87,6 +87,7 @@ export default function TrainScreen() {
   const { c } = useTheme();
   const s = useStyles();
   const tabBarSpace = useTabBarSpace();
+  const [startBarH, setStartBarH] = useState(70);
   const { userId } = useAuth();
   const uid = userId ?? '';
   const showUndo = useUndoToast();
@@ -332,7 +333,7 @@ export default function TrainScreen() {
       <TabHeader title="Train" label={dateLabel} right={streakView} />
 
       <ScrollView
-        contentContainerStyle={s.content}
+        contentContainerStyle={[s.content, { paddingBottom: tabBarSpace + startBarH + space.xl }]}
         showsVerticalScrollIndicator={false}
         refreshControl={uid
           ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.textMuted} colors={[c.text]} progressBackgroundColor={c.panel} />
@@ -364,9 +365,14 @@ export default function TrainScreen() {
         </View>
       </ScrollView>
 
-      <StartBar isActive={launcher.isActive} onStart={launcher.startBlank} onResume={launcher.resume} />
-      {/* Keeps the start button above the floating tab bar */}
-      <View style={{ height: tabBarSpace }} />
+      {/* Floats over the list, just above the tab bar */}
+      <View
+        pointerEvents="box-none"
+        onLayout={e => setStartBarH(e.nativeEvent.layout.height)}
+        style={{ position: 'absolute', left: 0, right: 0, bottom: tabBarSpace }}
+      >
+        <StartBar isActive={launcher.isActive} onStart={launcher.startBlank} onResume={launcher.resume} />
+      </View>
 
       {previewData && (
         <WorkoutPreviewSheet

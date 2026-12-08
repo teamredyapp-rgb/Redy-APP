@@ -20,6 +20,7 @@ import { WorkoutPreviewSheet, WorkoutRow, type PreviewExercise } from '@/compone
 import { ListRow, Panel, SectionLabel, Txt } from '@/components/ui';
 import { EmptyState, ErrorState, LoadingState, Screen, TabHeader } from '@/components/ui/Screen';
 import { useUndoToast } from '@/components/ui/UndoToast';
+import { useTabBarSpace } from '@/components/ui/useTabBarSpace';
 import { requireAccount } from '@/lib/accountGate';
 import { useAuth } from '@/lib/authContext';
 import {
@@ -85,6 +86,7 @@ function SectionHead({ label, count }: { label: string; count?: string }) {
 export default function TrainScreen() {
   const { c } = useTheme();
   const s = useStyles();
+  const tabBarSpace = useTabBarSpace();
   const { userId } = useAuth();
   const uid = userId ?? '';
   const showUndo = useUndoToast();
@@ -363,6 +365,8 @@ export default function TrainScreen() {
       </ScrollView>
 
       <StartBar isActive={launcher.isActive} onStart={launcher.startBlank} onResume={launcher.resume} />
+      {/* Keeps the start button above the floating tab bar */}
+      <View style={{ height: tabBarSpace }} />
 
       {previewData && (
         <WorkoutPreviewSheet

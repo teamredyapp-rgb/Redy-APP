@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
+import { BlurView } from 'expo-blur';
 import { Tabs } from 'expo-router';
-import { useEffect } from 'react';
-import { View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { AccessibilityInfo, Platform, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -67,14 +68,47 @@ function TabButton({ route, active, onPress }: { route: TabRoute; active: boolea
   );
 }
 
+// ─── Glass ─────────────────────────────────────────────────────────────────────
+
 /**
- * Docked bar: four destinations with the log button in the centre. Neutral
- * colours, one hairline above it, and it sits fully above the home indicator.
- * The + opens the same log menu on every tab.
+ * The tint laid over the blur. It is what keeps the labels readable: with solid
+ * lime (#C6FF3D) or solid near-white behind the bar and no help from the blur at
+ * all, the inactive label still measures 5.0:1 or better. Lower the alpha and
+ * that no longer holds. Light mode is the mirror case: solid black behind a light bar.
+ */
+const GLASS = {
+  blur: 50,
+  dark: { tint: 'rgba(0,0,0,0.83)', edge: 'rgba(255,255,255,0.28)' },
+  light: { tint: 'rgba(244,244,240,0.90)', edge: 'rgba(10,10,10,0.16)' },
+} as const;
+
+/**
+ * Whether to draw the bar as glass. Android gets the solid bar because its blur
+ * is not reliable on every phone. iOS gets it when Reduce Transparency is on.
+ */
+function useGlass(): boolean {
+  const [reduce, setReduce] = useState(false);
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return;
+    let live = true;
+    AccessibilityInfo.isReduceTransparencyEnabled().then(on => { if (live) setReduce(on); }).catch(() => {});
+    const sub = AccessibilityInfo.addEventListener('reduceTransparencyChanged', setReduce);
+    return () => { live = false; sub.remove(); };
+  }, []);
+  return Platform.OS !== 'android' && !reduce;
+}
+
+/**
+ * Floating glass bar: four destinations with the log button in the centre. It
+ * sits over the screens so content shows through, blurred, as it scrolls under.
+ * The tab row stays fully above the home indicator. The + stays solid and opens
+ * the same log menu on every tab.
  */
 function VoltTabBar({ state, emitter, navigateToTab }: TabBarProps) {
-  const { c } = useTheme();
+  const { c, scheme } = useTheme();
   const insets = useSafeAreaInsets();
+  const glass = useGlass();
+  const look = GLASS[scheme];
   const { openMenu } = useLogSheets();
   const activeKey = state.routes[state.index]?.key;
 
@@ -93,13 +127,21 @@ function VoltTabBar({ state, emitter, navigateToTab }: TabBarProps) {
   return (
     <View
       style={{
-        backgroundColor: c.bg,
+        position: 'absolute', left: 0, right: 0, bottom: 0,
+        overflow: 'hidden',
+        backgroundColor: glass ? 'transparent' : c.bg,
         borderTopWidth: 1,
-        borderTopColor: c.line,
+        borderTopColor: glass ? look.edge : c.line,
         paddingBottom: insets.bottom,
         paddingHorizontal: space.md,
       }}
     >
+      {glass && (
+        <>
+          <BlurView tint={scheme} intensity={GLASS.blur} style={StyleSheet.absoluteFill} />
+          <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: look.tint }]} />
+        </>
+      )}
       <View accessibilityRole="tablist" style={{ flexDirection: 'row', alignItems: 'center', height: layout.tabRow }}>
         {left.map(r => <TabButton key={r.key} route={r} active={r.key === activeKey} onPress={() => goTo(r)} />)}
         <View style={{ flex: 1, alignItems: 'center' }}>

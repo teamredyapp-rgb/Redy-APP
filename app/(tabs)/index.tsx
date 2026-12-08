@@ -20,6 +20,7 @@ import { LevelUpOverlay, type LevelUpInfo } from '@/components/today/LevelUpOver
 import { StepsRow } from '@/components/today/StepsRow';
 import { WorkoutPickerSheet } from '@/components/today/WorkoutPickerSheet';
 import { Button, Meter, Panel, PressableScale, SectionLabel, Txt, type IconName, type Tone } from '@/components/ui';
+import { useTabBarSpace } from '@/components/ui/useTabBarSpace';
 import { requireAccount } from '@/lib/accountGate';
 import { useAuth } from '@/lib/authContext';
 import {
@@ -175,6 +176,7 @@ export default function TodayScreen() {
   const { userId, session } = useAuth();
   const { c } = useTheme();
   const s = useStyles();
+  const tabBarSpace = useTabBarSpace();
   const uid = userId ?? '';
   const { isActive } = useWorkout();
   const { openCheckIn } = useLogSheets();
@@ -354,7 +356,7 @@ export default function TodayScreen() {
 
         <ScrollView
           style={s.safe}
-          contentContainerStyle={s.content}
+          contentContainerStyle={[s.content, { paddingBottom: space.xxxl + tabBarSpace }]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >

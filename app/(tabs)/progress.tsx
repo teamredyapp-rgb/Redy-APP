@@ -14,6 +14,7 @@ import { BadgeCelebration } from '@/components/progress/BadgeCelebration';
 import { TrendsSection } from '@/components/progress/Trends';
 import { WrappedEntry } from '@/components/progress/WrappedEntry';
 import { Button, Panel, SectionLabel, Txt } from '@/components/ui';
+import { useTabBarSpace } from '@/components/ui/useTabBarSpace';
 import { VoltOrb } from '@/components/VoltOrb';
 import { requireAccount } from '@/lib/accountGate';
 import { badgeCount, computeBadges, EMPTY_STATS, type BadgeState } from '@/lib/achievements';
@@ -95,6 +96,7 @@ function Streaks({ streaks }: { streaks: ProgressData['streaks'] }) {
 export default function ProgressScreen() {
   const { c } = useTheme();
   const s = useStyles();
+  const tabBarSpace = useTabBarSpace();
   const focused = useIsFocused();
   const { width } = useWindowDimensions();
   const { userId } = useAuth();
@@ -226,7 +228,7 @@ export default function ProgressScreen() {
   return (
     <SafeAreaView style={s.root} edges={['top']}>
       <ScrollView
-        contentContainerStyle={s.content}
+        contentContainerStyle={[s.content, { paddingBottom: space.xxxl + tabBarSpace }]}
         showsVerticalScrollIndicator={false}
         refreshControl={refresh}
       >

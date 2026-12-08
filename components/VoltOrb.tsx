@@ -2,16 +2,18 @@
  * VoltOrb: the level gauge. A sphere of about 400 flat dots; the rows lit from
  * the bottom up show progress (0 to 1). Geometry follows design/orb.html.
  *
- * Cheap by design: every dot of one kind (lit/unlit, front/back) goes into a
- * single SVG path, so the whole sphere is 4 <Path> elements, not 400 circles.
- * While `active`, a slow timer (14 steps a second, one turn about every 40 s)
- * rebuilds those 4 path strings; only this component re-renders. When it is
- * not active, or Reduce Motion is on, there is no timer at all.
+ * Every dot of one kind (lit/unlit, front/back) goes into a single SVG path, so
+ * the whole sphere is 4 <Path> elements, not 400 circles. While `active` it
+ * turns once about every 40 s. The turn runs on the UI thread at the screen's
+ * own frame rate and never re-renders React, so it stays smooth while the app
+ * is busy. When it is not active, or Reduce Motion is on, nothing runs at all.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { useReducedMotion } from 'react-native-reanimated';
+import Animated, {
+  cancelAnimation, Easing, useAnimatedProps, useDerivedValue, useReducedMotion, useSharedValue, withRepeat, withTiming,
+} from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 
 import { useTheme } from '@/theme';
@@ -19,10 +21,10 @@ import { useTheme } from '@/theme';
 const ROWS = 19;
 const TILT = 0.36;
 const START_ROT = 0.5;
-const STEPS_PER_SECOND = 14;
-const REVOLUTION_S = 40;
-const STEPS = STEPS_PER_SECOND * REVOLUTION_S;
+const REVOLUTION_MS = 40_000;
 const ROW_STEP_MS = 40;
+
+const AnimatedPath = Animated.createAnimatedComponent(Path);
 
 const COS_T = Math.cos(TILT);
 const SIN_T = Math.sin(TILT);
@@ -42,12 +44,14 @@ function litRowsFor(progress: number): number {
 }
 
 function dot(x: number, y: number, r: number): string {
+  'worklet';
   const rs = r.toFixed(2);
   const d = (2 * r).toFixed(2);
   return `M${(x - r).toFixed(1)} ${y.toFixed(1)}a${rs} ${rs} 0 1 0 ${d} 0a${rs} ${rs} 0 1 0 -${d} 0`;
 }
 
 function buildPaths(size: number, rot: number, litRows: number) {
+  'worklet';
   const cx = size / 2;
   const cy = size / 2;
   const R = size / 2 - 8;
@@ -58,7 +62,8 @@ function buildPaths(size: number, rot: number, litRows: number) {
   const frontLit: string[] = [];
   const frontOff: string[] = [];
 
-  ROW_GEOMETRY.forEach(({ y0, r0, n, offset }, i) => {
+  for (let i = 0; i < ROWS; i++) {
+    const { y0, r0, n, offset } = ROW_GEOMETRY[i];
     const lit = i < litRows;
     for (let j = 0; j < n; j++) {
       const lon = (2 * Math.PI * j) / n + rot + offset;
@@ -71,7 +76,7 @@ function buildPaths(size: number, rot: number, litRows: number) {
       if (z1 > 0) (lit ? frontLit : frontOff).push(dot(px, py, (1.5 + 1.9 * z1) * k));
       else (lit ? backLit : backOff).push(dot(px, py, backR));
     }
-  });
+  }
 
   return {
     backOff: backOff.join(''),
@@ -95,7 +100,7 @@ export function VoltOrb({
   const reduceMotion = useReducedMotion();
   const target = litRowsFor(progress);
   const [shownRows, setShownRows] = useState(target);
-  const [step, setStep] = useState(0);
+  const rot = useSharedValue(START_ROT);
   const spinning = active && !reduceMotion;
 
   // Step the lit rows toward the target one row at a time instead of jumping.
@@ -105,18 +110,19 @@ export function VoltOrb({
     return () => clearTimeout(t);
   }, [shownRows, target, reduceMotion]);
 
-  // Slow turn: advance one rotation step on a timer; no timer when still.
+  // Slow turn: one full turn from wherever it stopped, repeated. Nothing runs when still.
   useEffect(() => {
     if (!spinning) return;
-    const id = setInterval(() => setStep(s => (s + 1) % STEPS), 1000 / STEPS_PER_SECOND);
-    return () => clearInterval(id);
-  }, [spinning]);
+    rot.set(withRepeat(withTiming(rot.get() + 2 * Math.PI, { duration: REVOLUTION_MS, easing: Easing.linear }), -1));
+    return () => cancelAnimation(rot);
+  }, [spinning, rot]);
 
   const lit = reduceMotion ? target : shownRows;
-  const paths = useMemo(
-    () => buildPaths(size, START_ROT + (step * 2 * Math.PI) / STEPS, lit),
-    [size, step, lit],
-  );
+  const paths = useDerivedValue(() => buildPaths(size, rot.get(), lit), [size, lit]);
+  const backOff = useAnimatedProps(() => ({ d: paths.get().backOff }));
+  const backLit = useAnimatedProps(() => ({ d: paths.get().backLit }));
+  const frontOff = useAnimatedProps(() => ({ d: paths.get().frontOff }));
+  const frontLit = useAnimatedProps(() => ({ d: paths.get().frontLit }));
 
   return (
     <View
@@ -126,10 +132,10 @@ export function VoltOrb({
       style={{ width: size, height: size }}
     >
       <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} pointerEvents="none">
-        {!!paths.backOff && <Path d={paths.backOff} fill={c.orbOffBack} />}
-        {!!paths.backLit && <Path d={paths.backLit} fill={c.orbOnBack} />}
-        {!!paths.frontOff && <Path d={paths.frontOff} fill={c.orbOff} />}
-        {!!paths.frontLit && <Path d={paths.frontLit} fill={c.orbOn} />}
+        <AnimatedPath animatedProps={backOff} fill={c.orbOffBack} />
+        <AnimatedPath animatedProps={backLit} fill={c.orbOnBack} />
+        <AnimatedPath animatedProps={frontOff} fill={c.orbOff} />
+        <AnimatedPath animatedProps={frontLit} fill={c.orbOn} />
       </Svg>
     </View>
   );

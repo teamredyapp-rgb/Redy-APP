@@ -1,11 +1,17 @@
 import 'react-native-url-polyfill/auto';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useFonts } from 'expo-font';
+import { RedHatDisplay_400Regular, RedHatDisplay_500Medium, RedHatDisplay_600SemiBold, RedHatDisplay_700Bold } from '@expo-google-fonts/red-hat-display';
+import { RedHatMono_400Regular, RedHatMono_500Medium } from '@expo-google-fonts/red-hat-mono';
 import * as Linking from 'expo-linking';
 import 'react-native-reanimated';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { View } from 'react-native';
 
-import { useColorScheme } from '@/hooks/use-color-scheme';
+import { UndoToastProvider } from '@/components/ui/UndoToast';
+import { font, useTheme } from '@/theme';
 import { WorkoutProvider } from '@/lib/workoutContext';
 import { AuthProvider } from '@/lib/authContext';
 import { supabase } from '@/lib/supabase';
@@ -41,8 +47,32 @@ export const unstable_settings = {
 };
 
 export default function RootLayout() {
-  const colorScheme  = useColorScheme();
+  const { scheme, c } = useTheme();
+
+  // React Navigation paints its own backgrounds, headers and borders from this
+  const navTheme = useMemo(() => {
+    const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
+    return {
+      ...base,
+      colors: { ...base.colors, primary: c.accentFg, background: c.bg, card: c.bg, text: c.text, border: c.line, notification: c.danger },
+      fonts: {
+        regular: { fontFamily: font.regular, fontWeight: '400' as const },
+        medium: { fontFamily: font.medium, fontWeight: '500' as const },
+        bold: { fontFamily: font.semibold, fontWeight: '600' as const },
+        heavy: { fontFamily: font.bold, fontWeight: '700' as const },
+      },
+    };
+  }, [scheme, c]);
   const [splashDone, setSplashDone] = useState(false);
+
+  // Volt typefaces. Nothing is drawn until they are ready: on a phone, text sized with the
+  // system font keeps that width after the real font arrives, which cuts words off.
+  const [fontsLoaded, fontError] = useFonts({
+    RedHatDisplay_400Regular, RedHatDisplay_500Medium, RedHatDisplay_600SemiBold, RedHatDisplay_700Bold,
+    RedHatMono_400Regular, RedHatMono_500Medium,
+  });
+  // A failed font load still opens the app, in the system font
+  const fontsReady = fontsLoaded || !!fontError;
 
   const isMounted      = useRef(false);
   const recoveryMode   = useRef(false); // set when PASSWORD_RECOVERY deep link detected
@@ -166,11 +196,15 @@ export default function RootLayout() {
     }
   }, []);
 
+  if (!fontsReady) return <View style={{ flex: 1, backgroundColor: c.bg }} />;
+
   return withPhoneFrameInsets(
+    <GestureHandlerRootView style={{ flex: 1 }}>
     <AuthProvider>
       <WorkoutProvider>
-        <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-          <Stack>
+        <ThemeProvider value={navTheme}>
+          <UndoToastProvider>
+          <Stack screenOptions={{ contentStyle: { backgroundColor: c.bg } }}>
             <Stack.Screen name="(tabs)"          options={{ headerShown: false }} />
             <Stack.Screen name="onboarding"      options={{ headerShown: false, animation: 'fade' }} />
             <Stack.Screen name="login"           options={{ headerShown: false, animation: 'fade' }} />
@@ -185,14 +219,16 @@ export default function RootLayout() {
             <Stack.Screen name="partner/summary" options={{ headerShown: false, animation: 'fade', gestureEnabled: false }} />
             <Stack.Screen name="wrapped"         options={{ headerShown: false, animation: 'fade_from_bottom', presentation: 'fullScreenModal' }} />
           </Stack>
+          </UndoToastProvider>
 
           <AccountGateHost />
 
           {!splashDone && <SplashIntro onDone={handleSplashDone} />}
 
-          <StatusBar style="light" />
+          <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
         </ThemeProvider>
       </WorkoutProvider>
     </AuthProvider>
+    </GestureHandlerRootView>
   );
 }

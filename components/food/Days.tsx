@@ -8,6 +8,7 @@ import { ActivityIndicator, Pressable, View, useWindowDimensions } from 'react-n
 import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { Button, PressableScale, SectionLabel, Txt, type Tone } from '@/components/ui';
+import { GlassFill } from '@/components/ui/Glass';
 import { Sheet } from '@/components/ui/Sheet';
 import { layout, makeStyles, minHit, radius, space, useTheme } from '@/theme';
 import { addDays, dateKey, dayLabel, longDate, sameDay } from './types';
@@ -51,6 +52,7 @@ export function DayStrip({ today, selected, onSelect }: {
             accessibilityLabel={a11yDay(d, today)}
             style={[s.stripDay, on && s.stripDayOn]}
           >
+            {!on && <GlassFill radius={radius.md} />}
             <Txt variant="caption" tone={on ? 'onAccent' : 'muted'} numberOfLines={1} maxFontSizeMultiplier={1.2}>
               {weekdayShort(d, today)}
             </Txt>
@@ -184,7 +186,7 @@ const useStyles = makeStyles(c => ({
   stripDay: {
     flex: 1, minWidth: minHit, height: 58, borderRadius: radius.md,
     alignItems: 'center', justifyContent: 'center', gap: 1,
-    backgroundColor: c.panel, borderWidth: 1, borderColor: c.panel,
+    borderWidth: 1, borderColor: 'transparent',
   },
   stripDayOn: { backgroundColor: c.accent, borderColor: c.accentBorder },
 

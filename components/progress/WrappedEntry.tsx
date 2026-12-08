@@ -8,6 +8,7 @@ import { router } from 'expo-router';
 import { View } from 'react-native';
 
 import { ListRow, Panel, PressableScale, Txt } from '@/components/ui';
+import { GlassFill } from '@/components/ui/Glass';
 import { wrappedSeason } from '@/lib/wrapped';
 import { makeStyles, radius, space, useTheme } from '@/theme';
 
@@ -39,6 +40,7 @@ export function WrappedEntry() {
       accessibilityLabel={`Watch your ${year} Redy Wrapped`}
       style={s.card}
     >
+      <GlassFill radius={radius.lg} />
       <Txt variant="label" tone="accent">Redy Wrapped</Txt>
       <Txt variant="title" style={s.title}>Your {year} is here</Txt>
       <Txt variant="sub" tone="muted">Favorite lift, biggest progress, every PR and who you trained with.</Txt>
@@ -52,7 +54,7 @@ export function WrappedEntry() {
 
 const useStyles = makeStyles(c => ({
   rowPanel: { paddingVertical: space.xs },
-  card: { backgroundColor: c.panel, borderRadius: radius.lg, padding: space.xl, gap: space.xs },
+  card: { borderRadius: radius.lg, padding: space.xl, gap: space.xs },
   title: { marginTop: space.xs },
   cta: {
     alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: space.sm,

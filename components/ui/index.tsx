@@ -37,7 +37,9 @@ import {
   type TypeVariant,
 } from '@/theme';
 
-export type IconName = React.ComponentProps<typeof Ionicons>['name'];
+import { GlassFill } from './Glass';
+
+export type IconName =React.ComponentProps<typeof Ionicons>['name'];
 export type Tone = 'text' | 'muted' | 'accent' | 'onAccent' | 'danger' | 'warn';
 
 export function toneColor(c: Palette, tone: Tone): string {
@@ -60,7 +62,7 @@ export function Txt({
   return <Text maxFontSizeMultiplier={1.5} {...rest} style={[type[variant], { color: toneColor(c, tone) }, style]} />;
 }
 
-/** Small mono, upper-case section label. */
+/** Small muted label above a section or a screen title. */
 export function SectionLabel({ children, style }: { children: ReactNode; style?: TextProps['style'] }) {
   return <Txt variant="label" tone="muted" style={style}>{children}</Txt>;
 }
@@ -193,11 +195,11 @@ export function IconButton({
 
 // ─── Panel ─────────────────────────────────────────────────────────────────────
 
-/** The one grouping surface. Never put a Panel inside a Panel. */
+/** The one grouping surface, in frosted glass. Never put a Panel inside a Panel. */
 export function Panel({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  const { c } = useTheme();
   return (
-    <View style={[{ backgroundColor: c.panel, borderRadius: radius.lg, padding: space.lg }, style]}>
+    <View style={[{ borderRadius: radius.lg, padding: space.lg }, style]}>
+      <GlassFill radius={radius.lg} />
       {children}
     </View>
   );

@@ -1,6 +1,6 @@
 /**
- * The Train tab's one primary action, pinned above the tab bar where the thumb
- * already is: start an empty workout, or resume the one in progress (with its
+ * The Train tab's one primary action, on a glass tray floating above the tab
+ * bar where the thumb already is: start an empty workout, or resume the one in progress (with its
  * name and running clock, so you know what you are going back to).
  */
 
@@ -9,10 +9,14 @@ import { View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { Txt } from '@/components/ui';
+import { GlassFill } from '@/components/ui/Glass';
 import { useWorkout, useWorkoutSeconds } from '@/lib/workoutContext';
-import { layout, makeStyles, space, useTheme } from '@/theme';
+import { layout, makeStyles, radius, space, useTheme } from '@/theme';
 import { ActionButton } from './ActionButton';
 import { fmtClock } from './format';
+
+/** The glass tray is the button's corner radius plus its own padding, so the curves stay parallel. */
+const TRAY_RADIUS = radius.md + space.sm;
 
 /** Its own component so only this line re-renders every second. */
 function InProgressLine() {
@@ -36,6 +40,7 @@ export function StartBar({ isActive, onStart, onResume }: { isActive: boolean; o
   const s = useStyles();
   return (
     <View style={s.bar}>
+      <GlassFill radius={TRAY_RADIUS} />
       {isActive && <InProgressLine />}
       {isActive
         ? <ActionButton label="Resume workout" icon="play" onPress={onResume} />
@@ -49,11 +54,10 @@ export function StartBar({ isActive, onStart, onResume }: { isActive: boolean; o
   );
 }
 
-const useStyles = makeStyles(c => ({
+const useStyles = makeStyles(() => ({
   flex: { flex: 1 },
   bar: {
-    paddingHorizontal: layout.screenPad, paddingTop: space.md, paddingBottom: space.md, gap: space.sm,
-    borderTopWidth: 1, borderTopColor: c.line, backgroundColor: c.bg,
+    marginHorizontal: layout.screenPad, padding: space.sm, gap: space.sm, borderRadius: TRAY_RADIUS,
   },
-  line: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  line: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.sm, paddingTop: space.xs },
 }));

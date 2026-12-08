@@ -53,6 +53,7 @@ import { SaveToast, type ToastStatus } from '@/components/SaveToast';
 import { IconButton, Panel } from '@/components/ui';
 import { EmptyState, ErrorState, LoadingState, Screen, TabHeader } from '@/components/ui/Screen';
 import { useUndoToast } from '@/components/ui/UndoToast';
+import { useTabBarSpace } from '@/components/ui/useTabBarSpace';
 import { requireAccount } from '@/lib/accountGate';
 import { useAuth } from '@/lib/authContext';
 import { deleteFoodLog, fetchFoodLogsForDate, insertFoodLog, updateFoodLog, type FoodLog } from '@/lib/database';
@@ -78,6 +79,7 @@ type DayStatus = 'guest' | 'loading' | 'error' | 'ready';
 
 export default function FoodScreen() {
   const s = useStyles();
+  const tabBarSpace = useTabBarSpace();
   const { userId } = useAuth();
   const uid = userId ?? '';
   const showUndo = useUndoToast();
@@ -486,7 +488,7 @@ export default function FoodScreen() {
         <ScrollView
           ref={scrollRef}
           style={s.flex}
-          contentContainerStyle={s.content}
+          contentContainerStyle={[s.content, { paddingBottom: space.xxxl + tabBarSpace }]}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           automaticallyAdjustKeyboardInsets

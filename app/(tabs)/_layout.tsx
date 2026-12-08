@@ -1,13 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
-import { useEffect } from 'react';
-import { View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useEffect, useState } from 'react';
+import { Easing, StyleSheet, View } from 'react-native';
+import Animated, { Easing as Ease, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 
 import { LogSheetsProvider, useLogSheets } from '@/components/log/LogSheets';
 import { PressableScale, Txt, type IconName } from '@/components/ui';
-import { font, haptic, layout, space, spring, useTheme } from '@/theme';
+import { GlassFill } from '@/components/ui/Glass';
+import { TAB_BAR_SIDE, useTabBarBottom } from '@/components/ui/useTabBarSpace';
+import { font, haptic, layout, space, useTheme } from '@/theme';
 
 // ─── Tabs ──────────────────────────────────────────────────────────────────────
 
@@ -29,15 +30,15 @@ interface TabBarProps {
 
 /**
  * One tab. Selected differs in three ways: filled icon, accent colour and a
- * heavier label. The icon settles in on a small spring when the tab becomes active.
+ * heavier label. The icon swells a little and settles when the tab becomes active, in step with the lens.
  */
 function TabButton({ route, active, onPress }: { route: TabRoute; active: boolean; onPress: () => void }) {
-  const { c } = useTheme();
+  const { c, scheme } = useTheme();
   const cfg = TABS[route.name];
   const pop = useSharedValue(1);
 
   useEffect(() => {
-    if (active) pop.set(withSequence(withTiming(0.86, { duration: 60 }), withSpring(1, spring.snappy)));
+    if (active) pop.set(withSequence(withTiming(1.14, { duration: 140 }), withDelay(100, withSpring(1, LENS_SETTLE))));
   }, [active, pop]);
 
   const iconStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.get() }] }));
@@ -52,14 +53,13 @@ function TabButton({ route, active, onPress }: { route: TabRoute; active: boolea
       style={{ flex: 1, height: layout.tabRow, alignItems: 'center', justifyContent: 'center', gap: 3 }}
     >
       <Animated.View style={iconStyle}>
-        <Ionicons name={active ? cfg.on : cfg.off} size={24} color={active ? c.accentFg : c.textMuted} />
+        <Ionicons name={active ? cfg.on : cfg.off} size={24} color={active ? c.accentFg : INACTIVE[scheme]} />
       </Animated.View>
       <Txt
         variant="tab"
-        tone={active ? 'text' : 'muted'}
         numberOfLines={1}
         maxFontSizeMultiplier={1.2}
-        style={active ? { fontFamily: font.bold } : undefined}
+        style={active ? { fontFamily: font.bold } : { color: INACTIVE[scheme] }}
       >
         {cfg.label}
       </Txt>
@@ -67,20 +67,99 @@ function TabButton({ route, active, onPress }: { route: TabRoute; active: boolea
   );
 }
 
+/** Inactive icons and labels sit a step brighter on glass, where the backdrop can be anything. */
+const INACTIVE = { dark: '#C4C4BE', light: '#4A4A45' } as const;
+
 /**
- * Docked bar: four destinations with the log button in the centre. Neutral
- * colours, one hairline above it, and it sits fully above the home indicator.
- * The + opens the same log menu on every tab.
+ * The lens springs. The leading edge moves first and the trailing edge follows,
+ * so the lens stretches a little toward the new tab, then settles with one soft
+ * bounce. Livelier than a plain slide, without wobbling.
+ */
+const LENS_LEAD = { duration: 360, dampingRatio: 0.78 } as const;
+const LENS_TRAIL = { duration: 460, dampingRatio: 0.92 } as const;
+const LENS_SETTLE = { duration: 480, dampingRatio: 0.62 } as const;
+/** How much the lens swells while it travels. */
+const LENS_GROW = 0.2;
+/** Gap between the lens and the bar's edge, and between the lens and its slot's sides. */
+const LENS_INSET = { v: 10, h: 5 } as const;
+/** The whole bar dips and springs back on every tap: small, but you can see it. */
+const BAR_BOUNCE = { duration: 420, dampingRatio: 0.5 } as const;
+
+/**
+ * Glass lens behind the selected tab. `slot` is its place among the bar's five
+ * equal slots (the + holds the middle one) and `width` is one slot's width. On a
+ * tab change it swells slightly and turns brighter, stretches toward the new
+ * tab, then shrinks back into place. It only ever moves by transform (slide and
+ * scale), never by layout, so the blur behind it is not rebuilt on each frame.
+ */
+function TabBubble({ slot, width }: { slot: number; width: number }) {
+  const left = useSharedValue(slot * width);
+  const right = useSharedValue((slot + 1) * width);
+  const lift = useSharedValue(0);
+
+  useEffect(() => {
+    const to = slot * width;
+    const from = left.get();
+    if (to === from) return;
+    const forward = to > from;
+    left.set(withSpring(to, forward ? LENS_TRAIL : LENS_LEAD));
+    right.set(withSpring(to + width, forward ? LENS_LEAD : LENS_TRAIL));
+    lift.set(withSequence(
+      withTiming(1, { duration: 140, easing: Ease.out(Ease.cubic) }),
+      withDelay(120, withSpring(0, LENS_SETTLE)),
+    ));
+  }, [slot, width, left, right, lift]);
+
+  const style = useAnimatedStyle(() => {
+    const stretch = (right.get() - left.get()) / width;
+    const grow = 1 + LENS_GROW * lift.get();
+    // Stretched wide it flattens a touch, squeezed narrow it stands a touch taller
+    const squash = 1 - Math.min(Math.max(stretch - 1, -0.3), 1) * 0.1;
+    return {
+      transform: [
+        { translateX: (left.get() + right.get()) / 2 - width / 2 },
+        { scaleX: stretch * grow },
+        { scaleY: grow * squash },
+      ],
+    };
+  });
+  const shine = useAnimatedStyle(() => ({ opacity: 0.1 * lift.get() }));
+
+  const radius = layout.tabRow / 2 - LENS_INSET.v;
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[{
+        position: 'absolute', top: LENS_INSET.v, bottom: LENS_INSET.v,
+        left: space.sm + LENS_INSET.h, width: width - 2 * LENS_INSET.h, borderRadius: radius,
+      }, style]}
+    >
+      <GlassFill radius={radius} />
+      <Animated.View style={[StyleSheet.absoluteFill, { borderRadius: radius, backgroundColor: '#fff' }, shine]} />
+    </Animated.View>
+  );
+}
+
+/**
+ * Floating glass pill: four destinations with the log button in the centre.
+ * It hovers over the screens with rounded ends, so content shows through,
+ * blurred, as it scrolls under. It sits fully above the home indicator. The +
+ * stays solid and opens the same log menu on every tab.
  */
 function VoltTabBar({ state, emitter, navigateToTab }: TabBarProps) {
   const { c } = useTheme();
-  const insets = useSafeAreaInsets();
+  const bottom = useTabBarBottom();
   const { openMenu } = useLogSheets();
   const activeKey = state.routes[state.index]?.key;
+  const [slotWidth, setSlotWidth] = useState(0);
+  const press = useSharedValue(1);
+  const barStyle = useAnimatedStyle(() => ({ transform: [{ scale: press.get() }] }));
+  const bounce = () => press.set(withSequence(withTiming(0.97, { duration: 90 }), withSpring(1, BAR_BOUNCE)));
 
   // Switch tabs the way the built-in bar does: announce the press (so a screen can
   // react, for example scroll to top), then let the navigator change tab.
   const goTo = (route: TabRoute) => {
+    bounce();
     const event = emitter?.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
     if (route.key === activeKey || event?.defaultPrevented) return;
     haptic('light');
@@ -91,24 +170,29 @@ function VoltTabBar({ state, emitter, navigateToTab }: TabBarProps) {
   const right = state.routes.slice(2, 4);
 
   return (
-    <View
-      style={{
-        backgroundColor: c.bg,
-        borderTopWidth: 1,
-        borderTopColor: c.line,
-        paddingBottom: insets.bottom,
-        paddingHorizontal: space.md,
-      }}
+    <Animated.View
+      onLayout={e => setSlotWidth((e.nativeEvent.layout.width - 2 * space.sm) / 5)}
+      style={[{
+        position: 'absolute', left: TAB_BAR_SIDE, right: TAB_BAR_SIDE, bottom,
+        height: layout.tabRow, borderRadius: layout.tabRow / 2,
+        shadowColor: '#000', shadowOpacity: 0.45, shadowRadius: 18, shadowOffset: { width: 0, height: 10 },
+        elevation: 12,
+      }, barStyle]}
     >
-      <View accessibilityRole="tablist" style={{ flexDirection: 'row', alignItems: 'center', height: layout.tabRow }}>
+      <GlassFill kind="bar" radius={layout.tabRow / 2} />
+      {slotWidth > 0 && <TabBubble slot={state.index < 2 ? state.index : state.index + 1} width={slotWidth} />}
+      <View
+        accessibilityRole="tablist"
+        style={{ flexDirection: 'row', alignItems: 'center', height: layout.tabRow, paddingHorizontal: space.sm }}
+      >
         {left.map(r => <TabButton key={r.key} route={r} active={r.key === activeKey} onPress={() => goTo(r)} />)}
         <View style={{ flex: 1, alignItems: 'center' }}>
           <PressableScale
-            onPress={openMenu}
+            onPress={() => { bounce(); openMenu(); }}
             haptic="medium"
             accessibilityLabel="Log food, a workout, sleep or weight"
             style={{
-              width: 52, height: 52, borderRadius: 26,
+              width: 50, height: 50, borderRadius: 25,
               backgroundColor: c.accent, borderWidth: 1, borderColor: c.accentBorder,
               alignItems: 'center', justifyContent: 'center',
             }}
@@ -118,7 +202,7 @@ function VoltTabBar({ state, emitter, navigateToTab }: TabBarProps) {
         </View>
         {right.map(r => <TabButton key={r.key} route={r} active={r.key === activeKey} onPress={() => goTo(r)} />)}
       </View>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -130,7 +214,11 @@ export default function TabLayout() {
     <LogSheetsProvider>
       <Tabs
         tabBar={(props) => <VoltTabBar {...(props as unknown as TabBarProps)} />}
-        screenOptions={{ headerShown: false, animation: 'fade', sceneStyle: { backgroundColor: c.bg } }}
+        screenOptions={{
+          headerShown: false, sceneStyle: { backgroundColor: c.bg },
+          animation: 'fade',
+          transitionSpec: { animation: 'timing', config: { duration: 150, easing: Easing.out(Easing.cubic) } },
+        }}
       >
         <Tabs.Screen name="index" options={{ title: 'Today' }} />
         <Tabs.Screen name="train" options={{ title: 'Train' }} />

@@ -9,6 +9,7 @@ import { ScrollView, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { ListRow, Meter, Panel, PressableScale, SectionLabel, Txt } from '@/components/ui';
+import { GlassFill } from '@/components/ui/Glass';
 import { Sheet } from '@/components/ui/Sheet';
 import { recentBadges, type BadgeCategory, type BadgeState, type UserStats } from '@/lib/achievements';
 import { layout, makeStyles, minHit, radius, space, spring, useTheme } from '@/theme';
@@ -66,6 +67,7 @@ function BadgeCell({ family, width, stats, onOpen }: {
       accessibilityHint="Shows the badge details"
       style={[s.cell, { width }]}
     >
+      <GlassFill radius={radius.lg} />
       <Medal badge={badge} size={52} />
       <Txt variant="subStrong" tone={badge.unlocked ? 'text' : 'muted'} numberOfLines={2} style={s.center}>
         {badge.name}
@@ -271,7 +273,7 @@ const useStyles = makeStyles(c => ({
   grid: { gap: GRID_GAP },
   gridRow: { flexDirection: 'row', gap: GRID_GAP },
   cell: {
-    backgroundColor: c.panel, borderRadius: radius.lg, alignItems: 'center',
+    borderRadius: radius.lg, alignItems: 'center',
     paddingVertical: space.lg, paddingHorizontal: space.sm, gap: space.xs + 2,
   },
   tierRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },

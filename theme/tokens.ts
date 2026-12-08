@@ -46,7 +46,7 @@ export const palettes: Record<Scheme, Palette> = {
     bg: '#000000',
     panel: '#121212',
     panelHi: '#1C1C1C',
-    line: '#242424',
+    line: 'rgba(255,255,255,0.13)',
     border: '#666660',
     text: '#F4F4F0',
     textMuted: '#9A9A94',
@@ -55,7 +55,7 @@ export const palettes: Record<Scheme, Palette> = {
     accentBorder: '#C6FF3D',
     accentFg: '#C6FF3D',
     meterOn: '#C6FF3D',
-    meterOff: '#2A2A2A',
+    meterOff: 'rgba(255,255,255,0.15)',
     orbOn: '#C6FF3D',
     orbOnBack: '#4E6518',
     orbOff: '#5A5A5A',
@@ -97,8 +97,8 @@ export const minHit = Platform.OS === 'android' ? 48 : 44;
 
 export const layout = {
   screenPad: space.xl,
-  /** Height of the tab row, above the home indicator. */
-  tabRow: 58,
+  /** Height of the floating tab bar. */
+  tabRow: 64,
   buttonLg: 54,
   buttonMd: 48,
   row: 56,
@@ -126,7 +126,8 @@ export const type = {
   sub: { fontFamily: font.regular, fontSize: 15, lineHeight: 21 },
   subStrong: { fontFamily: font.semibold, fontSize: 15, lineHeight: 21 },
   caption: { fontFamily: font.regular, fontSize: 13, lineHeight: 18 },
-  label: { fontFamily: font.mono, fontSize: 13, lineHeight: 18, letterSpacing: 1.2, textTransform: 'uppercase' },
+  // Same family as the body, sentence case, no added spacing: a mono all-caps label reads as template chrome
+  label: { fontFamily: font.medium, fontSize: 13, lineHeight: 18 },
   num: { fontFamily: font.monoMedium, fontSize: 17, lineHeight: 24 },
   numSm: { fontFamily: font.mono, fontSize: 15, lineHeight: 21 },
   numLg: { fontFamily: font.monoMedium, fontSize: 24, lineHeight: 30 },

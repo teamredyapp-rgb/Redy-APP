@@ -10,6 +10,7 @@ import { ActivityIndicator, View, type StyleProp, type ViewStyle } from 'react-n
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 
 import { layout, minHit, space, useTheme } from '@/theme';
+import { Ambient } from './Ambient';
 import { Button, IconButton, SectionLabel, Txt, type IconName } from './index';
 
 /** Full-screen themed background with safe-area padding. Tab screens keep the default edges. */
@@ -19,6 +20,7 @@ export function Screen({
   const { c } = useTheme();
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
+      <Ambient />
       <SafeAreaView edges={edges} style={[{ flex: 1 }, style]}>{children}</SafeAreaView>
     </View>
   );

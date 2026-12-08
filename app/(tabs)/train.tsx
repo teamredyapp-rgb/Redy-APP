@@ -20,6 +20,7 @@ import { WorkoutPreviewSheet, WorkoutRow, type PreviewExercise } from '@/compone
 import { ListRow, Panel, SectionLabel, Txt } from '@/components/ui';
 import { EmptyState, ErrorState, LoadingState, Screen, TabHeader } from '@/components/ui/Screen';
 import { useUndoToast } from '@/components/ui/UndoToast';
+import { useTabBarSpace } from '@/components/ui/useTabBarSpace';
 import { requireAccount } from '@/lib/accountGate';
 import { useAuth } from '@/lib/authContext';
 import {
@@ -85,6 +86,8 @@ function SectionHead({ label, count }: { label: string; count?: string }) {
 export default function TrainScreen() {
   const { c } = useTheme();
   const s = useStyles();
+  const tabBarSpace = useTabBarSpace();
+  const [startBarH, setStartBarH] = useState(70);
   const { userId } = useAuth();
   const uid = userId ?? '';
   const showUndo = useUndoToast();
@@ -206,7 +209,7 @@ export default function TrainScreen() {
   }, [showUndo, uid, load]);
 
   // ── Header ─────────────────────────────────────────────────────────────────
-  const dateLabel = new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  const dateLabel = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
   const streakView = streak > 0 ? (
     <View style={s.streak} accessible accessibilityLabel={`Training streak: ${plural(streak, 'day')}`}>
       <Ionicons name="flash-outline" size={20} color={c.accentFg} />
@@ -330,7 +333,7 @@ export default function TrainScreen() {
       <TabHeader title="Train" label={dateLabel} right={streakView} />
 
       <ScrollView
-        contentContainerStyle={s.content}
+        contentContainerStyle={[s.content, { paddingBottom: tabBarSpace + startBarH + space.xl }]}
         showsVerticalScrollIndicator={false}
         refreshControl={uid
           ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.textMuted} colors={[c.text]} progressBackgroundColor={c.panel} />
@@ -362,7 +365,14 @@ export default function TrainScreen() {
         </View>
       </ScrollView>
 
-      <StartBar isActive={launcher.isActive} onStart={launcher.startBlank} onResume={launcher.resume} />
+      {/* Floats over the list, just above the tab bar */}
+      <View
+        pointerEvents="box-none"
+        onLayout={e => setStartBarH(e.nativeEvent.layout.height)}
+        style={{ position: 'absolute', left: 0, right: 0, bottom: tabBarSpace }}
+      >
+        <StartBar isActive={launcher.isActive} onStart={launcher.startBlank} onResume={launcher.resume} />
+      </View>
 
       {previewData && (
         <WorkoutPreviewSheet

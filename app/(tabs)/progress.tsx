@@ -228,8 +228,7 @@ export default function ProgressScreen() {
 
   return (
     <SafeAreaView style={s.root} edges={['top']}>
-      {/* The orb is already a field of dots, so this screen takes the light without them */}
-      <Ambient dots={false} />
+      <Ambient />
       <ScrollView
         contentContainerStyle={[s.content, { paddingBottom: space.xxxl + tabBarSpace }]}
         showsVerticalScrollIndicator={false}

@@ -5,8 +5,10 @@
  * so they stay readable on any picture.
  */
 
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
+import { router } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Linking, Modal, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
@@ -32,7 +34,7 @@ const COPY = {
   photo: {
     title: 'Snap your food',
     ask: 'Use your camera to snap your food',
-    why: 'Redy sends the photo to estimate what the food is and its nutrition. You check the estimate before adding it.',
+    why: 'Redy sends the photo to an AI service (Anthropic) to estimate what the food is and its nutrition. You check the estimate before adding it.',
   },
 } as const;
 
@@ -60,6 +62,30 @@ function CameraBody({ mode, guest, onClose, onResult, onSearchInstead }: {
 }) {
   const { c } = useTheme();
   const [permission, requestPermission] = useCameraPermissions();
+  // Photo scanning sends the picture to a third-party AI, so ask once, on this device
+  const [aiConsent, setAiConsent] = useState<boolean | null>(mode === 'photo' ? null : true);
+  useEffect(() => {
+    if (mode !== 'photo') return;
+    AsyncStorage.getItem(AI_CONSENT_KEY)
+      .then(v => setAiConsent(v === 'true'))
+      .catch(() => setAiConsent(false));
+  }, [mode]);
+
+  if (aiConsent === null) {
+    return (
+      <View style={[st.fill, st.center, { backgroundColor: c.bg }]}>
+        <ActivityIndicator color={c.accentFg} accessibilityLabel="Loading" />
+      </View>
+    );
+  }
+  if (!aiConsent) {
+    return (
+      <AiConsentScreen
+        onAgree={() => { AsyncStorage.setItem(AI_CONSENT_KEY, 'true').catch(() => {}); setAiConsent(true); }}
+        onClose={onClose}
+      />
+    );
+  }
 
   if (!permission) {
     return (
@@ -81,6 +107,48 @@ function CameraBody({ mode, guest, onClose, onResult, onSearchInstead }: {
   return mode === 'barcode'
     ? <BarcodeScanner guest={guest} onClose={onClose} onResult={onResult} onSearchInstead={onSearchInstead} />
     : <PhotoCapture onClose={onClose} onResult={onResult} />;
+}
+
+// ─── AI consent ────────────────────────────────────────────────────────────────
+
+const AI_CONSENT_KEY = 'redy_ai_photo_consent';
+
+function AiConsentScreen({ onAgree, onClose }: { onAgree: () => void; onClose: () => void }) {
+  const { c } = useTheme();
+  const insets = useSafeAreaInsets();
+  return (
+    <View
+      style={[st.fill, {
+        backgroundColor: c.bg,
+        paddingTop: insets.top + space.sm,
+        paddingBottom: Math.max(insets.bottom, space.lg) + space.md,
+        paddingHorizontal: layout.screenPad,
+      }]}
+    >
+      <IconButton icon="close" label="Close" onPress={onClose} />
+      <View style={[st.flex, st.center, { gap: space.md, paddingHorizontal: space.sm }]}>
+        <View style={[st.badge, { backgroundColor: c.panelHi }]}>
+          <Ionicons name="sparkles-outline" size={30} color={c.accentFg} />
+        </View>
+        <Txt variant="title" style={st.centerText} accessibilityRole="header">Send photos to an AI service?</Txt>
+        <Txt variant="body" tone="muted" style={st.centerText}>
+          To estimate your food, Redy sends the photo to Anthropic, an AI company. Only the picture is sent, not your name
+          or email, and Redy does not keep it. Estimates can be wrong, so check them before you add them.
+        </Txt>
+        <Txt variant="sub" tone="muted" style={st.centerText}>
+          You can search or scan a barcode instead, with no photo sent. Details are in the{' '}
+          <Txt
+            variant="sub" tone="accent" accessibilityRole="link" style={{ textDecorationLine: 'underline' }}
+            onPress={() => { onClose(); router.push('/privacy'); }}
+          >Privacy Policy</Txt>.
+        </Txt>
+      </View>
+      <View style={{ gap: space.sm }}>
+        <Button label="Agree and continue" icon="checkmark" onPress={onAgree} />
+        <Button label="Not now" variant="outline" onPress={onClose} haptic="select" />
+      </View>
+    </View>
+  );
 }
 
 // ─── Permission ────────────────────────────────────────────────────────────────

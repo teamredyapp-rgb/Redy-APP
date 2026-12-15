@@ -25,7 +25,7 @@ function Attribution() {
   return (
     <View style={s.attribution}>
       <Ionicons name="information-circle-outline" size={20} color={c.textMuted} />
-      <Txt variant="caption" tone="muted" style={s.flex}>Food data (CC BY-SA) from</Txt>
+      <Txt variant="caption" tone="muted" style={s.flex}>Food data from</Txt>
       <PressableScale
         onPress={() => { void Linking.openURL(OFF_SITE).catch(() => {}); }}
         accessibilityRole="link"
@@ -34,6 +34,7 @@ function Attribution() {
       >
         <Txt variant="subStrong" tone="accent">Open Food Facts</Txt>
       </PressableScale>
+      <Txt variant="caption" tone="muted">(ODbL)</Txt>
     </View>
   );
 }

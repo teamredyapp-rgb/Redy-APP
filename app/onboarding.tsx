@@ -3,7 +3,7 @@
  * daily targets. Only required answers block Next; optional fields say so.
  *
  *   0  Welcome     the Redy mark and one line on what it does
- *   1  About you   first name*, age* (10 to 120), gender
+ *   1  About you   first name*, age* (13 to 120), gender
  *   2  Your body   units, current weight*, goal weight, height, body fat
  *   3  Goal        main goal*
  *   4  Activity    activity level*

@@ -59,7 +59,7 @@ export function Txt({
   variant = 'body', tone = 'text', style, ...rest
 }: TextProps & { variant?: TypeVariant; tone?: Tone }) {
   const { c } = useTheme();
-  return <Text maxFontSizeMultiplier={1.5} {...rest} style={[type[variant], { color: toneColor(c, tone) }, style]} />;
+  return <Text maxFontSizeMultiplier={2} {...rest} style={[type[variant], { color: toneColor(c, tone) }, style]} />;
 }
 
 /** Small muted label above a section or a screen title. */
@@ -139,7 +139,7 @@ export function Button({
       disabled={disabled || loading}
       accessibilityLabel={accessibilityLabel ?? label}
       style={[{
-        height: size === 'lg' ? layout.buttonLg : layout.buttonMd,
+        minHeight: size === 'lg' ? layout.buttonLg : layout.buttonMd,
         borderRadius: radius.md,
         backgroundColor: bg,
         borderWidth: 1,
@@ -156,7 +156,7 @@ export function Button({
         ? <ActivityIndicator size="small" color={fg} />
         : <>
             {icon && <Ionicons name={icon} size={18} color={fg} />}
-            <Text maxFontSizeMultiplier={1.3} numberOfLines={1} style={[type.bodyStrong, { color: fg }]}>{label}</Text>
+            <Text maxFontSizeMultiplier={1.6} numberOfLines={2} style={[type.bodyStrong, { color: fg, textAlign: 'center', flexShrink: 1 }]}>{label}</Text>
           </>}
     </PressableScale>
   );

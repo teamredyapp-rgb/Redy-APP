@@ -137,10 +137,18 @@ export default function SignupScreen() {
             error={mismatch ? "Passwords don't match" : undefined}
           />
         </Animated.View>
-        {/* Plain text on purpose: there are no Terms or Privacy pages to open yet */}
         <Animated.View layout={settle}>
           <Txt variant="caption" tone="muted">
-            By signing up you agree to our Terms of Service and Privacy Policy.
+            By signing up you agree to our{' '}
+            <Txt
+              variant="caption" tone="accent" accessibilityRole="link"
+              style={s.legalLink} onPress={() => router.push('/terms')}
+            >Terms of Service</Txt>
+            {' '}and{' '}
+            <Txt
+              variant="caption" tone="accent" accessibilityRole="link"
+              style={s.legalLink} onPress={() => router.push('/privacy')}
+            >Privacy Policy</Txt>.
           </Txt>
         </Animated.View>
       </View>
@@ -166,4 +174,5 @@ const s = StyleSheet.create({
   more: { gap: space.xs },
   inline: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: space.xs },
   start: { alignSelf: 'flex-start' },
+  legalLink: { textDecorationLine: 'underline' },
 });

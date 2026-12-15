@@ -7,7 +7,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -20,8 +20,8 @@ import { LINKUP_NAME } from '@/constants/social';
 import { requireAccount } from '@/lib/accountGate';
 import { useAuth } from '@/lib/authContext';
 import {
-  acceptFriend, fetchFriends, fetchMyIdentity, isMissingMigration, lastTrainedLabel, levelOf,
-  removeFriendship, suggestHandle, type FriendRow, type MyIdentity,
+  acceptFriend, blockPlayer, fetchFriends, fetchMyIdentity, isMissingMigration, lastTrainedLabel, levelOf,
+  removeFriendship, reportPlayer, suggestHandle, type FriendRow, type MyIdentity, type ReportReason,
 } from '@/lib/social';
 import { haptic, layout, makeStyles, space, useTheme } from '@/theme';
 
@@ -126,6 +126,41 @@ export default function FriendsScreen() {
       f, `${f.display_name} removed from friends`, `Couldn’t remove ${f.display_name}. Try again.`,
     ), SHEET_CLOSE_MS);
   }, [removeWithUndo]);
+
+  const reportFriend = useCallback((f: FriendRow) => {
+    setSheetOpen(false);
+    const send = (reason: ReportReason) => {
+      reportPlayer(f.id, reason)
+        .then(() => Alert.alert('Report sent', 'Thanks. We will review it. You can also block this person.'))
+        .catch(() => Alert.alert("Couldn't send the report", 'Check your connection and try again.'));
+    };
+    setTimeout(() => Alert.alert(`Report ${f.display_name}`, 'What is the problem?', [
+      { text: 'Abuse or harassment', onPress: () => send('abusive') },
+      { text: 'Pretending to be someone', onPress: () => send('impersonation') },
+      { text: 'Inappropriate name', onPress: () => send('inappropriate_name') },
+      { text: 'Something else', onPress: () => send('other') },
+      { text: 'Cancel', style: 'cancel' },
+    ]), SHEET_CLOSE_MS);
+  }, []);
+
+  const blockFriend = useCallback((f: FriendRow) => {
+    setSheetOpen(false);
+    setTimeout(() => Alert.alert(
+      `Block ${f.display_name}?`,
+      'They will be removed from your friends and neither of you can send the other a request.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Block', style: 'destructive',
+          onPress: () => {
+            blockPlayer(f.id)
+              .then(() => load())
+              .catch(() => Alert.alert("Couldn't block this person", 'Check your connection and try again.'));
+          },
+        },
+      ],
+    ), SHEET_CLOSE_MS);
+  }, [load]);
 
   // ── Body by state ──────────────────────────────────────────────────────────
 
@@ -282,6 +317,8 @@ export default function FriendsScreen() {
         onClose={closeSheet}
         onLinkUp={linkUpNow}
         onRemove={removeFriend}
+        onReport={reportFriend}
+        onBlock={blockFriend}
       />
     </Screen>
   );

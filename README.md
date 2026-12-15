@@ -57,6 +57,7 @@ lib/
   migrations/             Database changes to run after schema.sql, in order
 supabase/functions/
   identify-food/          Edge Function that sends food photos to Claude
+  delete-account/         Edge Function that permanently deletes a user's account and data
 ```
 
 ## Getting started
@@ -99,7 +100,17 @@ npx supabase functions deploy identify-food --project-ref <your-project-ref>
 
 The function only accepts requests from signed-in users. Redeploy it whenever you change `supabase/functions/identify-food/index.ts`.
 
-### 5. Run the app
+### 5. Deploy the account-deletion function
+
+The in-app **Delete account** button calls this function. Without it deleting fails with an error. It uses the service-role key that Supabase gives Edge Functions automatically, so there is no secret to set.
+
+```bash
+npx supabase functions deploy delete-account --project-ref <your-project-ref>
+```
+
+Test it with a throwaway account before release.
+
+### 6. Run the app
 
 ```bash
 npx expo login        # once — must match the account signed in to Expo Go
@@ -129,6 +140,10 @@ npx expo-doctor       # Expo project health check
 - **Supabase auth listener:** don't `await` Supabase calls inside `onAuthStateChange`. That can deadlock the auth client. Defer the work, or navigate from the screen that triggered the sign-in.
 - **Stacked modals on iOS:** when closing a modal that sits on top of another one, wait for its `onDismiss` before closing or updating the one underneath. Closing both at once leaves a black screen.
 - **React Compiler** is currently turned off in `app.json` (`experiments.reactCompiler`). Test on a device before turning it back on.
+
+## Starting a new project
+
+Use [docs/PRD-TEMPLATE.md](docs/PRD-TEMPLATE.md) as the starting requirements document. It carries over what Redy decided and the mistakes it already solved.
 
 ## Before releasing
 

@@ -6,6 +6,7 @@
  */
 
 import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from 'react-native-reanimated';
@@ -124,6 +125,15 @@ export function SummaryStep({ form, onFix }: {
       <Txt variant="caption" tone="muted" style={s.center}>
         You can change your weight and goal weight on Today at any time.
       </Txt>
+      <Txt variant="caption" tone="muted" style={s.center}>
+        Redy gives general fitness and nutrition estimates, not medical advice. Check with a doctor before you start a
+        new exercise or eating plan, especially if you have a health condition. By continuing you agree that Redy uses
+        the health details you entered to work out your targets, as set out in the{' '}
+        <Txt
+          variant="caption" tone="accent" accessibilityRole="link" style={s.link}
+          onPress={() => router.push('/privacy')}
+        >Privacy Policy</Txt>.
+      </Txt>
     </View>
   );
 }
@@ -133,6 +143,7 @@ const useStyles = makeStyles(c => ({
   hero: { alignItems: 'center', marginTop: space.sm },
   heading: { gap: space.sm, alignItems: 'center' },
   center: { textAlign: 'center' },
+  link: { textDecorationLine: 'underline' },
   targets: { gap: space.sm },
   macroRow: { flexDirection: 'row', marginTop: space.lg, borderTopWidth: 1, borderTopColor: c.line, paddingTop: space.md },
   macro: { flex: 1, gap: 2, paddingHorizontal: space.sm },

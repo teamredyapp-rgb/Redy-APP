@@ -282,12 +282,14 @@ export function StatusTag({ icon, label }: { icon: IconName; label: string }) {
 
 // ─── One friend's actions ──────────────────────────────────────────────────────
 
-export function FriendSheet({ friend, visible, onClose, onLinkUp, onRemove }: {
+export function FriendSheet({ friend, visible, onClose, onLinkUp, onRemove, onReport, onBlock }: {
   friend: FriendRow | null;
   visible: boolean;
   onClose: () => void;
   onLinkUp: () => void;
   onRemove: (f: FriendRow) => void;
+  onReport: (f: FriendRow) => void;
+  onBlock: (f: FriendRow) => void;
 }) {
   const s = useStyles();
   if (!friend) return null;
@@ -306,9 +308,25 @@ export function FriendSheet({ friend, visible, onClose, onLinkUp, onRemove }: {
         icon="person-remove-outline"
         title="Remove friend"
         tone="danger"
-        divider={false}
         onPress={() => onRemove(friend)}
         accessibilityLabel={`Remove ${friend.display_name} from your friends`}
+      />
+      <ListRow
+        icon="flag-outline"
+        title="Report"
+        sub="Tell us about abuse or a fake account"
+        tone="danger"
+        onPress={() => onReport(friend)}
+        accessibilityLabel={`Report ${friend.display_name}`}
+      />
+      <ListRow
+        icon="ban-outline"
+        title="Block"
+        sub="Removes them and stops new requests"
+        tone="danger"
+        divider={false}
+        onPress={() => onBlock(friend)}
+        accessibilityLabel={`Block ${friend.display_name}`}
       />
     </Sheet>
   );

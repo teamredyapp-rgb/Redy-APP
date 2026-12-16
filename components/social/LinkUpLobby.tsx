@@ -12,7 +12,7 @@ import { Alert, ScrollView, Share, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button, ListRow, Panel, SectionLabel, Txt } from '@/components/ui';
+import { Button, IconButton, ListRow, Panel, SectionLabel, Txt } from '@/components/ui';
 import { Chip, ChipWrap } from '@/components/ui/forms';
 import { LoadingState } from '@/components/ui/Screen';
 import { LINKUP_MAX_PEOPLE, LINKUP_NAME } from '@/constants/social';
@@ -25,6 +25,7 @@ import { fetchFriends, type FriendRow } from '@/lib/social';
 import { useWorkout } from '@/lib/workoutContext';
 import { haptic, layout, makeStyles, space, useTheme } from '@/theme';
 import { StatusTag } from './FriendsParts';
+import { SafetySheet, type SafetyTarget } from './SafetySheet';
 import { PersonRow, rowEnter, rowExit, rowLayout, useFlash, FlashDock } from './shared';
 
 /** The free kits the host can pick from; everyone gets the same exercises. */
@@ -58,6 +59,7 @@ export function LinkUpLobby({ userId, sid, code, pendingJoin }: {
   const [starting, setStarting] = useState(false);
   const [friends, setFriends] = useState<FriendRow[]>([]);
   const [invited, setInvited] = useState<Set<string>>(new Set());
+  const [safetyTarget, setSafetyTarget] = useState<SafetyTarget | null>(null);
 
   useEffect(() => {
     fetchFriends().then(list => setFriends(list.filter(f => f.status === 'accepted'))).catch(() => {});
@@ -145,6 +147,7 @@ export function LinkUpLobby({ userId, sid, code, pendingJoin }: {
   return (
     <View style={s.flex}>
       <FlashDock flash={flash} />
+      <SafetySheet target={safetyTarget} onClose={() => setSafetyTarget(null)} />
       <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
         {!!pendingJoin && pendingJoin !== code && (
           <Panel style={s.listPanel}>
@@ -189,6 +192,14 @@ export function LinkUpLobby({ userId, sid, code, pendingJoin }: {
                     ring={isMe ? c.accentFg : undefined}
                     badge={inProgress && m.finished_at ? 'done' : isHostRow ? 'host' : undefined}
                     divider={i < members.length - 1 || members.length < 2}
+                    trailing={isMe ? undefined : (
+                      <IconButton
+                        icon="ellipsis-horizontal"
+                        filled={false}
+                        label={`Report or block ${card?.display_name ?? 'this person'}`}
+                        onPress={() => setSafetyTarget({ id: m.user_id, name: card?.display_name ?? 'this person' })}
+                      />
+                    )}
                   />
                 </Animated.View>
               );

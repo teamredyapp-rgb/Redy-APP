@@ -81,6 +81,8 @@ In the Supabase dashboard, open **SQL Editor → New query** and run these files
 1. `lib/schema.sql`: creates the tables.
 2. `lib/migrations/001_security_and_profile_columns.sql`: turns on Row Level Security so each user can only access their own data, and adds the profile columns.
 3. `lib/migrations/002_weight_logs.sql`: adds weight history.
+4. `lib/migrations/003_friends_and_link_up.sql`: adds friends and Link Up.
+5. `lib/migrations/004_reports_and_blocks.sql`: adds reporting, blocking and the function that account deletion uses.
 
 Each file is safe to run more than once.
 
@@ -102,7 +104,7 @@ The function only accepts requests from signed-in users. Redeploy it whenever yo
 
 ### 5. Deploy the account-deletion function
 
-The in-app **Delete account** button calls this function. Without it deleting fails with an error. It uses the service-role key that Supabase gives Edge Functions automatically, so there is no secret to set.
+Run migration 004 first. The in-app **Delete account** button calls this function. Without it deleting fails with an error. It uses the service-role key that Supabase gives Edge Functions automatically, so there is no secret to set.
 
 ```bash
 npx supabase functions deploy delete-account --project-ref <your-project-ref>

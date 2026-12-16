@@ -128,10 +128,10 @@ export const PRIVACY: LegalDocument = {
       body: [
         'Account: your email address and password. We never see your password in plain text; it is stored securely by our provider.',
         'Profile: first name or username, age, gender, height, weight, goal weight, body fat (if you add it), activity level, goal, your unit preference, and a handle and friend code.',
-        'Health and fitness data you log: workouts and sets, meals and nutrition, weight history, daily check-ins (sleep, energy, soreness, mood), your recovery score, XP and badges. Some of this is health-related data.',
-        'Social: friend requests, friendships, and the Link Up sessions you host or join, with the sets, volume and records shown to the people in them.',
+        'Health and fitness data you log: workouts and sets, meals and nutrition, weight history, daily check-ins (sleep, energy, soreness, mood), your recovery score, favorite exercises, XP and badges. Some of this is health-related data.',
+        'Social: friend requests, friendships, and the Link Up sessions you host or join, with the sets, volume and records shown to the people in them. If you report or block someone, we store that too.',
         'Photos: if you scan food with the camera, the photo you take. We do not keep the photo after the result is sent back to you.',
-        'On your phone only: your step count (read from the motion sensor if you turn it on), your settings, favorites, recent foods, a workout in progress, and the last email you used to sign in. These stay on your device.',
+        'On your phone only: your step count (read from the motion sensor if you turn it on), your settings, favorite and recent foods, a workout in progress, and the last email you used to sign in. These stay on your device.',
         'We do not use advertising or analytics tools, do not track you across other apps or websites, and do not use cookies in the mobile app.',
       ],
     },
@@ -173,7 +173,7 @@ export const PRIVACY: LegalDocument = {
       heading: 'Your rights and choices',
       body: [
         'Depending on where you live (for example under the GDPR in the EU and UK, or state laws such as the CCPA in California), you can ask to access, correct, delete, export, or restrict the use of your data, object to it, and withdraw consent. You will not be treated worse for using these rights.',
-        `You can edit your profile and delete your account in the app. For any other request, such as getting a copy of your data, email ${L.email}. We will answer within the time the law allows. You can also complain to your local data protection authority.`,
+        `In the app you can update your weight, goal weight and handle, download a copy of your data and delete your account. For anything else, including correcting other profile details, email ${L.email}. We will answer within the time the law allows. You can also complain to your local data protection authority.`,
         'You can use search and barcode lookups without an account. You can turn off step tracking and camera access in your phone settings.',
       ],
     },

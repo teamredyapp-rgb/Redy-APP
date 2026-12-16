@@ -7,11 +7,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AddFriend, ClaimHandle, FriendSheet, MyCard, shareMyCode } from '@/components/social/FriendsParts';
+import { SafetySheet, type SafetyTarget } from '@/components/social/SafetySheet';
 import { FlashDock, PersonRow, rowEnter, rowExit, rowLayout, useFlash } from '@/components/social/shared';
 import { Button, IconButton, Panel, SectionLabel, Txt } from '@/components/ui';
 import { EmptyState, ErrorState, LoadingState, Screen, ScreenHeader } from '@/components/ui/Screen';
@@ -20,8 +21,8 @@ import { LINKUP_NAME } from '@/constants/social';
 import { requireAccount } from '@/lib/accountGate';
 import { useAuth } from '@/lib/authContext';
 import {
-  acceptFriend, blockPlayer, fetchFriends, fetchMyIdentity, isMissingMigration, lastTrainedLabel, levelOf,
-  removeFriendship, reportPlayer, suggestHandle, type FriendRow, type MyIdentity, type ReportReason,
+  acceptFriend, fetchFriends, fetchMyIdentity, isMissingMigration, lastTrainedLabel, levelOf,
+  removeFriendship, suggestHandle, type FriendRow, type MyIdentity,
 } from '@/lib/social';
 import { haptic, layout, makeStyles, space, useTheme } from '@/theme';
 
@@ -47,6 +48,7 @@ export default function FriendsScreen() {
   const [accepting, setAccepting] = useState<Set<string>>(new Set());
   const [sheetFriend, setSheetFriend] = useState<FriendRow | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [safetyTarget, setSafetyTarget] = useState<SafetyTarget | null>(null);
 
   const load = useCallback(async () => {
     if (!userId) { setPhase('ready'); return; }
@@ -127,39 +129,14 @@ export default function FriendsScreen() {
     ), SHEET_CLOSE_MS);
   }, [removeWithUndo]);
 
-  const reportFriend = useCallback((f: FriendRow) => {
+  const safetyFromSheet = useCallback((f: FriendRow) => {
     setSheetOpen(false);
-    const send = (reason: ReportReason) => {
-      reportPlayer(f.id, reason)
-        .then(() => Alert.alert('Report sent', 'Thanks. We will review it. You can also block this person.'))
-        .catch(() => Alert.alert("Couldn't send the report", 'Check your connection and try again.'));
-    };
-    setTimeout(() => Alert.alert(`Report ${f.display_name}`, 'What is the problem?', [
-      { text: 'Abuse or harassment', onPress: () => send('abusive') },
-      { text: 'Pretending to be someone', onPress: () => send('impersonation') },
-      { text: 'Inappropriate name', onPress: () => send('inappropriate_name') },
-      { text: 'Something else', onPress: () => send('other') },
-      { text: 'Cancel', style: 'cancel' },
-    ]), SHEET_CLOSE_MS);
+    setTimeout(() => setSafetyTarget({ id: f.id, name: f.display_name }), SHEET_CLOSE_MS);
   }, []);
 
-  const blockFriend = useCallback((f: FriendRow) => {
-    setSheetOpen(false);
-    setTimeout(() => Alert.alert(
-      `Block ${f.display_name}?`,
-      'They will be removed from your friends and neither of you can send the other a request.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Block', style: 'destructive',
-          onPress: () => {
-            blockPlayer(f.id)
-              .then(() => load())
-              .catch(() => Alert.alert("Couldn't block this person", 'Check your connection and try again.'));
-          },
-        },
-      ],
-    ), SHEET_CLOSE_MS);
+  const onBlocked = useCallback((id: string) => {
+    setFriends(list => list.filter(x => x.id !== id));
+    void load();
   }, [load]);
 
   // ── Body by state ──────────────────────────────────────────────────────────
@@ -218,6 +195,12 @@ export default function FriendsScreen() {
                   trailing={
                     <View style={s.actions}>
                       <IconButton
+                        icon="ellipsis-horizontal"
+                        filled={false}
+                        label={`Report or block ${f.display_name}`}
+                        onPress={() => setSafetyTarget({ id: f.id, name: f.display_name })}
+                      />
+                      <IconButton
                         icon="close"
                         label={`Decline request from ${f.display_name}`}
                         onPress={() => removeWithUndo(
@@ -260,7 +243,7 @@ export default function FriendsScreen() {
                 divider={i < accepted.length - 1}
                 onPress={() => openFriend(f)}
                 accessibilityLabel={`${f.display_name}, level ${levelOf(f.total_xp)}, ${lastTrainedLabel(f.last_workout_at)}, ${f.workouts_this_week} workouts this week`}
-                accessibilityHint={`Opens ${LINKUP_NAME} and remove`}
+                accessibilityHint="Opens friend actions"
                 trailing={<WeekCount count={f.workouts_this_week} />}
               />
             </Animated.View>
@@ -317,9 +300,9 @@ export default function FriendsScreen() {
         onClose={closeSheet}
         onLinkUp={linkUpNow}
         onRemove={removeFriend}
-        onReport={reportFriend}
-        onBlock={blockFriend}
+        onSafety={safetyFromSheet}
       />
+      <SafetySheet target={safetyTarget} onClose={() => setSafetyTarget(null)} onBlocked={onBlocked} />
     </Screen>
   );
 }

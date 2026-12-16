@@ -12,8 +12,9 @@
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { deleteMyAccount, forgetAccountOnDevice } from '@/lib/accountDeletion';
 import { useEffect, useState, type ReactNode } from 'react';
-import { BackHandler, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, BackHandler, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, {
   useReducedMotion,
   withSpring,
@@ -22,6 +23,7 @@ import Animated, {
 
 import { KeyboardDoneBar } from '@/components/KeyboardDoneBar';
 import {
+  AGE_MIN,
   ageIsValid,
   EMPTY_FORM,
   profileFrom,
@@ -130,6 +132,22 @@ export default function OnboardingScreen() {
   }
 
   const blocked = blocker(step, form);
+  const typedAge = form.age.trim();
+  const underAge = step === 1 && /^\d{2,3}$/.test(typedAge) && Number(typedAge) < AGE_MIN;
+
+  function removeUnderAgeAccount() {
+    Alert.alert('Delete this account?', `Redy is for people ${AGE_MIN} and older. This permanently deletes the account you just made.`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete account', style: 'destructive',
+        onPress: () => {
+          deleteMyAccount()
+            .then(forgetAccountOnDevice)
+            .catch((e: unknown) => Alert.alert("Couldn't delete the account", e instanceof Error ? e.message : 'Try again.'));
+        },
+      },
+    ]);
+  }
   const primary =
     step === 0 ? { label: 'Get started', onPress: () => goTo(1) }
     : step === SUMMARY ? { label: 'Launch Redy', onPress: () => { void launch(); } }
@@ -191,6 +209,9 @@ export default function OnboardingScreen() {
             haptic={step === SUMMARY ? 'success' : 'light'}
             accessibilityLabel={blocked ? `${primary.label}. ${blocked}` : primary.label}
           />
+          {underAge && !!userId && (
+            <Button label="Delete this account" variant="danger" size="md" onPress={removeUnderAgeAccount} />
+          )}
         </View>
       </KeyboardAvoidingView>
     </Screen>

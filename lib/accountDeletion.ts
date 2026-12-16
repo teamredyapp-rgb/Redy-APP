@@ -11,20 +11,29 @@ import { FunctionsHttpError } from '@supabase/supabase-js';
 
 import { supabase } from './supabase';
 
-/** Throws an Error with a user-friendly message when the account could not be deleted. */
+/**
+ * Deletes the account on the server. Throws an Error with a user-friendly
+ * message if it could not. On success, close any open modal and then call
+ * `forgetAccountOnDevice()`: signing out navigates to the login screen.
+ */
 export async function deleteMyAccount(): Promise<void> {
   const { error } = await supabase.functions.invoke('delete-account', { body: {} });
+  if (!error) return;
 
-  if (error) {
-    if (error instanceof FunctionsHttpError) {
-      const body = await error.context.json().catch(() => null);
-      throw new Error(body?.error ?? "We couldn't delete your account. Try again.");
-    }
-    throw new Error('Could not reach the server. Check your connection and try again.');
+  // An earlier attempt may have finished on the server with its response lost
+  const check = await supabase.auth.getUser();
+  if (check.error?.code === 'user_not_found') return;
+
+  if (error instanceof FunctionsHttpError) {
+    if (error.context.status === 404) throw new Error('Account deletion isn’t available right now. Try again later.');
+    const body = await error.context.json().catch(() => null);
+    throw new Error(body?.error ?? "We couldn't delete your account. Try again.");
   }
+  throw new Error('Could not reach the server. Check your connection and try again.');
+}
 
-  // The account is gone on the server. Forget everything kept on this phone:
-  // the saved session, favorites, goals, a workout in progress and the last email.
+/** Forgets everything kept on this phone (session, favorites, a workout in progress) and signs out. */
+export async function forgetAccountOnDevice(): Promise<void> {
   await AsyncStorage.clear().catch(() => {});
   await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
 }

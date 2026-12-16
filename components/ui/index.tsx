@@ -149,6 +149,7 @@ export function Button({
         justifyContent: 'center',
         gap: space.sm,
         paddingHorizontal: space.lg,
+        paddingVertical: space.xs,
         opacity: disabled ? 0.45 : 1,
       }, style]}
     >

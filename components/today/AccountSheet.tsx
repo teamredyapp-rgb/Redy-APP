@@ -5,8 +5,8 @@ import { useState } from 'react';
 import { Alert } from 'react-native';
 
 import { ListRow, Txt } from '@/components/ui';
-import { Sheet } from '@/components/ui/Sheet';
-import { deleteMyAccount } from '@/lib/accountDeletion';
+import { CLOSE_MS, Sheet } from '@/components/ui/Sheet';
+import { deleteMyAccount, forgetAccountOnDevice } from '@/lib/accountDeletion';
 import { exportMyData } from '@/lib/dataExport';
 import { useAuth } from '@/lib/authContext';
 import { setActiveLinkUp } from '@/lib/linkUp';
@@ -25,6 +25,9 @@ export function AccountSheet({ visible, onClose }: { visible: boolean; onClose: 
     if (exporting || !session?.user) return;
     setExporting(true);
     try {
+      onClose();
+      // The share sheet can't open over a modal that is still closing
+      await new Promise(resolve => setTimeout(resolve, CLOSE_MS + 40));
       await exportMyData(session.user.id, session.user.email);
     } catch (e) {
       Alert.alert("Couldn't export your data", e instanceof Error ? e.message : 'Try again.');
@@ -58,11 +61,13 @@ export function AccountSheet({ visible, onClose }: { visible: boolean; onClose: 
     setDeleting(true);
     try {
       await deleteMyAccount();
-      onClose();
       endWorkout();
       resetProgress();
       setActiveLinkUp(null);
-      router.replace('/login'); // the sign-out listener in app/_layout.tsx does this too
+      onClose();
+      // Sign out only once the sheet is gone; app/_layout.tsx then goes to /login
+      await new Promise(resolve => setTimeout(resolve, CLOSE_MS + 40));
+      await forgetAccountOnDevice();
     } catch (e) {
       Alert.alert("Couldn't delete your account", e instanceof Error ? e.message : 'Try again.');
     } finally {
@@ -104,7 +109,7 @@ export function AccountSheet({ visible, onClose }: { visible: boolean; onClose: 
       <ListRow
         icon="download-outline"
         title={exporting ? 'Preparing…' : 'Download my data'}
-        sub="Get a copy of everything Redy holds about you"
+        sub="Get a copy of your Redy data as a file"
         onPress={exporting ? undefined : downloadData}
       />
       <ListRow icon="log-out-outline" title="Sign out" tone="danger" haptic="light" onPress={signOut} />

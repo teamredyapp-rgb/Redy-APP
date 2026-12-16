@@ -15,6 +15,7 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, IconButton, PressableScale, Txt } from '@/components/ui';
+import { useAuth } from '@/lib/authContext';
 import { identifyFoodFromImage } from '@/lib/claude';
 import { haptic, layout, minHit, palettes, radius, space, useTheme } from '@/theme';
 import { lookupBarcode } from './api';
@@ -62,14 +63,20 @@ function CameraBody({ mode, guest, onClose, onResult, onSearchInstead }: {
 }) {
   const { c } = useTheme();
   const [permission, requestPermission] = useCameraPermissions();
-  // Photo scanning sends the picture to a third-party AI, so ask once, on this device
-  const [aiConsent, setAiConsent] = useState<boolean | null>(mode === 'photo' ? null : true);
+  // Photo scanning sends the picture to a third party, so each account is asked once
+  const { userId } = useAuth();
+  const consentKey = `${AI_CONSENT_KEY}_${userId}`;
+  const [answer, setAnswer] = useState<{ key: string; agreed: boolean } | null>(null);
   useEffect(() => {
     if (mode !== 'photo') return;
-    AsyncStorage.getItem(AI_CONSENT_KEY)
-      .then(v => setAiConsent(v === 'true'))
-      .catch(() => setAiConsent(false));
-  }, [mode]);
+    let stale = false;
+    AsyncStorage.getItem(consentKey)
+      .then(v => { if (!stale) setAnswer({ key: consentKey, agreed: v === 'true' }); })
+      .catch(() => { if (!stale) setAnswer({ key: consentKey, agreed: false }); });
+    return () => { stale = true; };
+  }, [mode, consentKey]);
+  // An answer read for another account doesn't count
+  const aiConsent = mode !== 'photo' ? true : answer?.key === consentKey ? answer.agreed : null;
 
   if (aiConsent === null) {
     return (
@@ -81,7 +88,10 @@ function CameraBody({ mode, guest, onClose, onResult, onSearchInstead }: {
   if (!aiConsent) {
     return (
       <AiConsentScreen
-        onAgree={() => { AsyncStorage.setItem(AI_CONSENT_KEY, 'true').catch(() => {}); setAiConsent(true); }}
+        onAgree={() => {
+          AsyncStorage.setItem(consentKey, 'true').catch(() => {});
+          setAnswer({ key: consentKey, agreed: true });
+        }}
         onClose={onClose}
       />
     );
@@ -139,7 +149,11 @@ function AiConsentScreen({ onAgree, onClose }: { onAgree: () => void; onClose: (
           You can search or scan a barcode instead, with no photo sent. Details are in the{' '}
           <Txt
             variant="sub" tone="accent" accessibilityRole="link" style={{ textDecorationLine: 'underline' }}
-            onPress={() => { onClose(); router.push('/privacy'); }}
+            onPress={() => {
+              onClose();
+              // Navigate once the modal has finished sliding away
+              setTimeout(() => router.push('/privacy'), 400);
+            }}
           >Privacy Policy</Txt>.
         </Txt>
       </View>

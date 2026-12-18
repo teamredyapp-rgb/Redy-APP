@@ -28,6 +28,7 @@ import { useAuth } from '@/lib/authContext';
 import { previewDeck } from '@/lib/devShortcuts';
 import {
   deleteWorkoutLog,
+  deleteWorkoutTemplate,
   fetchRecentWorkoutLogs,
   fetchWorkoutTemplates,
   type WorkoutLog,
@@ -134,6 +135,8 @@ export default function TrainScreen() {
 
   // Sessions deleted but still undoable: hidden here even if a refresh brings them back.
   const pendingDeletes = useRef(new Set<string>());
+  // Saved workouts deleted but still undoable, hidden the same way.
+  const pendingTemplateDeletes = useRef(new Set<string>());
   const pending = useMemo(() => pendingSession(uid), [uid]);
 
   // A different account (or signing out) starts from a clean slate.
@@ -167,7 +170,7 @@ export default function TrainScreen() {
         fetchRecentWorkoutLogs(uid, RECENT_COUNT + pendingDeletes.current.size),
       ]);
       if (!isLive()) return;
-      setTemplates(tpls);
+      setTemplates(tpls.filter(t => !pendingTemplateDeletes.current.has(t.id)));
       setRecent(logs.filter(l => !l.id || !pendingDeletes.current.has(l.id)).slice(0, RECENT_COUNT));
       setStatus('ready');
     } catch {
@@ -271,6 +274,43 @@ export default function TrainScreen() {
       },
     }), SHEET_CLOSE_MS);
   }, [showUndo, uid, load, pending]);
+
+  const deleteTemplate = useCallback((tpl: WorkoutTemplateWithExercises) => {
+    const id = tpl.id;
+    setPreviewOpen(false);
+    setDeleteError('');
+    pendingTemplateDeletes.current.add(id);
+    let index = -1;
+    setTemplates(list => {
+      index = list.findIndex(t => t.id === id);
+      return list.filter(t => t.id !== id);
+    });
+
+    const putBack = () => {
+      pendingTemplateDeletes.current.delete(id);
+      setTemplates(list => {
+        if (list.some(t => t.id === id)) return list;
+        const at = index < 0 ? list.length : Math.min(index, list.length);
+        return [...list.slice(0, at), tpl, ...list.slice(at)];
+      });
+    };
+
+    // The toast lives at the app root, under the sheet's modal: show it once the sheet has gone.
+    setTimeout(() => showUndo({
+      message: `${tpl.name} deleted`,
+      onUndo: putBack,
+      onCommit: async () => {
+        try {
+          await deleteWorkoutTemplate(id);
+          pendingTemplateDeletes.current.delete(id);
+        } catch {
+          putBack();
+          haptic('warning');
+          setDeleteError(`Couldn't delete ${tpl.name}. It's back in My workouts.`);
+        }
+      },
+    }), SHEET_CLOSE_MS);
+  }, [showUndo]);
 
   // ── Header ─────────────────────────────────────────────────────────────────
   const dateLabel = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
@@ -436,6 +476,7 @@ export default function TrainScreen() {
           exercises={previewData.exercises}
           onStart={startPreview}
           onOpenExercise={openExercise}
+          onDelete={preview?.kind === 'template' ? () => deleteTemplate(preview.tpl) : undefined}
         />
       )}
       <SessionSheet log={session} visible={sessionOpen} onClose={() => setSessionOpen(false)} onDelete={deleteSession} />

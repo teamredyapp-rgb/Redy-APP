@@ -45,7 +45,7 @@ export interface PreviewExercise {
 }
 
 export function WorkoutPreviewSheet({
-  visible, onClose, title, meta, exercises, onStart, onOpenExercise,
+  visible, onClose, title, meta, exercises, onStart, onOpenExercise, onDelete,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -54,6 +54,8 @@ export function WorkoutPreviewSheet({
   exercises: PreviewExercise[];
   onStart: () => void;
   onOpenExercise: (exerciseId: string) => void;
+  /** Only your own saved workouts can be deleted, not the free kits. */
+  onDelete?: () => void;
 }) {
   const s = useStyles();
   return (
@@ -80,6 +82,18 @@ export function WorkoutPreviewSheet({
           />
         );
       })}
+      {onDelete && (
+        <ActionButton
+          label="Delete workout"
+          icon="trash-outline"
+          variant="danger"
+          size="md"
+          haptic="medium"
+          onPress={onDelete}
+          accessibilityHint="You can undo this for a few seconds"
+          style={s.delete}
+        />
+      )}
     </Sheet>
   );
 }
@@ -90,4 +104,5 @@ const useStyles = makeStyles(c => ({
   rowMain: { flex: 1, minHeight: layout.row, justifyContent: 'center', paddingVertical: space.sm },
   meta: { marginBottom: space.lg },
   none: { paddingVertical: space.md },
+  delete: { marginTop: space.xl },
 }));

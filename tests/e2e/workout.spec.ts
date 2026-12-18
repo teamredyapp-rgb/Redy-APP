@@ -182,6 +182,27 @@ test('history shows last night and a short duration, then commits deletion acros
   await expect(session).toHaveCount(0);
 });
 
+test('a saved workout can be deleted, undone, then deleted for good', async ({ page }) => {
+  const { app, button, db, id, reload } = await openPhone(page);
+  await db.from('workout_templates').insert({ user_id: id, name: 'Leg day', exercises: [] }).throwOnError();
+  await reload();
+  const row = button(/^Leg day\. /);
+  await row.click();
+  await button('Delete workout').click();
+  await expect(row).toBeHidden();
+  await button('Undo').click();
+  await expect(row).toBeVisible();
+
+  await row.click();
+  const deleted = page.waitForResponse(response =>
+    response.request().method() === 'DELETE' && response.url().includes('/rest/v1/workout_templates'));
+  await button('Delete workout').click();
+  await expect(button('Undo')).toBeHidden({ timeout: 9_000 });
+  expect((await deleted).ok()).toBe(true);
+  await reload();
+  await expect(app.getByText('Leg day')).toHaveCount(0);
+});
+
 test('an account with no profile can still save a workout', async ({ page }) => {
   const { app, button, log, reload } = await openPhone(page, { profile: false });
   await log();
@@ -192,4 +213,23 @@ test('an account with no profile can still save a workout', async ({ page }) => 
   await expect(button('Rail Press')).toHaveCount(1);
   await reload();
   await expect(button('Rail Press')).toHaveCount(1);
+});
+
+test('a finished workout can be saved to My workouts and started again', async ({ page }) => {
+  const { app, button, input, log } = await openPhone(page);
+  await log();
+  await button('Finish and save workout').click();
+  await button('Save and finish').click();
+  await expect(app.getByText('Workout complete', { exact: true })).toBeVisible();
+  await button('Save as my workout').click();
+  await input('Workout name').fill('Push day');
+  await button('Save').click();
+  await expect(app.getByText('Saved to your workouts')).toBeVisible();
+  await button('Done').click();
+
+  await button(/^Push day\. /).click();
+  await app.getByRole('dialog').getByRole('button', { name: 'Start Push day', exact: true }).click();
+  await expect(input('Workout name')).toHaveValue('Push day');
+  await expect(input('Set 1 weight in pounds')).toBeVisible();
+  await expect(app.getByText('Last time 95 lbs × 8')).toBeVisible();
 });

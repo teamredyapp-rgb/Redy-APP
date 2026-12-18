@@ -385,6 +385,15 @@ export async function fetchLastWorkoutLogByName(
   return data;
 }
 
+/** Past sessions keep their history: their template_id just goes empty. */
+export async function deleteWorkoutTemplate(id: string): Promise<void> {
+  const { error } = await supabase
+    .from('workout_templates')
+    .delete()
+    .eq('id', id);
+  if (error) throw error;
+}
+
 export async function deleteWorkoutLog(id: string): Promise<void> {
   const { error } = await supabase
     .from('workout_logs')

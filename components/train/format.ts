@@ -7,6 +7,7 @@ const BUILT_IN_IDS = new Set(EXERCISES.map(e => e.id));
 export const hasDetailPage = (exerciseId: string) => BUILT_IN_IDS.has(exerciseId);
 
 export function fmtDuration(sec: number): string {
+  if (sec < 60) return `${sec} sec`;
   const m = Math.floor(sec / 60);
   if (m < 60) return `${m} min`;
   return `${Math.floor(m / 60)} h ${m % 60} min`;
@@ -26,11 +27,14 @@ export function fmtVolume(lbs: number): string {
 }
 
 export function relativeDate(iso: string): string {
-  const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
-  if (days <= 0) return 'Today';
+  // Compare local calendar dates, including across short and long DST days.
+  const day = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  const logged = new Date(iso);
+  const days = (day(new Date()) - day(logged)) / 86_400_000;
+  if (days === 0) return 'Today';
   if (days === 1) return 'Yesterday';
-  if (days < 7) return `${days} days ago`;
-  return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  if (days > 1 && days < 7) return `${days} days ago`;
+  return logged.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
 export function fullDate(iso: string): string {

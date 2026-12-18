@@ -139,11 +139,12 @@ export async function upsertProfile(
 }
 
 export async function insertWorkoutLog(
-  log: Omit<WorkoutLog, 'id' | 'logged_at'>,
+  log: Omit<WorkoutLog, 'logged_at'>,
 ): Promise<void> {
-  const { error } = await supabase
-    .from('workout_logs')
-    .insert({ ...log, logged_at: new Date().toISOString() });
+  const row = { ...log, logged_at: new Date().toISOString() };
+  const logs = supabase.from('workout_logs');
+  // A retry after a lost response updates the same draft's row, including any edits.
+  const { error } = await (log.id ? logs.upsert(row) : logs.insert(row));
   if (error) throw error;
 }
 

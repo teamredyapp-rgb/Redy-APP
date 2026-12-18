@@ -5,9 +5,10 @@
  * live and reports your sets and PRs to them.
  */
 
+import { uuid } from 'expo';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Alert, Keyboard, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import { AccessibilityInfo, Keyboard, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -25,6 +26,7 @@ import {
 import { listEnter, listExit, listLayout } from '@/components/workout/layout';
 import { PRToast } from '@/components/workout/PRToast';
 import { useKeyboardReveal } from '@/components/workout/useKeyboardReveal';
+import { useWorkoutPrompt } from '@/components/workout/useWorkoutPrompt';
 import { WorkoutHeader } from '@/components/workout/WorkoutHeader';
 import { ExerciseSheet, RirSheet, SetSheet } from '@/components/workout/WorkoutSheets';
 import { WorkoutSummary, type SummaryData } from '@/components/workout/WorkoutSummary';
@@ -49,7 +51,6 @@ const STATS_DEBOUNCE_MS = 1200;
 
 type SetSheetTarget = { exUid: string; setId: string; number: number; exName: string; type: SetType; onlySet: boolean };
 type ExSheetTarget = { uid: string; name: string; setCount: number; unilateral: boolean };
-type Hidden = { sets: ReadonlySet<string>; exercises: ReadonlySet<string> };
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -59,9 +60,10 @@ export default function WorkoutScreen() {
   const { userId } = useAuth();
   const uid = userId ?? '';
   const showUndo = useUndoToast();
+  const { ask, prompt } = useWorkoutPrompt();
   const { favorites, toggle: toggleFavorite } = useFavorites();
   const {
-    isActive, startedAt, getElapsed, exercises, startWorkout, loadTemplate, endWorkout,
+    draftId, isActive, startedAt, getElapsed, exercises: visible, startWorkout, loadTemplate, endWorkout,
     workoutName, setWorkoutName, templateId, addExercise, removeExercise,
     updateSet, deleteSet, completeSet, addSet, changeSetType, toggleUnilateral,
   } = useWorkout();
@@ -95,27 +97,6 @@ export default function WorkoutScreen() {
       .catch(() => startWorkout())
       .finally(() => setLoadingTemplate(false));
   }, [isActive, paramTemplateId, startWorkout, loadTemplate]);
-
-  // ── Deletes wait for the undo toast: hidden now, removed in onCommit ───────
-  const [hidden, setHidden] = useState<Hidden>({ sets: new Set(), exercises: new Set() });
-  const hide = useCallback((kind: keyof Hidden, id: string) => {
-    setHidden(h => ({ ...h, [kind]: new Set(h[kind]).add(id) }));
-  }, []);
-  const unhide = useCallback((kind: keyof Hidden, id: string) => {
-    setHidden(h => {
-      const next = new Set(h[kind]);
-      next.delete(id);
-      return { ...h, [kind]: next };
-    });
-  }, []);
-
-  /** The workout as the person sees it: what is pending delete is already gone. */
-  const visible = useMemo(() => exercises
-    .filter(ex => !hidden.exercises.has(ex.uid))
-    .map(ex => (ex.sets.some(st => hidden.sets.has(st.id))
-      ? { ...ex, sets: ex.sets.filter(st => !hidden.sets.has(st.id)) }
-      : ex))
-    .filter(ex => ex.sets.length > 0), [exercises, hidden]);
 
   const setsDone = countDone(visible);
   const setsTotal = visible.reduce((n, ex) => n + ex.sets.length, 0);
@@ -225,14 +206,10 @@ export default function WorkoutScreen() {
     const t = setSheet;
     if (!t) return;
     setSetSheetOpen(false);
-    // The workout keeps no empty exercises, so the only set takes its exercise with it
-    const kind: keyof Hidden = t.onlySet ? 'exercises' : 'sets';
-    const id = t.onlySet ? t.exUid : t.setId;
-    hide(kind, id);
+    const onUndo = deleteSet(t.exUid, t.setId);
     setTimeout(() => showUndo({
       message: t.onlySet ? `Set deleted. ${t.exName} removed from the workout.` : `Set ${t.number} deleted`,
-      onUndo: () => unhide(kind, id),
-      onCommit: () => { deleteSet(t.exUid, t.setId); unhide(kind, id); },
+      onUndo,
     }), SHEET_CLOSE_MS);
   };
 
@@ -240,11 +217,10 @@ export default function WorkoutScreen() {
     const t = exSheet;
     if (!t) return;
     setExSheetOpen(false);
-    hide('exercises', t.uid);
+    const onUndo = removeExercise(t.uid);
     setTimeout(() => showUndo({
       message: `${t.name} removed`,
-      onUndo: () => unhide('exercises', t.uid),
-      onCommit: () => { removeExercise(t.uid); unhide('exercises', t.uid); },
+      onUndo,
     }), SHEET_CLOSE_MS);
   };
 
@@ -288,7 +264,7 @@ export default function WorkoutScreen() {
     if (!uid && visible.length > 0) { requireAccount(uid, 'workout'); return; }
 
     const save = async () => {
-      if (savingRef.current || !uid) return;
+      if (savingRef.current || !uid || !draftId) return;
       savingRef.current = true;
       setSaving(true);
       const exs = visible;
@@ -319,6 +295,8 @@ export default function WorkoutScreen() {
 
       try {
         await insertWorkoutLog({
+          // Retries and reloads of this draft share a primary key within this account.
+          id: uuid.v5(draftId, uid),
           user_id: uid,
           workout_name: name,
           duration: seconds,
@@ -328,6 +306,8 @@ export default function WorkoutScreen() {
           ...(templateId ? { template_id: templateId } : {}),
         });
 
+        // The summary owns its snapshot. Back or reload here must not revive a saved draft.
+        endWorkout(draftId);
         if (templateId) {
           const updates = exs
             .filter(ex => ex.sets.some(st => st.done))
@@ -346,7 +326,6 @@ export default function WorkoutScreen() {
         if (lsid) {
           await finishLinkUp(lsid, uid, liveStats(exs, prHistory)).catch(() => 0);
           setActiveLinkUp(null);
-          endWorkout();
           router.replace({ pathname: '/partner/summary', params: { id: lsid } });
           return;
         }
@@ -355,7 +334,7 @@ export default function WorkoutScreen() {
         setPhase('summary');
       } catch {
         // The workout stays active (and on the phone), so nothing is lost
-        Alert.alert(
+        ask(
           "Couldn't save your workout",
           'Check your connection and try again. Your workout stays on this phone until it saves.',
           [
@@ -370,14 +349,14 @@ export default function WorkoutScreen() {
     };
 
     if (visible.length === 0) {
-      Alert.alert('End this workout?', 'Nothing is logged yet, so nothing will be saved.', [
+      ask('End this workout?', 'Nothing is logged yet, so nothing will be saved.', [
         { text: 'Keep going', style: 'cancel', isPreferred: true },
         { text: 'End workout', style: 'destructive', onPress: () => { endWorkout(); router.back(); } },
       ]);
       return;
     }
     const open = visible.reduce((n, ex) => n + ex.sets.filter(st => !st.done).length, 0);
-    Alert.alert(
+    ask(
       'Finish workout?',
       `${plural(visible.length, 'exercise')}, ${plural(setsDone, 'set')} done.`
         + (open > 0 ? ` ${plural(open, 'set')} not marked done won't be saved.` : ''),
@@ -391,13 +370,13 @@ export default function WorkoutScreen() {
   // ── Back: an empty workout just ends; otherwise it keeps running ───────────
   const handleBack = () => {
     if (visible.length === 0) { endWorkout(); router.back(); return; }
-    Alert.alert('Leave the workout running?', 'It keeps going and you can come back to it from Today.', [
+    ask('Leave the workout running?', 'It keeps going and you can come back to it from Today.', [
       { text: 'Stay', style: 'cancel', isPreferred: true },
       { text: 'Leave', onPress: () => router.back() },
     ]);
   };
 
-  const finishSummary = useCallback(() => { endWorkout(); router.back(); }, [endWorkout]);
+  const finishSummary = useCallback(() => router.back(), []);
 
   // ── Summary ────────────────────────────────────────────────────────────────
   if (phase === 'summary' && summary) {
@@ -407,6 +386,11 @@ export default function WorkoutScreen() {
         <WorkoutSummary data={summary} onDone={finishSummary} />
       </>
     );
+  }
+
+  // The log has saved, but template hints or the partner summary are still pending.
+  if (saving && !isActive) {
+    return <Screen><LoadingState label="Finishing workout" /></Screen>;
   }
 
   // ── Logger ─────────────────────────────────────────────────────────────────
@@ -501,6 +485,7 @@ export default function WorkoutScreen() {
         />
       )}
       <RirSheet visible={rirOpen} onClose={() => setRirOpen(false)} />
+      {prompt}
     </Screen>
   );
 }

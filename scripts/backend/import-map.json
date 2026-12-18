@@ -1,0 +1,5 @@
+{
+  "imports": {
+    "../../lib/supabase": "./local-client.mjs"
+  }
+}

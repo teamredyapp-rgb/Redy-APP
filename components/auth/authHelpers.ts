@@ -18,7 +18,12 @@ export function authErrorMessage(err: unknown): string {
     ? err.message
     : typeof err === 'object' && err !== null && 'message' in err ? String(err.message) : '';
   const status = typeof err === 'object' && err !== null && 'status' in err ? err.status : undefined;
+  const code = typeof err === 'object' && err !== null && 'code' in err ? err.code : undefined;
   const msg = raw.toLowerCase();
+  // A sign-in link for an email with no account (magic links never create accounts)
+  if (code === 'otp_disabled' || msg.includes('signups not allowed for otp')) {
+    return 'No Redy account uses that email yet. Tap Sign up to create one.';
+  }
   if (status === 429 || msg.includes('rate limit') || msg.includes('too many') || msg.includes('for security purposes')) {
     return 'Too many tries. Wait a minute, then try again.';
   }

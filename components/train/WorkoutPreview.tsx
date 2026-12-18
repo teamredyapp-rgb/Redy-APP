@@ -1,15 +1,14 @@
 /**
- * Free kits and saved workouts on the Train tab: a kit tile and a saved-workout
- * row that preview the workout (tap it) or start it straight away (the play
- * button), and the preview sheet with its exercises.
+ * Free kits and saved workouts on the Train tab: a row that previews the
+ * workout (tap the name) or starts it straight away (the play button), and the
+ * preview sheet with its exercises.
  */
 
 import { View } from 'react-native';
 
 import { IconButton, ListRow, PressableScale, SectionLabel, Txt } from '@/components/ui';
-import { GlassFill } from '@/components/ui/Glass';
 import { Sheet } from '@/components/ui/Sheet';
-import { layout, makeStyles, minHit, radius, space } from '@/theme';
+import { layout, makeStyles, space } from '@/theme';
 import { ActionButton } from './ActionButton';
 import { hasDetailPage } from './format';
 
@@ -31,29 +30,6 @@ export function WorkoutRow({
         <Txt variant="sub" tone="muted" numberOfLines={2}>{sub}</Txt>
       </PressableScale>
       <IconButton icon="play" tone="accent" label={`Start ${title}`} onPress={onStart} />
-    </View>
-  );
-}
-
-/** A free kit as a tile in a two-column grid: tap to preview, the round button starts it. */
-export function KitTile({
-  title, muscle, meta, onOpen, onStart,
-}: { title: string; muscle: string; meta: string; onOpen: () => void; onStart: () => void }) {
-  const s = useStyles();
-  return (
-    <View style={s.tile}>
-      <GlassFill radius={radius.lg} />
-      <PressableScale
-        onPress={onOpen}
-        accessibilityLabel={`${title}. ${muscle}. ${meta}`}
-        accessibilityHint="Shows the exercises"
-        style={s.tileMain}
-      >
-        <Txt variant="caption" tone="accent" numberOfLines={1}>{muscle}</Txt>
-        <Txt variant="bodyStrong" numberOfLines={2} style={s.flex}>{title}</Txt>
-        <Txt variant="sub" tone="muted" numberOfLines={2} style={s.tileMeta}>{meta}</Txt>
-      </PressableScale>
-      <IconButton icon="play" tone="accent" label={`Start ${title}`} onPress={onStart} style={s.tilePlay} />
     </View>
   );
 }
@@ -114,10 +90,4 @@ const useStyles = makeStyles(c => ({
   rowMain: { flex: 1, minHeight: layout.row, justifyContent: 'center', paddingVertical: space.sm },
   meta: { marginBottom: space.lg },
   none: { paddingVertical: space.md },
-  flex: { flex: 1 },
-  tile: { flexBasis: '47%', flexGrow: 1, minHeight: 148, borderRadius: radius.lg },
-  tileMain: { flex: 1, padding: space.lg, gap: space.xs },
-  tileMeta: { marginRight: minHit + space.xs },
-  // A sibling of the tile's main button, not a child, so a screen reader reaches both
-  tilePlay: { position: 'absolute', right: space.md, bottom: space.md },
 }));

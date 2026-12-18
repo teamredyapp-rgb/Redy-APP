@@ -321,7 +321,7 @@ const useStyles = makeStyles(c => ({
   tickOn: { backgroundColor: c.meterOn },
 
   badge: {
-    width: SET_W, height: SET_W, borderRadius: radius.pill,
+    width: SET_W, minHeight: SET_W, borderRadius: radius.pill,
     backgroundColor: c.panelHi, alignItems: 'center', justifyContent: 'center',
   },
   sides: { flex: 1, gap: space.xs },
@@ -345,7 +345,7 @@ const useStyles = makeStyles(c => ({
 
   rest: {
     flexDirection: 'row', alignItems: 'center', gap: space.xs,
-    height: 28, paddingHorizontal: space.sm, borderRadius: radius.pill, backgroundColor: c.panelHi,
+    minHeight: 28, paddingHorizontal: space.sm, borderRadius: radius.pill, backgroundColor: c.panelHi,
   },
   hint: { flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingLeft: SET_W + COL_GAP },
 

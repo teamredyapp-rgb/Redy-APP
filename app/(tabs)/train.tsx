@@ -1,6 +1,6 @@
 /**
- * Train: start (or resume) a workout, the free kits and your saved workouts as
- * a deck of cards to swipe through, Link Up with friends, your saved workouts,
+ * Train: start (or resume) a workout, swipe through the free kits and saved
+ * workouts as a deck of cards, Link Up with friends, the "My workouts" list,
  * your recent sessions and the programs preview.
  */
 

@@ -12,7 +12,6 @@
  * the same code runs on the UI thread and in a plain Node check.
  */
 
-/** Width of the reference space, in points. */
 export const REF_WIDTH = 393;
 /** Card and deck size in the reference space. */
 export const CARD = { width: 302, height: 384, radius: 31 } as const;
@@ -20,9 +19,9 @@ export const DECK_HEIGHT = 422;
 /** Finger travel, in reference points, that equals one whole step. */
 export const DRAG_SPAN = 404;
 /** A drag can never finish the step by itself: the spring does the rest. */
-export const DRAG_LIMIT = 0.855;
+const DRAG_LIMIT = 0.855;
 /** With one workout there is nothing to swipe to, so it only gives a little. */
-export const DRAG_LIMIT_SINGLE = 0.3;
+const DRAG_LIMIT_SINGLE = 0.3;
 /** Past this point a running step is finished early when a new swipe starts. */
 export const NEARLY_DONE = 0.85;
 /** Natural frequency of the spring (mass 1, stiffness 441, damping 42: no bounce). */
@@ -33,7 +32,7 @@ export const SPRING_W_REDUCED = 46;
 export interface Slot { x: number; y: number; angle: number; scale: number }
 
 /** Resting places of the five cards, far left to far right. Index is slot + 2. */
-export const SLOTS: readonly Slot[] = [
+const SLOTS: readonly Slot[] = [
   { x: -52, y: 13, angle: -10, scale: 0.875 },
   { x: -28, y: 5, angle: -5.4, scale: 0.944 },
   { x: 0, y: 0, angle: 0, scale: 1 },
@@ -53,12 +52,12 @@ export interface Pose {
   z: number;
 }
 
-export function clamp(v: number, lo: number, hi: number): number {
+function clamp(v: number, lo: number, hi: number): number {
   'worklet';
   return Math.min(hi, Math.max(lo, v));
 }
 
-export function smooth(x: number): number {
+function smooth(x: number): number {
   'worklet';
   const u = clamp(x, 0, 1);
   return u * u * (3 - 2 * u);

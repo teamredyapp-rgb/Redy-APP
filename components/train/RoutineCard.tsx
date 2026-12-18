@@ -73,10 +73,10 @@ const LOOK = {
 
 /**
  * Drag the lime handle to the right to start the workout. The handle takes the
- * touch from the first point of movement, so the deck never swipes from here.
+ * touch as soon as it moves sideways, so the deck never swipes from here.
  * A screen reader starts it with a double tap.
  */
-function SlideToStart({ title, onStart }: { title: string; onStart: () => void }) {
+function SlideToStart({ title, onStart, isFront }: { title: string; onStart: () => void; isFront: SharedValue<boolean> }) {
   const { c, scheme } = useTheme();
   const s = useStyles();
   const look = LOOK[scheme];
@@ -86,17 +86,18 @@ function SlideToStart({ title, onStart }: { title: string; onStart: () => void }
   const fired = useSharedValue(false);
 
   const slide = Gesture.Pan()
-    .minDistance(1)
+    .activeOffsetX([-4, 4])
+    .failOffsetY([-8, 8])
     .maxPointers(1)
     .onUpdate((e) => {
-      if (fired.get()) return;
+      if (fired.get() || !isFront.get()) return;
       x.set(Math.min(max, Math.max(0, e.translationX)));
     })
     .onEnd((e) => {
       if (fired.get()) return;
       const far = x.get() >= max * START_AT;
       const flung = e.velocityX > 900 && x.get() > max * 0.35;
-      if (max > 0 && (far || flung)) {
+      if (max > 0 && isFront.get() && (far || flung)) {
         fired.set(true);
         // To the end, then back to the left once the workout screen has covered it
         // (or the "replace the workout in progress?" prompt was dismissed)
@@ -132,7 +133,7 @@ function SlideToStart({ title, onStart }: { title: string; onStart: () => void }
         accessibilityLabel={`Start ${title}`}
         accessibilityHint="Slide the handle to the right to start"
         accessibilityActions={[{ name: 'activate' }]}
-        onAccessibilityAction={e => { if (e.nativeEvent.actionName === 'activate') onStart(); }}
+        onAccessibilityAction={e => { if (e.nativeEvent.actionName === 'activate' && isFront.get()) onStart(); }}
         style={[s.track, { backgroundColor: look.track, borderColor: look.trackRim }]}
       >
         <Animated.View style={[s.fill, { backgroundColor: c.accent }, fillStyle]} />
@@ -153,11 +154,13 @@ function SlideToStart({ title, onStart }: { title: string; onStart: () => void }
 // ─── Card ──────────────────────────────────────────────────────────────────────
 
 export function RoutineCard({
-  routine, pose, scale, left, top, width, height, radius, active, position, onStep,
+  routine, pose, isFront, scale, left, top, width, height, radius, active, position, onStep,
 }: {
   routine: DeckRoutine;
   /** Where the deck wants this card right now, in reference points. */
   pose: SharedValue<Pose>;
+  /** `active` as the UI thread sees it: in front, with the deck at rest. */
+  isFront: SharedValue<boolean>;
   /** Deck width / 393. */
   scale: number;
   /** Where the card rests inside the deck: its centred, upright place. */
@@ -196,7 +199,6 @@ export function RoutineCard({
     };
   });
   const contentStyle = useAnimatedStyle(() => ({ opacity: pose.get().content }));
-  // Cards behind the front one sit a little darker
   const dimStyle = useAnimatedStyle(() => ({ opacity: look.rearDim * (1 - pose.get().content) }));
   const sheenStyle = useAnimatedStyle(() => ({ transform: [{ translateX: -0.42 * pose.get().x * scale }] }));
 
@@ -208,7 +210,6 @@ export function RoutineCard({
       pointerEvents={active ? 'box-none' : 'none'}
       style={[s.card, { left, top, width, height, borderRadius: radius, boxShadow: look.shadow }, cardStyle]}
     >
-      {/* The surface */}
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: 'hidden' }]}>
         {glassOn && active && (
           <BlurView tint={scheme === 'dark' ? 'dark' : 'light'} intensity={BLUR} style={[StyleSheet.absoluteFill, { borderRadius: radius }]} />
@@ -254,7 +255,7 @@ export function RoutineCard({
         </View>
 
         <Pressable
-          onPress={routine.onOpen}
+          onPress={() => { if (isFront.get()) routine.onOpen(); }}
           accessibilityRole="adjustable"
           accessibilityLabel={`${routine.title}. ${routine.kind}, ${routine.meta}. Workout ${position}`}
           accessibilityHint="Opens the full exercise list. Swipe up or down for another workout."
@@ -297,7 +298,7 @@ export function RoutineCard({
           ))}
         </ScrollView>
 
-        <SlideToStart title={routine.title} onStart={routine.onStart} />
+        <SlideToStart title={routine.title} onStart={routine.onStart} isFront={isFront} />
       </Animated.View>
     </Animated.View>
   );

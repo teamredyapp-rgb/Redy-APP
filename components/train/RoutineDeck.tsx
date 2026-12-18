@@ -22,12 +22,14 @@ import {
   useAnimatedReaction,
   useDerivedValue,
   useFrameCallback,
+  useReducedMotion,
   useSharedValue,
   type SharedValue,
 } from 'react-native-reanimated';
 import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 
-import { haptic, layout, makeStyles, space } from '@/theme';
+import { previewMotionMode } from '@/lib/devShortcuts';
+import { haptic, layout, makeStyles, minHit, space } from '@/theme';
 import {
   CARD,
   DECK_HEIGHT,
@@ -47,7 +49,6 @@ import {
   springStep,
 } from './deckMotion';
 import { CARD_PAD, RoutineCard, TRACK_HEIGHT, type DeckRoutine } from './RoutineCard';
-import { useReducedDeckMotion } from './useReducedDeckMotion';
 
 export type { DeckRoutine } from './RoutineCard';
 
@@ -67,9 +68,10 @@ function DeckCard({
   first: SharedValue<number>;
   p: SharedValue<number>;
   reduced: boolean;
-} & Omit<React.ComponentProps<typeof RoutineCard>, 'pose'>) {
+} & Omit<React.ComponentProps<typeof RoutineCard>, 'pose' | 'isFront'>) {
   const pose = useDerivedValue(() => cardPose(mod(view - first.get(), count), count, p.get(), reduced));
-  return <RoutineCard pose={pose} {...card} />;
+  const isFront = useDerivedValue(() => mod(view - first.get(), count) === 0 && p.get() === 0);
+  return <RoutineCard pose={pose} isFront={isFront} {...card} />;
 }
 
 // ─── The deck ──────────────────────────────────────────────────────────────────
@@ -107,7 +109,6 @@ function Deck({
   const springing = useSharedValue(false);
   const dragging = useSharedValue(false);
   const idleMs = useSharedValue(0);
-  // One swipe
   const downX = useSharedValue(0);
   const fromSlider = useSharedValue(false);
   const startP = useSharedValue(0);
@@ -183,15 +184,13 @@ function Deck({
     }
     goal.set(direction);
     springing.set(true);
-  }, [commit, count, dragging, goal, idleMs, p, springing]);
+    scheduleOnRN(wake);
+  }, [commit, count, dragging, goal, idleMs, p, springing, wake]);
 
-  const step = useCallback((direction: number) => {
-    wake();
-    scheduleOnUI(stepTo, direction);
-  }, [stepTo, wake]);
+  const step = useCallback((direction: number) => scheduleOnUI(stepTo, direction), [stepTo]);
 
   // ── The swipe ────────────────────────────────────────────────────────────────
-  // The slider owns every touch that lands on its track, start to finish
+  // The deck never swipes from a touch that starts on the slider's track
   const track = {
     left: cardLeft + CARD_PAD,
     right: cardLeft + cardW - CARD_PAD,
@@ -256,7 +255,7 @@ function Deck({
   // ── Draw ─────────────────────────────────────────────────────────────────────
   const total = routines.length;
   const position = `${index + 1} of ${total}`;
-  const edge = { top: cardTop + space.md, height: cardH - space.md * 2, width: Math.max(0, cardLeft - 2) };
+  const edge = { top: cardTop + space.md, height: cardH - space.md * 2, width: Math.max(minHit, cardLeft - 2) };
 
   return (
     <GestureDetector gesture={swipe}>
@@ -316,7 +315,9 @@ function Deck({
 
 export function RoutineDeck({ routines }: { routines: DeckRoutine[] }) {
   const s = useStyles();
-  const reduced = useReducedDeckMotion();
+  const system = useReducedMotion();
+  const mode = previewMotionMode();
+  const reduced = mode === 'system' ? system : mode === 'reduce';
   const [activeId, setActiveId] = useState<string | null>(null);
 
   const total = routines.length;

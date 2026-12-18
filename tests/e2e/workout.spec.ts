@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openPhone } from './phone';
+import { openPhone, phone } from './phone';
 
 test('edit a set, leave, resume, finish once and undo or commit history deletion', async ({ page }) => {
   const { app, button, input, check, log, resume, reload } = await openPhone(page);
@@ -269,4 +269,35 @@ test('with no signal a set survives a reload, the save fails, and Try again onli
   expect(rows[0].sets_detail[0].sets.map((set: { reps: string }) => set.reps)).toEqual(['8', '2']);
   await reload();
   await expect(button('Rail Press')).toHaveCount(1);
+});
+
+test('a closed tab keeps the last edit for the next tab, and it saves once', async ({ page }) => {
+  const first = await openPhone(page);
+  const saved = async () => (await first.db.from('workout_logs').select('sets_detail').eq('user_id', first.id)
+    .throwOnError()).data ?? [];
+  await first.log();
+  await first.check('Set 1 done').click();
+  await first.input('Set 1 reps').fill('11');
+  const context = page.context();
+  await page.close(); // no unload handlers run, like a killed tab
+
+  const next = phone(await context.newPage());
+  await next.page.goto('/phone.html');
+  await next.ready();
+  await next.train();
+  await next.resume.click();
+  await expect(next.input('Workout name')).toHaveValue('Rail Press');
+  await expect(next.input('Set 1 reps')).toHaveValue('11');
+  await expect(next.check('Log set 1')).toBeVisible();
+  expect(await saved()).toHaveLength(0); // the draft lives on the device only
+
+  await next.check('Log set 1').click();
+  await next.button('Finish and save workout').click();
+  await next.button('Save and finish').click();
+  await expect(next.app.getByText('Workout complete', { exact: true })).toBeVisible();
+  await next.button('Done').click();
+  await expect(next.button('Rail Press')).toHaveCount(1);
+  const rows = await saved();
+  expect(rows).toHaveLength(1);
+  expect(rows[0].sets_detail[0].sets.map((set: { reps: string }) => set.reps)).toEqual(['11']);
 });

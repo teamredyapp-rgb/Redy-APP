@@ -138,6 +138,18 @@ export async function upsertProfile(
   if (error) throw error;
 }
 
+/**
+ * Every log row points at a profile, but only onboarding writes one. If that
+ * background save failed, the account has none and every save fails. Create an
+ * empty one if it is missing; an existing profile is left as it is.
+ */
+export async function ensureProfile(userId: string): Promise<void> {
+  const { error } = await supabase
+    .from('profiles')
+    .upsert({ id: userId }, { onConflict: 'id', ignoreDuplicates: true });
+  if (error) throw error;
+}
+
 export async function insertWorkoutLog(
   log: Omit<WorkoutLog, 'logged_at'>,
 ): Promise<void> {

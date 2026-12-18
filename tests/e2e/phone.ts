@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 
 const api = 'http://127.0.0.1:54321';
 
-export async function openPhone(page: Page) {
+export async function openPhone(page: Page, { profile = true } = {}) {
   const key = process.env.LOCAL_ANON_KEY;
   if (!key) throw new Error('Use npm run test:e2e to start disposable Supabase');
 
@@ -12,9 +12,14 @@ export async function openPhone(page: Page) {
   const { data, error } = await db.auth.signUp(credentials);
   if (error || !data.session) throw error ?? new Error('Missing local session');
   const id = data.session.user.id;
-  await db.from('profiles').insert({
-    id, username: 'Runner', goal: 'muscle', activity_level: 'moderate',
-  }).throwOnError();
+  if (profile) {
+    await db.from('profiles').insert({
+      id, username: 'Runner', goal: 'muscle', activity_level: 'moderate',
+    }).throwOnError();
+  } else {
+    // A phone that finished onboarding, but whose profile save never reached the server.
+    await page.addInitScript(key => localStorage.setItem(key, 'true'), 'onboardingComplete_' + id);
+  }
 
   // Keep the app's normal client and auth flow. Only Metro and local Auth/REST
   // can receive requests, even if the app's default deployment changes.

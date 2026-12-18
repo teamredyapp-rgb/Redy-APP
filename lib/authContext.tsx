@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { Session } from '@supabase/supabase-js';
+import { ensureProfile } from './database';
 import { supabase } from './supabase';
 
 interface AuthContextValue {
@@ -31,8 +32,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => subscription.unsubscribe();
   }, []);
 
+  const userId = session?.user?.id ?? null;
+  // Saves need a profile row; this one is only missing if onboarding's save failed.
+  useEffect(() => {
+    if (userId) ensureProfile(userId).catch(() => {});
+  }, [userId]);
+
   return (
-    <AuthContext.Provider value={{ session, userId: session?.user?.id ?? null, loading }}>
+    <AuthContext.Provider value={{ session, userId, loading }}>
       {children}
     </AuthContext.Provider>
   );

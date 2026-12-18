@@ -181,3 +181,15 @@ test('history shows last night and a short duration, then commits deletion acros
   await reload();
   await expect(session).toHaveCount(0);
 });
+
+test('an account with no profile can still save a workout', async ({ page }) => {
+  const { app, button, log, reload } = await openPhone(page, { profile: false });
+  await log();
+  await button('Finish and save workout').click();
+  await button('Save and finish').click();
+  await expect(app.getByText('Workout complete', { exact: true })).toBeVisible();
+  await button('Done').click();
+  await expect(button('Rail Press')).toHaveCount(1);
+  await reload();
+  await expect(button('Rail Press')).toHaveCount(1);
+});

@@ -68,7 +68,7 @@ export async function exportMyData(userId: string, email: string | undefined): P
   const file = new File(Paths.cache, 'redy-data.json');
   try {
     file.create({ overwrite: true });
-    file.write(JSON.stringify(out, null, 2));
+    await file.write(JSON.stringify(out, null, 2));
     await Sharing.shareAsync(file.uri, { mimeType: 'application/json', UTI: 'public.json', dialogTitle: 'My Redy data' });
   } finally {
     // Android may still be reading the file when this returns; the cache is cleared by the system

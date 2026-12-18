@@ -7,7 +7,7 @@
  */
 
 import { router } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, ScrollView, Share, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -47,7 +47,7 @@ export function LinkUpLobby({ userId, sid, code, pendingJoin }: {
   const insets = useSafeAreaInsets();
   const [flash, showFlash] = useFlash();
 
-  const { session, members, cards, loading, error } = useLinkUpLive(sid, userId);
+  const { session, members, cards, loading, error, refresh } = useLinkUpLive(sid, userId);
   const { loadTemplate, startWorkout, confirmStartNew, isActive } = useWorkout();
 
   const isHost = session?.host_id === userId;
@@ -140,6 +140,13 @@ export function LinkUpLobby({ userId, sid, code, pendingJoin }: {
     [friends, members],
   );
 
+  // Drop the blocked person from the invite list, and leave a lobby you don't host
+  const onBlocked = useCallback((id: string) => {
+    setFriends(list => list.filter(f => f.id !== id));
+    if (isHost) refresh();
+    else setActiveLinkUp(null);
+  }, [isHost, refresh]);
+
   if (loading && !session) return <LoadingState label={`Opening your ${LINKUP_NAME}`} />;
 
   const canStart = members.length >= 2;
@@ -147,7 +154,7 @@ export function LinkUpLobby({ userId, sid, code, pendingJoin }: {
   return (
     <View style={s.flex}>
       <FlashDock flash={flash} />
-      <SafetySheet target={safetyTarget} onClose={() => setSafetyTarget(null)} />
+      <SafetySheet target={safetyTarget} onClose={() => setSafetyTarget(null)} onBlocked={onBlocked} />
       <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
         {!!pendingJoin && pendingJoin !== code && (
           <Panel style={s.listPanel}>

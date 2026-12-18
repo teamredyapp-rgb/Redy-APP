@@ -62,7 +62,7 @@ BEGIN
    WHERE (from_id = me AND to_id = target) OR (from_id = target AND to_id = me);
   DELETE FROM linkup_members m
    USING linkup_sessions s
-   WHERE s.id = m.session_id AND s.status <> 'ended'
+   WHERE s.id = m.session_id AND s.status = 'lobby'
      AND m.user_id = CASE WHEN s.host_id = me THEN target ELSE me END
      AND EXISTS (SELECT 1 FROM linkup_members x WHERE x.session_id = s.id AND x.user_id = me)
      AND EXISTS (SELECT 1 FROM linkup_members y WHERE y.session_id = s.id AND y.user_id = target);

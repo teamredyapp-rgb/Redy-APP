@@ -133,7 +133,7 @@ export default function OnboardingScreen() {
 
   const blocked = blocker(step, form);
   const typedAge = form.age.trim();
-  const underAge = step === 1 && /^\d{2,3}$/.test(typedAge) && Number(typedAge) < AGE_MIN;
+  const underAge = step === 1 && /^\d{1,3}$/.test(typedAge) && Number(typedAge) < AGE_MIN;
 
   function removeUnderAgeAccount() {
     Alert.alert('Delete this account?', `Redy is for people ${AGE_MIN} and older. This permanently deletes the account you just made.`, [

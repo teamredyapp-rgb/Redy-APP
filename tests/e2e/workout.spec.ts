@@ -144,13 +144,13 @@ test('a saved summary never resumes as a draft after reload', async ({ page }) =
 });
 
 test('retry after a lost save response produces one session', async ({ page }) => {
-  const { app, button, log, writes, reload } = await openPhone(page);
+  const { app, button, log, net, reload } = await openPhone(page);
   await log();
-  writes.loseNextReply = true;
+  net.loseNextReply = true;
   await button('Finish and save workout').click();
   await button('Save and finish').click();
   await expect(app.getByText("Couldn't save your workout")).toBeVisible();
-  expect(writes.loseNextReply).toBe(false);
+  expect(net.loseNextReply).toBe(false);
   await button('Try again').click();
   await expect(app.getByText('Workout complete', { exact: true })).toBeVisible();
   await button('Done').click();

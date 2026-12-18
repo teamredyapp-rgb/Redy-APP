@@ -233,3 +233,40 @@ test('a finished workout can be saved to My workouts and started again', async (
   await expect(input('Set 1 weight in pounds')).toBeVisible();
   await expect(app.getByText('Last time 95 lbs × 8')).toBeVisible();
 });
+
+test('with no signal a set survives a reload, the save fails, and Try again online saves once', async ({ page }) => {
+  const { app, button, input, check, log, net, db, id, ready, reload, resume } = await openPhone(page);
+  const saved = async () => (await db.from('workout_logs').select('total_volume, sets_detail').eq('user_id', id)
+    .throwOnError()).data ?? [];
+  await log();
+
+  net.offline = true;
+  await button('Add a set to Bench Press').click();
+  await input('Set 2 reps').fill('2');
+  await check('Log set 2').click();
+  await expect(app.getByText('950 lbs', { exact: true })).toBeVisible();
+  await page.reload();
+  await ready();
+  await app.getByRole('tab', { name: 'Train' }).click();
+  await resume.click();
+  await expect(input('Set 2 reps')).toHaveValue('2');
+  await expect(check('Set 2 done')).toBeVisible();
+  await expect(app.getByText('950 lbs', { exact: true })).toBeVisible();
+
+  await button('Finish and save workout').click();
+  await button('Save and finish').click();
+  await expect(app.getByText("Couldn't save your workout")).toBeVisible();
+  expect(await saved()).toHaveLength(0);
+
+  net.offline = false;
+  await button('Try again').click();
+  await expect(app.getByText('Workout complete', { exact: true })).toBeVisible();
+  await button('Done').click();
+  await expect(button('Rail Press')).toHaveCount(1);
+  const rows = await saved();
+  expect(rows).toHaveLength(1);
+  expect(Number(rows[0].total_volume)).toBe(950);
+  expect(rows[0].sets_detail[0].sets.map((set: { reps: string }) => set.reps)).toEqual(['8', '2']);
+  await reload();
+  await expect(button('Rail Press')).toHaveCount(1);
+});

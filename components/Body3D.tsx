@@ -1,6 +1,7 @@
 /* eslint-disable react/no-unknown-property -- three.js elements take their own props */
 import { Canvas, useFrame, useLoader } from '@react-three/fiber';
 import { Asset } from 'expo-asset';
+import { useIsFocused } from 'expo-router';
 import { Component, Suspense, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
 import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -167,6 +168,8 @@ export function Body3D({ muscle, secondary }: Props) {
   const { c, scheme } = useTheme();
   const window = useWindowDimensions();
   const reduceMotion = useReducedMotion();
+  // A screen pushed on top keeps this one mounted: stop drawing while it can't be seen
+  const focused = useIsFocused();
   const spin = useRef<Spin>({ y: 0, touched: false });
 
   const shades = useMemo(() => {
@@ -199,7 +202,7 @@ export function Body3D({ muscle, secondary }: Props) {
         >
           {/* The canvas takes no touches itself, so the drag above gets them all */}
           <View style={styles.canvas}>
-            <Canvas flat camera={{ position: [0, 0, 5], fov: 28 }}>
+            <Canvas flat frameloop={focused ? 'always' : 'never'} camera={{ position: [0, 0, 5], fov: 28 }}>
               {/* Little flat light, so the shadows between the muscles show: a key from above, a soft fill, two rims */}
               <ambientLight intensity={0.5} />
               <directionalLight position={[1.5, 4, 3]} intensity={2} />

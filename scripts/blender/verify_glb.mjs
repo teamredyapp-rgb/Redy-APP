@@ -5,7 +5,7 @@
 import { readFileSync, statSync } from 'node:fs';
 
 import { EXERCISES } from '../../constants/exercises.ts';
-import { MESH_NAMES, musclesFor } from '../../constants/muscleMap.ts';
+import { MESH_NAMES, MUSCLE_MESHES, musclesFor } from '../../constants/muscleMap.ts';
 
 const path = process.argv[2] ?? 'assets/models/body.glb';
 const file = readFileSync(path);
@@ -63,6 +63,11 @@ for (const e of EXERCISES) {
   const lost = [...primary, ...dim].filter(n => !names.includes(n));
   if (lost.length) fail(`${e.name}: lights meshes that are not in the model: ${lost.join(', ')}`);
   if (primary.size === 0) noGlow.push(e.name);
+  // A label the map does not know lights nothing, the same as a deliberate [] entry, so name it here.
+  // The separator is the middle dot musclesFor splits on.
+  for (const label of e.secondary.split('·').map(l => l.trim()).filter(Boolean)) {
+    if (!(label in MUSCLE_MESHES)) fail(`${e.name}: secondary "${label}" is not in MUSCLE_MESHES`);
+  }
 }
 if (noGlow.length) fail(`exercises with no primary muscle mapped: ${noGlow.join(', ')}`);
 

@@ -23,8 +23,12 @@ out, view = args[0], float(args[1])
 u0, u1, y0, y1 = (float(v) for v in args[2:6])
 px = 1000
 tmp = os.path.abspath(out) + '.tmp.png'
-r = subprocess.run([BLENDER, '-b', '--factory-startup', '-P', os.path.join(HERE, 'preview.py'), '--', tmp, str(view), str(u0), str(u1), str(y0), str(y1), str(px)],
+r = subprocess.run([BLENDER, '-b', '--factory-startup', '--python-exit-code', '1', '-P', os.path.join(HERE, 'preview.py'), '--', tmp, str(view), str(u0), str(u1), str(y0), str(y1), str(px)],
                    capture_output=True, text=True)
+if r.returncode != 0 or not os.path.exists(tmp):
+    # The render failed: show all of Blender's output, not only the filtered lines
+    print(r.stdout + r.stderr)
+    sys.exit(1)
 for line in (r.stdout + r.stderr).splitlines():
     if any(k in line for k in ('WARN', 'Error', 'File "')):
         print(line)

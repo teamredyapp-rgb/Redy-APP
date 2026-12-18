@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { KeyboardDoneBar } from '@/components/KeyboardDoneBar';
 import { LinkUpBar, PartnerToast } from '@/components/LinkUpBar';
+import { hasDetailPage } from '@/components/train/format';
 import { EmptyState, LoadingState, Screen } from '@/components/ui/Screen';
 import { useUndoToast } from '@/components/ui/UndoToast';
 import { ActionBar } from '@/components/workout/ActionBar';
@@ -248,6 +249,18 @@ export default function WorkoutScreen() {
 
   const exSheetLive = visible.find(e => e.uid === exSheet?.uid);
 
+  // A ref, not state: two taps handled before a re-render would both pass a state check and open it twice
+  const openingInfo = useRef(false);
+  const openInfo = (id: string) => {
+    if (openingInfo.current) return;
+    openingInfo.current = true;
+    setExSheetOpen(false);
+    setTimeout(() => {
+      openingInfo.current = false;
+      router.push({ pathname: '/exercise/[id]', params: { id } });
+    }, SHEET_CLOSE_MS);
+  };
+
   // ── Exercise picker ────────────────────────────────────────────────────────
   const openPicker = () => {
     Keyboard.dismiss();
@@ -480,6 +493,7 @@ export default function WorkoutScreen() {
           name={exSheet.name}
           setCount={exSheetLive?.sets.length ?? exSheet.setCount}
           unilateral={exSheetLive ? !!exSheetLive.unilateral : exSheet.unilateral}
+          onInfo={exSheetLive && hasDetailPage(exSheetLive.exId) ? () => openInfo(exSheetLive.exId) : undefined}
           onToggleUnilateral={() => toggleUnilateral(exSheet.uid)}
           onRemove={removeFromSheet}
         />

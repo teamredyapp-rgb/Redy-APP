@@ -1,0 +1,34 @@
+{
+ "swells": [
+  {"name": "shoulder blade mass", "view": 180, "part": "body", "r": 110, "amount": 4, "points": [[-0.08, 1.36], [-0.12, 1.34], [-0.15, 1.32]]},
+  {"name": "upper back dome", "view": 180, "part": "body", "r": 100, "amount": 4, "points": [[-0.1, 1.42], [-0.11, 1.33], [-0.11, 1.25]]},
+  {"name": "lat", "view": 180, "part": "body", "r": 90, "amount": 13, "points": [[-0.155, 1.28], [-0.12, 1.23], [-0.09, 1.2]]},
+  {"name": "lat wing", "view": 110, "part": "body", "r": 60, "amount": 4, "points": [[0.02, 1.28], [0.01, 1.21]]},
+  {"name": "trap", "view": 180, "part": "body", "r": 100, "amount": 8, "points": [[0, 1.47], [0, 1.34]]},
+  {"name": "erector", "view": 180, "part": "body", "r": 60, "amount": 4, "points": [[0, 1.16], [0, 1.03]]},
+  {"name": "mid back", "view": 180, "part": "body", "r": 70, "amount": 4, "points": [[0, 1.27], [0, 1.17]]},
+  {"name": "sacrum", "view": 180, "part": "body", "r": 40, "amount": 4, "points": [[0, 1.03], [0, 0.96]]},
+  {"name": "waist roll", "view": 150, "part": "body", "r": 45, "amount": 3, "points": [[-0.09, 1.09], [-0.05, 1.08]]},
+  {"name": "glute side", "view": 115, "part": "body", "r": 60, "amount": 3, "points": [[-0.03, 0.97], [-0.02, 0.9]]},
+  {"name": "erector columns", "view": 180, "part": "body", "r": 34, "amount": 4, "points": [[-0.035, 1.14], [-0.03, 1.05]]},
+  {"name": "neck side", "view": 90, "part": "body", "r": 45, "amount": 4, "points": [[0.01, 1.6], [0.015, 1.565]]}
+ ],
+ "forms": [
+  {"name": "middle trapezius and rhomboids", "view": 180, "part": "body", "bulge": 3, "blend": 20, "fade": [0.05, 0.06], "points": [[-0.05, 1.47, 80], [-0.06, 1.38, 88], [-0.045, 1.28, 75]]},
+  {"name": "infraspinatus and teres", "view": 180, "part": "body", "bulge": 3, "blend": 16, "fade": [0.03, 0.03], "points": [[-0.09, 1.345, 85], [-0.135, 1.335, 88], [-0.175, 1.335, 65]]},
+  {"name": "latissimus", "view": 180, "part": "body", "bulge": 7, "blend": 12, "fade": [0.04, 0.07], "points": [[-0.178, 1.33, 55], [-0.16, 1.26, 80], [-0.12, 1.2, 90], [-0.08, 1.17, 70], [-0.05, 1.165, 55]]},
+  {"name": "erector", "view": 180, "part": "body", "bulge": 3, "blend": 14, "fade": [0.04, 0.05], "points": [[-0.035, 1.2, 45], [-0.04, 1.1, 50], [-0.032, 1.0, 40]]},
+  {"name": "gluteus maximus", "view": 180, "part": "body", "bulge": 4, "blend": 12, "fade": [0.03, 0.03], "points": [[-0.05, 0.975, 70], [-0.09, 0.935, 88], [-0.12, 0.9, 78], [-0.13, 0.875, 50]]}
+ ],
+ "cuts": [
+  {"name": "spine", "view": 180, "width": 12, "depth": 0.05, "hold": 0.09, "fade": [0.12, 0.06], "points": [[0, 1.52], [0, 1.42], [0, 1.3], [0, 1.15], [0, 1.0]]},
+  {"name": "trap edge", "view": 180, "part": "body", "width": 9, "depth": 0.3, "hold": 0.16, "fade": [0.08, 0.03], "points": [[-0.16, 1.43], [-0.135, 1.415], [-0.108, 1.39], [-0.09, 1.355], [-0.072, 1.31], [-0.05, 1.255], [-0.028, 1.2], [-0.01, 1.16]]},
+  {"name": "shoulder blade lobe", "view": 180, "part": "body", "width": 10, "depth": 0.3, "hold": 0.19, "fade": [0.08, 0.03], "points": [[-0.078, 1.35], [-0.088, 1.318], [-0.12, 1.298], [-0.155, 1.297], [-0.185, 1.318], [-0.2, 1.35]]},
+  {"name": "lat lower edge", "view": 180, "part": "body", "width": 5, "depth": 0.4, "hold": 0.36, "fade": [0.05, 0.02], "points": [[-0.035, 1.178], [-0.055, 1.16], [-0.085, 1.146], [-0.12, 1.15], [-0.14, 1.168]]},
+  {"name": "oblique edge", "view": 180, "part": "body", "width": 5, "depth": 0.8, "hold": 0.42, "fade": [0.01, 0.05], "points": [[-0.142, 1.172], [-0.125, 1.135], [-0.095, 1.105], [-0.07, 1.085]]},
+  {"name": "hip crest", "view": 160, "part": "body", "width": 7, "depth": 0.6, "hold": 0.34, "fade": [0.02, 0.06], "points": [[-0.15, 1.045], [-0.12, 1.05], [-0.085, 1.045], [-0.05, 1.03]]},
+  {"name": "cleft", "view": 180, "width": 3, "depth": 3, "hold": 0.55, "fade": [0.07, 0], "points": [[0, 0.99], [0, 0.92], [0, 0.855]]},
+  {"name": "glute crease", "view": 180, "part": "body", "width": 3, "depth": 2.5, "hold": 0.75, "fade": [0, 0.04], "points": [[-0.004, 0.85], [-0.035, 0.832], [-0.08, 0.822], [-0.12, 0.824], [-0.155, 0.838]]},
+  {"name": "erector | lat tendon sheet", "view": 180, "part": "body", "width": 6, "depth": 0.3, "hold": 0.2, "fade": [0.04, 0.05], "points": [[-0.072, 1.14], [-0.058, 1.09], [-0.035, 1.035], [-0.015, 0.995]]}
+ ]
+}

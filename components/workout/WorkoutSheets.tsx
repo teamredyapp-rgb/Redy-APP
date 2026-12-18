@@ -1,13 +1,13 @@
 /**
  * The logger's bottom sheets: a set's type and delete, an exercise's options
- * (left / right, remove) and what reps in reserve means. Destructive actions
+ * (its info page, left / right, remove) and what reps in reserve means. Destructive actions
  * are last, red, and undoable from the toast once the sheet has closed.
  */
 
 import { Ionicons } from '@expo/vector-icons';
 import { Switch, View } from 'react-native';
 
-import { PressableScale, SectionLabel, Txt, type IconName } from '@/components/ui';
+import { ListRow, PressableScale, SectionLabel, Txt, type IconName } from '@/components/ui';
 import { Sheet } from '@/components/ui/Sheet';
 import type { SetType } from '@/lib/workoutContext';
 import { layout, makeStyles, minHit, radius, space, useTheme } from '@/theme';
@@ -93,13 +93,15 @@ export function SetSheet({
 // ─── Exercise options ──────────────────────────────────────────────────────────
 
 export function ExerciseSheet({
-  visible, onClose, name, setCount, unilateral, onToggleUnilateral, onRemove,
+  visible, onClose, name, setCount, unilateral, onInfo, onToggleUnilateral, onRemove,
 }: {
   visible: boolean;
   onClose: () => void;
   name: string;
   setCount: number;
   unilateral: boolean;
+  /** Missing for custom exercises: they have no detail page. */
+  onInfo?: () => void;
   onToggleUnilateral: () => void;
   onRemove: () => void;
 }) {
@@ -107,6 +109,14 @@ export function ExerciseSheet({
   const s = useStyles();
   return (
     <Sheet visible={visible} onClose={onClose} title={name}>
+      {onInfo && (
+        <ListRow
+          icon="information-circle-outline"
+          title="Muscles and tips"
+          sub="What it works, its level and coaching tips"
+          onPress={onInfo}
+        />
+      )}
       <PressableScale
         onPress={onToggleUnilateral}
         accessibilityRole="switch"

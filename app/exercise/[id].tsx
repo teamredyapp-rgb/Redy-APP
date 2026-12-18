@@ -10,7 +10,7 @@ import { useState } from 'react';
 import { AccessibilityInfo, ScrollView, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
-import { MiniBody } from '@/components/MiniBody';
+import { Body3D } from '@/components/Body3D';
 import { ActionButton } from '@/components/train/ActionButton';
 import { Panel, SectionLabel, Txt } from '@/components/ui';
 import { EmptyState, Screen, ScreenHeader } from '@/components/ui/Screen';
@@ -79,8 +79,8 @@ export default function ExerciseDetailScreen() {
 
       <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
         <View style={s.hero}>
-          <MiniBody muscle={exercise.muscle} size="large" />
-          <Txt variant="title" accessibilityRole="header" style={s.flex}>{exercise.name}</Txt>
+          <Txt variant="title" accessibilityRole="header">{exercise.name}</Txt>
+          <Body3D muscle={exercise.muscle} secondary={exercise.secondary} />
         </View>
 
         <Panel style={s.listPanel}>
@@ -135,7 +135,7 @@ const useStyles = makeStyles(c => ({
   flex: { flex: 1 },
   notFound: { flex: 1, justifyContent: 'center', paddingHorizontal: layout.screenPad },
   content: { paddingHorizontal: layout.screenPad, paddingTop: space.sm, paddingBottom: space.xxl, gap: space.xl },
-  hero: { flexDirection: 'row', alignItems: 'center', gap: space.xl },
+  hero: { gap: space.sm },
   listPanel: { paddingVertical: space.xs },
   label: { marginBottom: space.md },
   divider: { borderTopWidth: 1, borderTopColor: c.line },

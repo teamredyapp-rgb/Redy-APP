@@ -1,0 +1,53 @@
+{
+ "swells": [
+  {"name": "thigh back outer", "view": 150, "part": "body", "r": 45, "amount": 4, "points": [[-0.165, 0.72], [-0.17, 0.65]]},
+  {"name": "thigh inner", "view": 200, "part": "body", "r": 50, "amount": 1, "points": [[-0.04, 0.8], [-0.03, 0.72]]},
+  {"name": "outer sweep", "view": 90, "part": "body", "r": 70, "amount": 3, "points": [[0, 0.8], [0, 0.72]]},
+  {"name": "teardrop", "view": 0, "part": "body", "r": 60, "amount": 6, "points": [[0.095, 0.68], [0.1, 0.63]]},
+  {"name": "rectus", "view": 0, "part": "body", "r": 45, "amount": 4, "points": [[0.128, 0.86], [0.13, 0.76]]},
+  {"name": "hamstrings", "view": 180, "part": "body", "r": 60, "amount": 4, "points": [[-0.11, 0.76], [-0.12, 0.66]]},
+  {"name": "calf inner", "view": 180, "part": "body", "r": 55, "amount": 2, "points": [[-0.115, 0.43], [-0.115, 0.375]]},
+  {"name": "ankle in", "view": 0, "part": "body", "r": 22, "amount": 6, "points": [[0.152, 0.142]]},
+  {"name": "ankle out", "view": 0, "part": "body", "r": 22, "amount": 6, "points": [[0.218, 0.135]]},
+  {"name": "calf outer", "view": 180, "part": "body", "r": 55, "amount": 2, "points": [[-0.2, 0.42], [-0.2, 0.36]]},
+  {"name": "inner knee tendons", "view": 180, "part": "body", "r": 28, "amount": 2, "points": [[-0.092, 0.535], [-0.095, 0.5]]},
+  {"name": "knee hollow", "view": 180, "part": "body", "r": 30, "amount": -2.5, "points": [[-0.145, 0.545]]},
+  {"name": "tibialis anterior", "view": 0, "part": "body", "r": 24, "amount": 1.5, "points": [[0.182, 0.49], [0.186, 0.42], [0.186, 0.37]]}
+ ],
+ "forms": [
+  {"name": "rectus femoris", "view": 0, "part": "body", "bulge": 5, "blend": 8, "fade": [0.06, 0.05], "points": [[0.125, 0.93, 30], [0.135, 0.85, 42], [0.14, 0.77, 44], [0.145, 0.7, 34], [0.15, 0.65, 20]]},
+  {"name": "vastus lateralis", "view": 90, "part": "body", "bulge": 3, "blend": 9, "fade": [0.06, 0.05], "points": [[-0.02, 0.87, 34], [-0.03, 0.8, 50], [-0.035, 0.73, 48], [-0.04, 0.68, 32]]},
+  {"name": "vastus medialis", "view": 0, "part": "body", "bulge": 5, "blend": 8, "fade": [0.04, 0.03], "points": [[0.09, 0.72, 26], [0.098, 0.67, 36], [0.11, 0.625, 30], [0.125, 0.6, 18]]},
+  {"name": "kneecap", "view": 0, "part": "body", "bulge": 3, "blend": 7, "fade": [0.02, 0.02], "points": [[0.149, 0.605, 30], [0.15, 0.578, 40], [0.152, 0.55, 26]]},
+  {"name": "biceps femoris", "view": 180, "part": "body", "bulge": 11, "blend": 9, "fade": [0.08, 0.08], "points": [[-0.117, 0.812, 42], [-0.137, 0.77, 52], [-0.158, 0.71, 56], [-0.175, 0.635, 40], [-0.185, 0.575, 22]]},
+  {"name": "semitendinosus", "view": 180, "part": "body", "bulge": 11, "blend": 9, "fade": [0.08, 0.08], "points": [[-0.082, 0.81, 42], [-0.089, 0.765, 50], [-0.098, 0.69, 54], [-0.11, 0.615, 42], [-0.12, 0.55, 24]]},
+  {"name": "calf medial head", "view": 180, "part": "body", "bulge": 7, "blend": 12, "fade": [0.04, 0.04], "points": [[-0.132, 0.5, 20], [-0.127, 0.45, 38], [-0.126, 0.405, 44], [-0.135, 0.35, 30], [-0.138, 0.31, 12]]},
+  {"name": "calf lateral head", "view": 180, "part": "body", "bulge": 6, "blend": 14, "fade": [0.04, 0.04], "points": [[-0.188, 0.5, 22], [-0.195, 0.45, 40], [-0.198, 0.405, 42], [-0.193, 0.365, 28], [-0.188, 0.345, 14]]}
+ ],
+ "cuts": [
+  {"name": "sartorius outer", "view": 0, "part": "body", "width": 3, "depth": 2, "hold": 0.9, "fade": [0.005, 0.02], "points": [[0.124, 1.008], [0.113, 0.957], [0.098, 0.918], [0.085, 0.872], [0.075, 0.83], [0.068, 0.79], [0.062, 0.75], [0.0585, 0.712]]},
+  {"name": "sartorius inner", "view": 0, "part": "body", "width": 3, "depth": 1.4, "hold": 0.55, "fade": [0.005, 0.04], "points": [[0.083, 0.965], [0.071, 0.918], [0.062, 0.87], [0.049, 0.822], [0.044, 0.79]]},
+  {"name": "adductor", "view": 0, "part": "body", "width": 3, "depth": 1, "hold": 0.35, "fade": [0.005, 0.02], "points": [[0.045, 0.896], [0.037, 0.866], [0.043, 0.83]]},
+  {"name": "rectus inner", "view": 0, "part": "body", "width": 3, "depth": 2, "hold": 0.85, "fade": [0.01, 0], "points": [[0.076, 0.825], [0.1, 0.78], [0.12, 0.737], [0.135, 0.706], [0.145, 0.678], [0.15, 0.655]]},
+  {"name": "rectus outer", "view": 0, "part": "body", "width": 3, "depth": 2, "hold": 0.85, "fade": [0.005, 0], "points": [[0.126, 1.008], [0.136, 0.98], [0.149, 0.945], [0.158, 0.905], [0.165, 0.86], [0.164, 0.8], [0.156, 0.748], [0.146, 0.71], [0.144, 0.685], [0.15, 0.655]]},
+  {"name": "hip strap", "view": 0, "part": "body", "width": 4, "depth": 1, "hold": 0.35, "fade": [0.005, 0.03], "points": [[0.15, 0.953], [0.166, 0.905], [0.184, 0.86], [0.196, 0.82]]},
+  {"name": "outer head split", "view": 0, "part": "body", "width": 3, "depth": 1.6, "hold": 0.6, "fade": [0.03, 0], "points": [[0.2, 0.778], [0.193, 0.74], [0.176, 0.692], [0.163, 0.67], [0.15, 0.655]]},
+  {"name": "outer head end", "view": 0, "part": "body", "width": 3, "depth": 2, "hold": 0.8, "fade": [0, 0.01], "points": [[0.15, 0.655], [0.158, 0.634], [0.17, 0.614], [0.181, 0.607], [0.19, 0.618]]},
+  {"name": "teardrop end", "view": 0, "part": "body", "width": 3, "depth": 2.4, "hold": 0.95, "fade": [0, 0.01], "points": [[0.15, 0.655], [0.146, 0.63], [0.134, 0.601], [0.119, 0.583], [0.104, 0.577], [0.088, 0.584], [0.074, 0.602], [0.066, 0.625]]},
+  {"name": "kneecap outer", "view": 0, "part": "body", "width": 5, "depth": 1.1, "hold": 0.45, "fade": [0, 0.02], "points": [[0.172, 0.612, 1], [0.18, 0.587, 1], [0.181, 0.56, 1], [0.177, 0.54, 0.8], [0.172, 0.52, 0.6], [0.167, 0.503, 0.5], [0.163, 0.488, 0.4]]},
+  {"name": "kneecap inner", "view": 0, "part": "body", "width": 4, "depth": 1.3, "hold": 0.5, "fade": [0, 0.02], "points": [[0.119, 0.583, 1], [0.118, 0.565, 1], [0.124, 0.545, 0.8], [0.134, 0.528, 0.6], [0.142, 0.51, 0.5], [0.148, 0.49, 0.4]]},
+  {"name": "kneecap lower", "view": 0, "part": "body", "width": 4, "depth": 0.6, "hold": 0.2, "fade": [0.01, 0.01], "points": [[0.126, 0.54], [0.15, 0.535], [0.178, 0.541]]},
+  {"name": "shin outer", "view": 0, "part": "body", "width": 7, "depth": 0.4, "hold": 0.15, "fade": [0.05, 0.07], "points": [[0.204, 0.49], [0.208, 0.45], [0.21, 0.39], [0.209, 0.34], [0.206, 0.3]]},
+  {"name": "biceps outer", "view": 135, "part": "body", "width": 8, "depth": 0.5, "hold": 0.3, "fade": [0.04, 0.05], "points": [[-0.085, 0.785], [-0.1, 0.735], [-0.117, 0.685], [-0.133, 0.635]]},
+  {"name": "hamstring split", "view": 180, "part": "body", "width": 8, "depth": 0.8, "hold": 0.45, "fade": [0.05, 0.01], "points": [[-0.106, 0.785], [-0.11, 0.72], [-0.116, 0.67], [-0.124, 0.62], [-0.136, 0.578], [-0.15, 0.549], [-0.162, 0.535]]},
+  {"name": "adductor back", "view": 180, "part": "body", "width": 4, "depth": 1.1, "hold": 0.5, "fade": [0, 0.03], "points": [[-0.066, 0.815], [-0.062, 0.775], [-0.058, 0.74], [-0.06, 0.7], [-0.066, 0.655]]},
+  {"name": "knee pit outer", "view": 180, "part": "body", "width": 5, "depth": 0.5, "hold": 0.22, "fade": [0.02, 0.04], "points": [[-0.15, 0.548], [-0.172, 0.52], [-0.2, 0.482]]},
+  {"name": "knee pit inner", "view": 180, "part": "body", "width": 5, "depth": 0.8, "hold": 0.3, "fade": [0.03, 0.02], "points": [[-0.112, 0.545], [-0.112, 0.512], [-0.112, 0.482]]},
+  {"name": "calf split", "view": 180, "part": "body", "width": 6, "depth": 0.6, "hold": 0.25, "fade": [0.04, 0], "points": [[-0.163, 0.47], [-0.161, 0.43], [-0.159, 0.39], [-0.16, 0.362]]},
+  {"name": "calf outer end", "view": 180, "part": "body", "width": 5, "depth": 0.7, "hold": 0.45, "fade": [0.01, 0.04], "points": [[-0.16, 0.365], [-0.167, 0.343], [-0.182, 0.328], [-0.2, 0.324], [-0.216, 0.332], [-0.228, 0.35]]},
+  {"name": "calf inner end", "view": 180, "part": "body", "width": 5, "depth": 0.6, "hold": 0.45, "fade": [0.01, 0.03], "points": [[-0.158, 0.35], [-0.15, 0.322], [-0.139, 0.305], [-0.13, 0.301], [-0.126, 0.31]]},
+  {"name": "heel cord outer", "view": 180, "part": "body", "width": 5, "depth": 0.3, "hold": 0.1, "fade": [0.05, 0.02], "points": [[-0.198, 0.2], [-0.196, 0.14], [-0.197, 0.1]]},
+  {"name": "heel cord inner", "view": 180, "part": "body", "width": 5, "depth": 0.3, "hold": 0.1, "fade": [0.05, 0.02], "points": [[-0.165, 0.2], [-0.166, 0.14], [-0.165, 0.1]]},
+  {"name": "inner calf and soleus | shin bone", "view": 0, "width": 6, "depth": 0.5, "hold": 0.32, "fade": [0.03, 0.07], "points": [[0.112, 0.5], [0.126, 0.476], [0.138, 0.449], [0.146, 0.41], [0.152, 0.36], [0.156, 0.31], [0.16, 0.26]]}
+ ]
+}

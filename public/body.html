@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<!-- Development only: the 3D body on its own, to turn and zoom freely. Run `npm run phone`, then open http://localhost:8081/body.html
+     It loads assets/models/body.glb from the dev server each time, so a reload shows the latest build. three.js comes from a CDN. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Redy body</title>
+  <style>
+    html, body { height: 100%; margin: 0; overflow: hidden; background: #000; color: #e8e8e6; font: 14px/1.3 -apple-system, "Segoe UI", sans-serif; }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+    .bar { position: fixed; left: 0; right: 0; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; padding: 10px; pointer-events: none; }
+    .bar > * { pointer-events: auto; }
+    #top { top: 0; }
+    #bottom { bottom: 0; flex-direction: column; align-items: center; gap: 6px; }
+    button { min-height: 40px; padding: 0 14px; border: 1px solid #3a3a3a; border-radius: 20px; background: #161616; color: inherit; font: inherit; }
+    button[aria-pressed="true"] { border-color: #a6ff2e; color: #a6ff2e; }
+    #name { min-height: 22px; font-size: 17px; font-weight: 600; }
+    #hint { color: #8d8d8a; text-align: center; }
+  </style>
+  <script type="importmap">
+    { "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+    } }
+  </script>
+</head>
+<body>
+  <div class="bar" id="top">
+    <button data-view="0">Front</button>
+    <button data-view="90">Left side</button>
+    <button data-view="180">Back</button>
+    <button data-view="270">Right side</button>
+    <button id="tints" aria-pressed="false">Colour every muscle</button>
+  </div>
+  <div class="bar" id="bottom">
+    <div id="name" role="status"></div>
+    <div id="hint">Drag to turn. Pinch or scroll to zoom. Two fingers or right drag to move. Tap a muscle to light it.</div>
+  </div>
+  <script type="module">
+    import * as THREE from 'three';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // Mesh names are the contract in constants/muscleMap.ts; these are only the words shown here
+    const NAMES = {
+      pec_major: 'Chest', abs: 'Abs', oblique: 'Obliques', lat: 'Lats', trap: 'Traps',
+      delt_front: 'Front delt', delt_side: 'Side delt', delt_rear: 'Rear delt',
+      biceps: 'Biceps (with the brachialis)', triceps: 'Triceps', forearm: 'Forearm',
+      glute: 'Glutes', quad: 'Quads', hamstring: 'Hamstrings', calf: 'Calves', body: 'Skin, never lights up',
+    };
+    const CLAY = new THREE.Color('#8f8f8b'), LIME = new THREE.Color('#a6ff2e'), BLACK = new THREE.Color(0);
+    const base = name => name.replace(/_[LR]$/, '');
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.toneMapping = THREE.NoToneMapping; // the app's Canvas is flat too
+    document.body.prepend(renderer.domElement);
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(28, 1, 0.05, 50);
+    // The app's lights (components/Body3D.tsx), fixed to the camera so the body is lit the same from every side
+    const lights = new THREE.Group();
+    lights.add(new THREE.AmbientLight(0xffffff, 0.5));
+    for (const [x, y, z, power] of [[1.5, 4, 3, 2], [-3, 0.5, 3, 0.4], [-4, 2, -2, 1.3], [4, 1, -2, 1]]) {
+      const light = new THREE.DirectionalLight(0xffffff, power);
+      light.position.set(x, y, z);
+      lights.add(light);
+    }
+    camera.add(lights);
+    scene.add(camera);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.minDistance = 0.4;
+    controls.maxDistance = 9;
+
+    let model = null, parts = [], picked = null, tints = false, middle = new THREE.Vector3(), reach = 4.2;
+
+    function paint() {
+      for (const mesh of parts) {
+        const lit = picked === base(mesh.name);
+        const tint = tints && base(mesh.name) !== 'body';
+        const hue = [...base(mesh.name)].reduce((sum, c) => sum + c.charCodeAt(0), 0) * 0.37 % 1; // as build.py --look map
+        mesh.material.color.copy(lit ? LIME : tint ? new THREE.Color().setHSL(hue, 0.5, 0.55) : CLAY);
+        mesh.material.emissive.copy(lit ? LIME : BLACK);
+      }
+      document.getElementById('name').textContent = picked ? `${NAMES[picked] ?? picked}  (${picked})` : '';
+    }
+
+    function look(degrees) {
+      const a = degrees * Math.PI / 180;
+      controls.target.copy(middle);
+      camera.position.set(middle.x + Math.sin(a) * reach, middle.y, middle.z + Math.cos(a) * reach);
+    }
+
+    function load(path) {
+      // The dev server serves any model file of the project here; the time stamp skips the browser's stored copy
+      const url = `/assets/?unstable_path=${encodeURIComponent(path)}&t=${Date.now()}`;
+      new GLTFLoader().load(url, gltf => {
+        const first = !model;
+        if (model) scene.remove(model);
+        model = gltf.scene;
+        parts = [];
+        model.traverse(o => {
+          if (!o.isMesh) return;
+          if (o.name === 'view_anchor') { o.visible = false; return; } // the speck that tells the app which side to open on
+          o.material = o.material.clone();
+          o.material.emissiveIntensity = 0.06;
+          parts.push(o);
+        });
+        scene.add(model);
+        const box = new THREE.Box3();
+        for (const mesh of parts) box.expandByObject(mesh);
+        middle = box.getCenter(new THREE.Vector3());
+        reach = box.getSize(new THREE.Vector3()).y / (2 * Math.tan(14 * Math.PI / 180)) * 1.25;
+        if (first) look(0);
+        paint();
+      }, undefined, () => { document.getElementById('name').textContent = 'Could not load ' + path; });
+    }
+
+    // A tap lights a muscle; a drag turns the body and lights nothing
+    let down = null;
+    renderer.domElement.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
+    renderer.domElement.addEventListener('pointerup', e => {
+      if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
+      const ray = new THREE.Raycaster();
+      ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera);
+      const hit = ray.intersectObjects(parts, false)[0];
+      const name = hit && base(hit.object.name);
+      picked = name && name !== picked ? name : null;
+      paint();
+    });
+
+    for (const button of document.querySelectorAll('[data-view]')) button.addEventListener('click', () => look(Number(button.dataset.view)));
+    document.getElementById('tints').addEventListener('click', e => {
+      tints = !tints;
+      e.currentTarget.setAttribute('aria-pressed', tints);
+      paint();
+    });
+
+    function resize() {
+      renderer.setSize(innerWidth, innerHeight);
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+    }
+    addEventListener('resize', resize);
+    resize();
+    load('./assets/models/body.glb');
+    renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+  </script>
+</body>
+</html>

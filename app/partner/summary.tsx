@@ -13,6 +13,7 @@ import Animated, { FadeInDown, ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FlashDock, rowLayout, useFlash } from '@/components/social/shared';
+import { SafetySheet, type SafetyTarget } from '@/components/social/SafetySheet';
 import { BonusXP, SquadCard, type AddState } from '@/components/social/SummaryParts';
 import { Button, SectionLabel, Txt } from '@/components/ui';
 import { LoadingState, Screen } from '@/components/ui/Screen';
@@ -46,6 +47,7 @@ export default function LinkUpSummary() {
   const [rewards, setRewards] = useState<Record<string, number>>({});
   const [friendIds, setFriendIds] = useState<Set<string>>(new Set());
   const [addStates, setAddStates] = useState<Record<string, AddState>>({});
+  const [safetyTarget, setSafetyTarget] = useState<SafetyTarget | null>(null);
 
   // Claim on open and every time someone else finishes
   const finishedKey = members.filter(m => m.finished_at).map(m => m.user_id).sort().join(',');
@@ -104,6 +106,7 @@ export default function LinkUpSummary() {
   return (
     <Screen>
       <FlashDock flash={flash} />
+      <SafetySheet target={safetyTarget} onClose={() => setSafetyTarget(null)} />
       <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
         <View style={s.hero}>
           <Txt variant="label" tone="accent">{LINKUP_NAME} complete</Txt>
@@ -142,6 +145,18 @@ export default function LinkUpSummary() {
                       unit={weightLabel(units)}
                       topVolume={m.volume > 0 && m.volume === topVol && members.length > 1}
                     />
+                    {!isMe && (
+                      <Button
+                        label="Report or block"
+                        icon="flag-outline"
+                        variant="outline"
+                        size="md"
+                        haptic="select"
+                        onPress={() => setSafetyTarget({ id: m.user_id, name })}
+                        accessibilityLabel={`Report or block ${name}`}
+                        style={s.safety}
+                      />
+                    )}
                   </Animated.View>
                 );
               })}
@@ -171,6 +186,7 @@ const useStyles = makeStyles(c => ({
   },
 
   section: { gap: space.sm },
+  safety: { alignSelf: 'flex-end', marginTop: space.xs, borderColor: 'transparent' },
 
   footer: {
     paddingHorizontal: layout.screenPad, paddingTop: space.md,

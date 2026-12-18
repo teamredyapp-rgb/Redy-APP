@@ -129,6 +129,20 @@ export async function removeFriendship(friendshipId: string): Promise<void> {
   if (error) throw error;
 }
 
+export type ReportReason = 'abusive' | 'impersonation' | 'inappropriate_name' | 'other';
+
+/** Sends a report about another user for the team to review. */
+export async function reportPlayer(targetId: string, reason: ReportReason): Promise<void> {
+  const { error } = await supabase.rpc('report_user', { target: targetId, why: reason });
+  if (error) throw error;
+}
+
+/** Blocks a user: removes any friendship and stops new requests either way. */
+export async function blockPlayer(targetId: string): Promise<void> {
+  const { error } = await supabase.rpc('block_user', { target: targetId });
+  if (error) throw error;
+}
+
 export async function fetchFriends(): Promise<FriendRow[]> {
   const { data, error } = await supabase.rpc('my_friends');
   if (error) throw error;

@@ -5,7 +5,7 @@ import { useFonts } from 'expo-font';
 import { RedHatDisplay_400Regular, RedHatDisplay_500Medium, RedHatDisplay_600SemiBold, RedHatDisplay_700Bold } from '@expo-google-fonts/red-hat-display';
 import { RedHatMono_400Regular, RedHatMono_500Medium } from '@expo-google-fonts/red-hat-mono';
 import * as Linking from 'expo-linking';
-import 'react-native-reanimated';
+import { ReduceMotion, ReducedMotionConfig } from 'react-native-reanimated';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
@@ -203,6 +203,7 @@ export default function RootLayout() {
     <AuthProvider>
       <WorkoutProvider>
         <ThemeProvider value={navTheme}>
+          <ReducedMotionConfig mode={ReduceMotion.System} />
           <UndoToastProvider>
           <Stack screenOptions={{ contentStyle: { backgroundColor: c.bg } }}>
             <Stack.Screen name="(tabs)"          options={{ headerShown: false }} />
@@ -212,6 +213,10 @@ export default function RootLayout() {
             <Stack.Screen name="verify-email"    options={{ headerShown: false, animation: 'fade' }} />
             <Stack.Screen name="forgot-password" options={{ headerShown: false, animation: 'slide_from_right' }} />
             <Stack.Screen name="reset-password"  options={{ headerShown: false, animation: 'fade' }} />
+            <Stack.Screen name="terms"           options={{ headerShown: false, animation: 'slide_from_right' }} />
+            <Stack.Screen name="privacy"         options={{ headerShown: false, animation: 'slide_from_right' }} />
+            <Stack.Screen name="accessibility"   options={{ headerShown: false, animation: 'slide_from_right' }} />
+            <Stack.Screen name="licences"        options={{ headerShown: false, animation: 'slide_from_right' }} />
             <Stack.Screen name="exercise/[id]"   options={{ headerShown: false, gestureEnabled: true, animation: 'slide_from_right' }} />
             <Stack.Screen name="workout"         options={{ headerShown: false, gestureEnabled: true, animation: 'slide_from_right' }} />
             <Stack.Screen name="friends"         options={{ headerShown: false, animation: 'slide_from_right' }} />

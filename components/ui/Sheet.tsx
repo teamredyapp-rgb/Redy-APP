@@ -16,7 +16,7 @@ import { KeyboardDoneBar } from '@/components/KeyboardDoneBar';
 import { radius, space, spring, useTheme } from '@/theme';
 import { IconButton, Txt } from './index';
 
-const CLOSE_MS = 320;
+export const CLOSE_MS = 320;
 
 export function Sheet({
   visible, onClose, title, onBack, children, footer,

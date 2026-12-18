@@ -12,6 +12,7 @@ import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AddFriend, ClaimHandle, FriendSheet, MyCard, shareMyCode } from '@/components/social/FriendsParts';
+import { SafetySheet, type SafetyTarget } from '@/components/social/SafetySheet';
 import { FlashDock, PersonRow, rowEnter, rowExit, rowLayout, useFlash } from '@/components/social/shared';
 import { Button, IconButton, Panel, SectionLabel, Txt } from '@/components/ui';
 import { EmptyState, ErrorState, LoadingState, Screen, ScreenHeader } from '@/components/ui/Screen';
@@ -47,6 +48,7 @@ export default function FriendsScreen() {
   const [accepting, setAccepting] = useState<Set<string>>(new Set());
   const [sheetFriend, setSheetFriend] = useState<FriendRow | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [safetyTarget, setSafetyTarget] = useState<SafetyTarget | null>(null);
 
   const load = useCallback(async () => {
     if (!userId) { setPhase('ready'); return; }
@@ -127,6 +129,16 @@ export default function FriendsScreen() {
     ), SHEET_CLOSE_MS);
   }, [removeWithUndo]);
 
+  const safetyFromSheet = useCallback((f: FriendRow) => {
+    setSheetOpen(false);
+    setTimeout(() => setSafetyTarget({ id: f.id, name: f.display_name }), SHEET_CLOSE_MS);
+  }, []);
+
+  const onBlocked = useCallback((id: string) => {
+    setFriends(list => list.filter(x => x.id !== id));
+    void load();
+  }, [load]);
+
   // ── Body by state ──────────────────────────────────────────────────────────
 
   let body: ReactNode;
@@ -183,6 +195,12 @@ export default function FriendsScreen() {
                   trailing={
                     <View style={s.actions}>
                       <IconButton
+                        icon="ellipsis-horizontal"
+                        filled={false}
+                        label={`Report or block ${f.display_name}`}
+                        onPress={() => setSafetyTarget({ id: f.id, name: f.display_name })}
+                      />
+                      <IconButton
                         icon="close"
                         label={`Decline request from ${f.display_name}`}
                         onPress={() => removeWithUndo(
@@ -225,7 +243,7 @@ export default function FriendsScreen() {
                 divider={i < accepted.length - 1}
                 onPress={() => openFriend(f)}
                 accessibilityLabel={`${f.display_name}, level ${levelOf(f.total_xp)}, ${lastTrainedLabel(f.last_workout_at)}, ${f.workouts_this_week} workouts this week`}
-                accessibilityHint={`Opens ${LINKUP_NAME} and remove`}
+                accessibilityHint="Opens friend actions"
                 trailing={<WeekCount count={f.workouts_this_week} />}
               />
             </Animated.View>
@@ -282,7 +300,9 @@ export default function FriendsScreen() {
         onClose={closeSheet}
         onLinkUp={linkUpNow}
         onRemove={removeFriend}
+        onSafety={safetyFromSheet}
       />
+      <SafetySheet target={safetyTarget} onClose={() => setSafetyTarget(null)} onBlocked={onBlocked} />
     </Screen>
   );
 }

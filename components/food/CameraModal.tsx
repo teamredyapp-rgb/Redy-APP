@@ -5,14 +5,17 @@
  * so they stay readable on any picture.
  */
 
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
+import { router } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Linking, Modal, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, IconButton, PressableScale, Txt } from '@/components/ui';
+import { useAuth } from '@/lib/authContext';
 import { identifyFoodFromImage } from '@/lib/claude';
 import { haptic, layout, minHit, palettes, radius, space, useTheme } from '@/theme';
 import { lookupBarcode } from './api';
@@ -32,7 +35,7 @@ const COPY = {
   photo: {
     title: 'Snap your food',
     ask: 'Use your camera to snap your food',
-    why: 'Redy sends the photo to estimate what the food is and its nutrition. You check the estimate before adding it.',
+    why: 'Redy sends the photo to an AI service (Anthropic) to estimate what the food is and its nutrition. You check the estimate before adding it.',
   },
 } as const;
 
@@ -60,6 +63,39 @@ function CameraBody({ mode, guest, onClose, onResult, onSearchInstead }: {
 }) {
   const { c } = useTheme();
   const [permission, requestPermission] = useCameraPermissions();
+  // Photo scanning sends the picture to a third party, so each account is asked once
+  const { userId } = useAuth();
+  const consentKey = `${AI_CONSENT_KEY}_${userId}`;
+  const [answer, setAnswer] = useState<{ key: string; agreed: boolean } | null>(null);
+  useEffect(() => {
+    if (mode !== 'photo') return;
+    let stale = false;
+    AsyncStorage.getItem(consentKey)
+      .then(v => { if (!stale) setAnswer({ key: consentKey, agreed: v === 'true' }); })
+      .catch(() => { if (!stale) setAnswer({ key: consentKey, agreed: false }); });
+    return () => { stale = true; };
+  }, [mode, consentKey]);
+  // An answer read for another account doesn't count
+  const aiConsent = mode !== 'photo' ? true : answer?.key === consentKey ? answer.agreed : null;
+
+  if (aiConsent === null) {
+    return (
+      <View style={[st.fill, st.center, { backgroundColor: c.bg }]}>
+        <ActivityIndicator color={c.accentFg} accessibilityLabel="Loading" />
+      </View>
+    );
+  }
+  if (!aiConsent) {
+    return (
+      <AiConsentScreen
+        onAgree={() => {
+          AsyncStorage.setItem(consentKey, 'true').catch(() => {});
+          setAnswer({ key: consentKey, agreed: true });
+        }}
+        onClose={onClose}
+      />
+    );
+  }
 
   if (!permission) {
     return (
@@ -81,6 +117,52 @@ function CameraBody({ mode, guest, onClose, onResult, onSearchInstead }: {
   return mode === 'barcode'
     ? <BarcodeScanner guest={guest} onClose={onClose} onResult={onResult} onSearchInstead={onSearchInstead} />
     : <PhotoCapture onClose={onClose} onResult={onResult} />;
+}
+
+// ─── AI consent ────────────────────────────────────────────────────────────────
+
+const AI_CONSENT_KEY = 'redy_ai_photo_consent';
+
+function AiConsentScreen({ onAgree, onClose }: { onAgree: () => void; onClose: () => void }) {
+  const { c } = useTheme();
+  const insets = useSafeAreaInsets();
+  return (
+    <View
+      style={[st.fill, {
+        backgroundColor: c.bg,
+        paddingTop: insets.top + space.sm,
+        paddingBottom: Math.max(insets.bottom, space.lg) + space.md,
+        paddingHorizontal: layout.screenPad,
+      }]}
+    >
+      <IconButton icon="close" label="Close" onPress={onClose} />
+      <View style={[st.flex, st.center, { gap: space.md, paddingHorizontal: space.sm }]}>
+        <View style={[st.badge, { backgroundColor: c.panelHi }]}>
+          <Ionicons name="sparkles-outline" size={30} color={c.accentFg} />
+        </View>
+        <Txt variant="title" style={st.centerText} accessibilityRole="header">Send photos to an AI service?</Txt>
+        <Txt variant="body" tone="muted" style={st.centerText}>
+          To estimate your food, Redy sends the photo to Anthropic, an AI company. Only the picture is sent, not your name
+          or email, and Redy does not keep it. Estimates can be wrong, so check them before you add them.
+        </Txt>
+        <Txt variant="sub" tone="muted" style={st.centerText}>
+          You can search or scan a barcode instead, with no photo sent. Details are in the{' '}
+          <Txt
+            variant="sub" tone="accent" accessibilityRole="link" style={{ textDecorationLine: 'underline' }}
+            onPress={() => {
+              onClose();
+              // Navigate once the modal has finished sliding away
+              setTimeout(() => router.push('/privacy'), 400);
+            }}
+          >Privacy Policy</Txt>.
+        </Txt>
+      </View>
+      <View style={{ gap: space.sm }}>
+        <Button label="Agree and continue" icon="checkmark" onPress={onAgree} />
+        <Button label="Not now" variant="outline" onPress={onClose} haptic="select" />
+      </View>
+    </View>
+  );
 }
 
 // ─── Permission ────────────────────────────────────────────────────────────────

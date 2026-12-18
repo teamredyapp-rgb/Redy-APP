@@ -118,7 +118,7 @@ export default function LoginScreen() {
     try {
       const { error: err } = await supabase.auth.signInWithOtp({
         email: cleanEmail,
-        options: { emailRedirectTo: MAGIC_REDIRECT },
+        options: { emailRedirectTo: MAGIC_REDIRECT, shouldCreateUser: false },
       });
       if (err) { setError(authErrorMessage(err)); return; }
       setLinkSent(true);
@@ -134,7 +134,7 @@ export default function LoginScreen() {
     if (linkWait > 0 || resending) return;
     setResending(true);
     try {
-      await supabase.auth.signInWithOtp({ email: cleanEmail, options: { emailRedirectTo: MAGIC_REDIRECT } });
+      await supabase.auth.signInWithOtp({ email: cleanEmail, options: { emailRedirectTo: MAGIC_REDIRECT, shouldCreateUser: false } });
       startLinkWait();
     } catch (err) {
       setError(authErrorMessage(err));

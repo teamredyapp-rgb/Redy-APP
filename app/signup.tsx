@@ -21,6 +21,7 @@ import {
 } from '@/components/auth';
 import { Button, Txt } from '@/components/ui';
 import { TextField } from '@/components/ui/forms';
+import { ageError, ageIsValid } from '@/components/onboarding/form';
 import { enterGuestMode } from '@/lib/accountGate';
 import { rememberEmail } from '@/lib/savedLogin';
 import { supabase } from '@/lib/supabase';
@@ -30,6 +31,7 @@ export default function SignupScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
+  const [age, setAge] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -42,6 +44,9 @@ export default function SignupScreen() {
     if (!email.trim().toLowerCase().includes('@')) return 'Enter a valid email address.';
     if (password.length < 8) return 'Your password needs at least 8 characters.';
     if (password !== confirm) return "Passwords don't match.";
+    // Checked before the account is created, so nobody under age is left with one
+    if (!age.trim()) return 'Enter your age.';
+    if (!ageIsValid(age)) return `${ageError(age)}.`;
     return null;
   }
 
@@ -137,10 +142,27 @@ export default function SignupScreen() {
             error={mismatch ? "Passwords don't match" : undefined}
           />
         </Animated.View>
-        {/* Plain text on purpose: there are no Terms or Privacy pages to open yet */}
+        <Animated.View layout={settle}>
+          <TextField
+            label="Your age"
+            value={age}
+            onChangeText={t => { setAge(t); setError(''); }}
+            keyboardType="number-pad"
+            maxLength={3}
+          />
+        </Animated.View>
         <Animated.View layout={settle}>
           <Txt variant="caption" tone="muted">
-            By signing up you agree to our Terms of Service and Privacy Policy.
+            By signing up you agree to our{' '}
+            <Txt
+              variant="caption" tone="accent" accessibilityRole="link"
+              style={s.legalLink} onPress={() => router.push('/terms')}
+            >Terms of Service</Txt>
+            {' '}and{' '}
+            <Txt
+              variant="caption" tone="accent" accessibilityRole="link"
+              style={s.legalLink} onPress={() => router.push('/privacy')}
+            >Privacy Policy</Txt>.
           </Txt>
         </Animated.View>
       </View>
@@ -166,4 +188,5 @@ const s = StyleSheet.create({
   more: { gap: space.xs },
   inline: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: space.xs },
   start: { alignSelf: 'flex-start' },
+  legalLink: { textDecorationLine: 'underline' },
 });

@@ -1,0 +1,72 @@
+{
+ "about": "Which muscle owns which skin. Each entry is painted as brush strokes (view and points as in the other files, r = brush radius in mm); the rest of the skin goes to the nearest stroke, and crossing a furrow counts as a long detour, so borders settle into the furrows. Entries named skin never light up.",
+ "muscles": [
+  {"name": "pec_major", "group": "Chest", "strokes": [
+   {"view": 0, "part": "body", "r": 22, "points": [[0.035, 1.44], [0.1, 1.45]]},
+   {"view": 0, "part": "body", "r": 30, "points": [[0.04, 1.38], [0.1, 1.39], [0.155, 1.385]]},
+   {"view": 0, "part": "body", "r": 22, "points": [[0.04, 1.33], [0.09, 1.325], [0.13, 1.34]]}]},
+  {"name": "abs", "group": "Core", "center": true, "strokes": [
+   {"view": 0, "r": 22, "points": [[0.035, 1.27], [0.04, 1.2], [0.04, 1.14], [0.035, 1.05], [0.025, 0.97]]}]},
+  {"name": "oblique", "group": "Core", "strokes": [
+   {"view": 0, "part": "body", "r": 14, "points": [[0.105, 1.2], [0.11, 1.14], [0.115, 1.08], [0.1, 1.04]]},
+   {"view": 70, "part": "body", "r": 20, "points": [[0.0, 1.17], [0.0, 1.09]]}]},
+  {"name": "lat", "group": "Back", "strokes": [
+   {"view": 180, "part": "body", "r": 30, "points": [[-0.07, 1.22], [-0.12, 1.25], [-0.16, 1.28]]},
+   {"view": 180, "part": "body", "r": 18, "points": [[-0.1, 1.17], [-0.06, 1.17]]},
+   {"view": 180, "part": "body", "r": 22, "points": [[-0.13, 1.35], [-0.17, 1.35]]},
+   {"view": 90, "part": "body", "r": 22, "points": [[0.02, 1.31], [0.02, 1.25], [0.03, 1.2]]},
+   {"view": 0, "part": "body", "r": 8, "points": [[0.172, 1.3], [0.168, 1.25]]}]},
+  {"name": "trap", "group": "Back", "center": true, "strokes": [
+   {"view": 180, "r": 18, "points": [[-0.02, 1.58], [-0.02, 1.5], [-0.025, 1.4], [-0.02, 1.3]]},
+   {"view": 180, "r": 18, "points": [[-0.05, 1.53], [-0.1, 1.5], [-0.14, 1.49]]},
+   {"view": 180, "r": 18, "points": [[-0.05, 1.45], [-0.09, 1.45]]},
+   {"view": 180, "r": 9, "points": [[-0.012, 1.29], [-0.01, 1.23], [-0.006, 1.175]]}]},
+  {"name": "delt_front", "group": "Shoulders", "strokes": [
+   {"view": 0, "r": 18, "points": [[0.165, 1.475], [0.2, 1.44], [0.23, 1.39]]}]},
+  {"name": "delt_side", "group": "Shoulders", "strokes": [
+   {"view": 90, "r": 16, "points": [[0.0, 1.47], [0.0, 1.42], [0.0, 1.36]]}]},
+  {"name": "delt_rear", "group": "Shoulders", "strokes": [
+   {"view": 180, "r": 18, "points": [[-0.19, 1.45], [-0.22, 1.42], [-0.25, 1.39]]}]},
+  {"name": "biceps", "group": "Arms", "strokes": [
+   {"view": 0, "part": "arm", "r": 18, "points": [[0.225, 1.34], [0.26, 1.28], [0.285, 1.24]]},
+   {"view": 0, "part": "arm", "r": 6, "points": [[0.328, 1.25], [0.333, 1.215]]}]},
+  {"name": "triceps", "group": "Arms", "strokes": [
+   {"view": 180, "part": "arm", "r": 22, "points": [[-0.235, 1.34], [-0.27, 1.28], [-0.295, 1.24]]},
+   {"view": 180, "part": "arm", "r": 12, "points": [[-0.31, 1.25], [-0.28, 1.31]]},
+   {"view": 180, "part": "arm", "r": 8, "points": [[-0.3, 1.24], [-0.325, 1.185]]}]},
+  {"name": "forearm", "group": "Arms", "strokes": [
+   {"view": 0, "part": "arm", "r": 26, "points": [[0.335, 1.18], [0.375, 1.11], [0.41, 1.05], [0.435, 1.005]]},
+   {"view": 180, "part": "arm", "r": 26, "points": [[-0.345, 1.17], [-0.38, 1.1], [-0.415, 1.04], [-0.44, 1.0]]}]},
+  {"name": "glute", "group": "Legs", "strokes": [
+   {"view": 180, "part": "body", "r": 34, "points": [[-0.05, 0.93], [-0.09, 0.94], [-0.13, 0.93]]},
+   {"view": 135, "part": "body", "r": 20, "points": [[-0.06, 1.0]]}]},
+  {"name": "quad", "group": "Legs", "strokes": [
+   {"view": 0, "part": "body", "r": 24, "points": [[0.125, 0.88], [0.13, 0.78], [0.135, 0.68]]},
+   {"view": 0, "part": "body", "r": 18, "points": [[0.175, 0.8], [0.182, 0.72], [0.175, 0.66]]},
+   {"view": 0, "part": "body", "r": 14, "points": [[0.1, 0.7], [0.1, 0.64]]}]},
+  {"name": "hamstring", "group": "Legs", "strokes": [
+   {"view": 180, "part": "body", "r": 24, "points": [[-0.1, 0.8], [-0.115, 0.72], [-0.125, 0.64]]},
+   {"view": 180, "part": "body", "r": 10, "points": [[-0.16, 0.74], [-0.165, 0.62]]},
+   {"view": 180, "part": "body", "r": 10, "points": [[-0.085, 0.7], [-0.1, 0.6]]}]},
+  {"name": "calf", "group": "Legs", "strokes": [
+   {"view": 180, "part": "body", "r": 22, "points": [[-0.135, 0.47], [-0.13, 0.4]]},
+   {"view": 180, "part": "body", "r": 22, "points": [[-0.195, 0.47], [-0.2, 0.4]]},
+   {"view": 180, "part": "body", "r": 14, "points": [[-0.18, 0.32], [-0.185, 0.26]]}]},
+  {"name": "skin", "strokes": [
+   {"view": 0, "r": 40, "points": [[0.03, 1.74], [0.03, 1.64]]},
+   {"view": 180, "r": 30, "points": [[-0.03, 1.74], [-0.03, 1.66]]},
+   {"view": 90, "r": 40, "points": [[0.0, 1.75], [0.0, 1.68]]},
+   {"view": 0, "r": 12, "points": [[0.02, 1.57], [0.02, 1.51]]},
+   {"view": 45, "r": 10, "points": [[0.0, 1.57]]},
+   {"view": 0, "part": "body", "r": 5, "points": [[0.03, 1.48], [0.08, 1.482], [0.12, 1.488], [0.15, 1.494]]},
+   {"view": 0, "part": "arm", "r": 30, "points": [[0.49, 0.93], [0.515, 0.86]]},
+   {"view": 180, "part": "arm", "r": 30, "points": [[-0.49, 0.93], [-0.515, 0.86]]},
+   {"view": 0, "part": "body", "r": 10, "points": [[0.02, 0.9]]},
+   {"view": 0, "part": "body", "r": 10, "points": [[0.06, 0.85], [0.055, 0.79], [0.048, 0.74]]},
+   {"view": 180, "part": "body", "r": 10, "points": [[-0.02, 1.12], [-0.02, 1.05]]},
+   {"view": 180, "part": "body", "r": 10, "points": [[-0.05, 1.125], [-0.075, 1.1], [-0.06, 1.06]]},
+   {"view": 0, "part": "body", "r": 16, "points": [[0.152, 0.58], [0.155, 0.55]]},
+   {"view": 0, "part": "body", "r": 20, "points": [[0.17, 0.48], [0.18, 0.36], [0.185, 0.24], [0.19, 0.1]]},
+   {"view": 180, "part": "body", "r": 18, "points": [[-0.185, 0.13], [-0.19, 0.05]]}]}
+ ]
+}

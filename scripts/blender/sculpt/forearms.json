@@ -1,0 +1,17 @@
+{
+ "swells": [],
+ "forms": [
+  {"name": "flexor mass", "view": 0, "part": "arm", "bulge": 5, "blend": 6, "fade": [0.04, 0.07], "points": [[0.312, 1.165, 18], [0.318, 1.145, 26], [0.327, 1.115, 27], [0.348, 1.08, 21], [0.381, 1.05, 15], [0.412, 1.025, 12], [0.446, 1.0, 10]]},
+  {"name": "flexor digitorum superficialis", "view": 270, "part": "arm", "bulge": 1, "blend": 6, "fade": [0.03, 0.04], "points": [[0.022, 1.1, 21], [0.034, 1.065, 19], [0.046, 1.035, 16], [0.057, 1.0, 12]]},
+  {"name": "brachioradialis", "view": 0, "part": "arm", "bulge": 8, "blend": 7, "fade": [0.05, 0.07], "points": [[0.372, 1.182, 16], [0.382, 1.16, 24], [0.392, 1.135, 27], [0.404, 1.105, 24], [0.42, 1.07, 19], [0.438, 1.035, 14], [0.456, 1.0, 10]]},
+  {"name": "wrist extensors", "view": 180, "part": "arm", "bulge": 5, "blend": 6, "fade": [0.05, 0.07], "points": [[-0.368, 1.18, 16], [-0.38, 1.155, 24], [-0.393, 1.125, 27], [-0.41, 1.09, 22], [-0.43, 1.05, 16], [-0.448, 1.02, 11]]},
+  {"name": "flexor carpi ulnaris", "view": 180, "part": "arm", "bulge": 3, "blend": 6, "fade": [0.04, 0.05], "points": [[-0.3, 1.16, 16], [-0.312, 1.13, 22], [-0.337, 1.09, 22], [-0.368, 1.06, 18], [-0.4, 1.035, 12]]}
+ ],
+ "cuts": [
+  {"name": "brachioradialis | pronator teres and flexor carpi radialis", "view": 0, "part": "arm", "width": 5, "depth": 1.0, "hold": 0.7, "fade": [0.04, 0.07], "points": [[0.342, 1.185, 0.7], [0.342, 1.165, 1], [0.346, 1.14, 1], [0.356, 1.11, 1], [0.372, 1.08, 0.9], [0.392, 1.05, 0.7], [0.412, 1.02, 0.45], [0.437, 0.995, 0.25]]},
+  {"name": "pronator teres | flexor carpi radialis", "view": 0, "part": "arm", "width": 5, "depth": 0.4, "hold": 0.35, "fade": [0.02, 0.02], "points": [[0.305, 1.152], [0.32, 1.137], [0.336, 1.12], [0.35, 1.107]]},
+  {"name": "ulna: extensors | flexor carpi ulnaris", "view": 180, "part": "arm", "width": 7, "depth": 0.6, "hold": 0.36, "fade": [0, 0.1], "points": [[-0.3248, 1.148], [-0.3536, 1.112], [-0.3776, 1.085], [-0.4016, 1.05], [-0.4208, 1.02], [-0.4419, 0.988]]},
+  {"name": "tendon of triceps and extensor digitorum | radial extensors", "view": 180, "part": "arm", "width": 7, "depth": 0.6, "hold": 0.34, "fade": [0, 0.1], "points": [[-0.3536, 1.19], [-0.3728, 1.16], [-0.392, 1.126], [-0.4112, 1.095], [-0.4275, 1.065]]},
+  {"name": "brachioradialis | radial wrist extensors", "view": 45, "part": "arm", "width": 8, "depth": 0.4, "hold": 0.26, "fade": [0.05, 0.08], "points": [[0.236, 1.2], [0.244, 1.17], [0.25, 1.14], [0.256, 1.11], [0.263, 1.08], [0.272, 1.045]]}
+ ]
+}

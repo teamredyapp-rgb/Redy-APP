@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Platform } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { supabase } from './supabase';
-import { OB_KEY } from './onboardingStatus';
+import { obKeyFor } from './onboardingStatus';
 
 /** Dev only: signs in the .env.local test account and skips onboarding. Production builds drop the __DEV__ block. */
 export async function devAutoSignIn(): Promise<void> {
@@ -16,15 +16,17 @@ export async function devAutoSignIn(): Promise<void> {
     }
 
     const { data: { session } } = await supabase.auth.getSession();
+    let userId = session?.user.id;
     if (session?.user.email !== email) {
-      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      const { data, error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) {
         console.warn(`Dev auto sign-in failed: ${error.message}`);
         if (session) await supabase.auth.signOut({ scope: 'local' });
         return;
       }
+      userId = data.user.id;
     }
-    await AsyncStorage.setItem(OB_KEY, 'true');
+    if (userId) await AsyncStorage.setItem(obKeyFor(userId), 'true');
   }
 }
 

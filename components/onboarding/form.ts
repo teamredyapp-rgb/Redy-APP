@@ -4,6 +4,7 @@
  * Values are kept exactly as typed (strings) until they are saved.
  */
 
+import { LEGAL } from '@/constants/legal';
 import { calcMacros, type Gender } from '@/lib/nutritionTargets';
 import { cmToFtIn, ftInToCm, kgToLbs, lbsToKg, type UnitSystem } from '@/lib/unitSystem';
 import type { Profile } from '@/lib/database';
@@ -38,7 +39,8 @@ export const EMPTY_FORM: OnboardingForm = {
   activityLevel: null,
 };
 
-export const AGE_MIN = 10;
+/** The youngest age Redy allows. Comes from the Terms and Privacy Policy so they always match. */
+export const AGE_MIN = LEGAL.minAge;
 export const AGE_MAX = 120;
 
 /** Switch units, converting any weights and height already typed. */
@@ -78,6 +80,8 @@ export function ageIsValid(age: string): boolean {
 /** Message shown at the age field, or null while it is empty or fine. */
 export function ageError(age: string): string | null {
   if (!age.trim() || ageIsValid(age)) return null;
+  const n = parseInt(age.trim(), 10);
+  if (/^\d{1,3}$/.test(age.trim()) && n < AGE_MIN) return `Redy is for people ${AGE_MIN} and older`;
   return `Enter an age between ${AGE_MIN} and ${AGE_MAX}`;
 }
 

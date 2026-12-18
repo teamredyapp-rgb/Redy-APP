@@ -57,6 +57,7 @@ lib/
   migrations/             Database changes to run after schema.sql, in order
 supabase/functions/
   identify-food/          Edge Function that sends food photos to Claude
+  delete-account/         Edge Function that permanently deletes a user's account and data
 ```
 
 ## Getting started
@@ -80,6 +81,8 @@ In the Supabase dashboard, open **SQL Editor → New query** and run these files
 1. `lib/schema.sql`: creates the tables.
 2. `lib/migrations/001_security_and_profile_columns.sql`: turns on Row Level Security so each user can only access their own data, and adds the profile columns.
 3. `lib/migrations/002_weight_logs.sql`: adds weight history.
+4. `lib/migrations/003_friends_and_link_up.sql`: adds friends and Link Up.
+5. `lib/migrations/004_reports_and_blocks.sql`: adds reporting, blocking and the function that account deletion uses.
 
 Each file is safe to run more than once.
 
@@ -99,7 +102,17 @@ npx supabase functions deploy identify-food --project-ref <your-project-ref>
 
 The function only accepts requests from signed-in users. Redeploy it whenever you change `supabase/functions/identify-food/index.ts`.
 
-### 5. Run the app
+### 5. Deploy the account-deletion function
+
+Run migration 004 first. The in-app **Delete account** button calls this function. Without it deleting fails with an error. It uses the service-role key that Supabase gives Edge Functions automatically, so there is no secret to set.
+
+```bash
+npx supabase functions deploy delete-account --project-ref <your-project-ref>
+```
+
+Test it with a throwaway account before release.
+
+### 6. Run the app
 
 ```bash
 npx expo login        # once — must match the account signed in to Expo Go
@@ -116,6 +129,19 @@ npm run lint          # lint
 npx expo-doctor       # Expo project health check
 ```
 
+## Backend tests
+
+With Docker running, Node 22.24.x and Deno 2.9.9 installed, run `npm ci` and
+`npm run test:backend`. The first run downloads the Supabase containers.
+Use a trusted development network or an isolated runner. The Supabase CLI
+publishes ports 54321 and 54322 on all interfaces with development credentials.
+
+The tests load `lib/schema.sql` and `lib/migrations/` into a temporary local
+database. They exercise email and password sign-up and login, saving workouts,
+food and weight, and access to another account's private records. Local sign-up
+skips email confirmation. The runner removes its test database on success or
+failure. No hosted project credentials are needed.
+
 ## Development shortcuts
 
 **Skip login and onboarding.** Copy `.env.example` to `.env.local` and fill in a throwaway test account. In development, a cold start then signs in as that account and goes straight to Home. If that sign-in fails, any other account signed in on that device is signed out and you get the login screen, with a warning that says why. To see the login screen again, remove the two lines and sign out (in the web preview, clear the site's storage in the browser instead, because the Sign Out dialog doesn't open on web). The sign-in code and the values are only read inside `__DEV__`, so production builds leave them out. Never use a real account here: development bundles do contain the values.
@@ -129,6 +155,10 @@ npx expo-doctor       # Expo project health check
 - **Supabase auth listener:** don't `await` Supabase calls inside `onAuthStateChange`. That can deadlock the auth client. Defer the work, or navigate from the screen that triggered the sign-in.
 - **Stacked modals on iOS:** when closing a modal that sits on top of another one, wait for its `onDismiss` before closing or updating the one underneath. Closing both at once leaves a black screen.
 - **React Compiler** is currently turned off in `app.json` (`experiments.reactCompiler`). Test on a device before turning it back on.
+
+## Starting a new project
+
+Use [docs/PRD-TEMPLATE.md](docs/PRD-TEMPLATE.md) as the starting requirements document. It carries over what Redy decided and the mistakes it already solved.
 
 ## Before releasing
 

@@ -8,7 +8,8 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "phone": "expo start --web --port 8081 --lan",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "test:backend": "node scripts/backend/run.mjs"
   },
   "dependencies": {
     "@expo-google-fonts/red-hat-display": "0.4.1",

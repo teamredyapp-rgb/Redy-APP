@@ -116,6 +116,19 @@ npm run lint          # lint
 npx expo-doctor       # Expo project health check
 ```
 
+## Backend tests
+
+With Docker running, Node 22.24.x and Deno 2.9.9 installed, run `npm ci` and
+`npm run test:backend`. The first run downloads the Supabase containers.
+Use a trusted development network or an isolated runner. The Supabase CLI
+publishes ports 54321 and 54322 on all interfaces with development credentials.
+
+The tests load `lib/schema.sql` and `lib/migrations/` into a temporary local
+database. They exercise email and password sign-up and login, saving workouts,
+food and weight, and access to another account's private records. Local sign-up
+skips email confirmation. The runner removes its test database on success or
+failure. No hosted project credentials are needed.
+
 ## Development shortcuts
 
 **Skip login and onboarding.** Copy `.env.example` to `.env.local` and fill in a throwaway test account. In development, a cold start then signs in as that account and goes straight to Home. If that sign-in fails, any other account signed in on that device is signed out and you get the login screen, with a warning that says why. To see the login screen again, remove the two lines and sign out (in the web preview, clear the site's storage in the browser instead, because the Sign Out dialog doesn't open on web). The sign-in code and the values are only read inside `__DEV__`, so production builds leave them out. Never use a real account here: development bundles do contain the values.

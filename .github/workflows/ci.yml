@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The job IDs app and backend are the contract with the main branch ruleset.
+  # Keep app, backend and e2e in sync with .github/rulesets/required-checks.json.
   app:
     runs-on: ubuntu-latest
     steps:
@@ -47,6 +47,22 @@ jobs:
       - run: npm ci
       - name: Test accounts, saved logs and private data in local Supabase
         run: npm run test:backend
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.24.x
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps --only-shell chromium
+      - name: Test workouts in Chromium with local Supabase
+        run: npm run test:e2e
 
   expo-versions:
     runs-on: ubuntu-latest

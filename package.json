@@ -9,7 +9,8 @@
     "web": "expo start --web",
     "phone": "expo start --web --port 8081 --lan",
     "lint": "expo lint",
-    "test:backend": "node scripts/backend/run.mjs"
+    "test:backend": "node scripts/backend/run.mjs",
+    "test:e2e": "node scripts/backend/run.mjs --web"
   },
   "dependencies": {
     "@expo-google-fonts/red-hat-display": "0.4.1",
@@ -54,6 +55,7 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "@types/react": "~19.3.0",
     "@types/three": "^0.187.0",
     "babel-preset-expo": "~58.0.0",

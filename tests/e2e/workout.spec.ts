@@ -1,0 +1,183 @@
+import { expect, test } from '@playwright/test';
+import { openPhone } from './phone';
+
+test('edit a set, leave, resume, finish once and undo or commit history deletion', async ({ page }) => {
+  const { app, button, input, check, log, resume, reload } = await openPhone(page);
+  await log();
+  await check('Set 1 done').click();
+  await input('Set 1 reps').fill('9');
+  await check('Log set 1').click();
+  await button('Add a set to Bench Press').click();
+  await expect(input('Set 2 reps')).toHaveValue('9');
+  await button('Set 2, Working set').click();
+  await button('Delete set').click();
+  await button('Undo').click();
+  await expect(input('Set 2 reps')).toHaveValue('9');
+
+  await button('Leave workout').click();
+  const title = app.getByText('Leave the workout running?');
+  await expect(title).toBeVisible();
+  await expect.poll(() => title.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await button('Stay').click();
+  await button('Leave workout').click();
+  await button('Leave').click();
+  await resume.click();
+  await expect(input('Set 1 reps')).toHaveValue('9');
+  await expect(app.getByText('855 lbs', { exact: true })).toBeVisible();
+
+  await button('Finish and save workout').click();
+  await expect(app.getByText(/1 set not marked done/)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(button('Save and finish')).toBeHidden();
+  await button('Finish and save workout').click();
+  await button('Save and finish').click();
+  await expect(app.getByText('Workout complete', { exact: true })).toBeVisible();
+  await button('Done').click();
+  const session = button('Rail Press');
+  await expect(session).toHaveCount(1);
+  await session.click();
+  await expect(app.getByText('95 lbs × 9 reps')).toHaveCount(1);
+  await button('Delete session').click();
+  await expect(session).toBeHidden();
+  await app.getByRole('tab', { name: 'Food' }).click();
+  await app.getByRole('tab', { name: 'Train' }).click();
+  await button('Undo').click();
+  await expect(session).toBeVisible();
+  await reload();
+  await session.click();
+  const deleted = page.waitForResponse(response =>
+    response.request().method() === 'DELETE' && response.url().includes('/rest/v1/workout_logs'));
+  await button('Delete session').click();
+  await expect(button('Undo')).toBeVisible();
+  await expect(button('Undo')).toBeHidden({ timeout: 9_000 });
+  expect((await deleted).ok()).toBe(true);
+  await reload();
+  await expect(app.getByText('Your sessions show up here')).toBeVisible();
+  await expect(resume).toBeHidden();
+});
+
+test('immediate reload preserves the latest edit', async ({ page }) => {
+  const { input, check, log, resume, reload } = await openPhone(page);
+  await log();
+  await page.evaluate(() => history.back());
+  await resume.click();
+  await check('Set 1 done').click();
+  await input('Set 1 reps').fill('11');
+  await reload();
+  await resume.click();
+  await expect(input('Set 1 reps')).toHaveValue('11');
+  await expect(check('Log set 1')).toBeVisible();
+});
+
+test('ending the empty draft survives immediate reload', async ({ page }) => {
+  const { button, log, resume, reload, start } = await openPhone(page);
+  await log();
+  await button('Set 1, Working set').click();
+  await button('Delete set and remove exercise').click();
+  await expect(button('Undo')).toBeVisible();
+  await expect(button('Undo')).toBeHidden({ timeout: 9_000 });
+  await button('Leave workout').click();
+  await expect(start).toBeVisible();
+  await reload();
+  await expect(resume).toBeHidden();
+});
+
+test('Back and Forward during Undo keep a deleted set out of totals', async ({ page }) => {
+  const { app, button, log, input, check, resume } = await openPhone(page);
+  await log();
+  await button('Add a set to Bench Press').click();
+  await input('Set 2 reps').fill('3');
+  await check('Log set 2').click();
+  await button('Set 2, Working set').click();
+  await button('Delete set').click();
+  await expect(button('Undo')).toBeVisible();
+  await page.evaluate(() => history.back());
+  await expect(resume).toBeVisible();
+  await page.evaluate(() => history.forward());
+  await expect(button('Leave workout')).toBeVisible();
+  await expect(app.getByText('760 lbs', { exact: true })).toBeVisible({ timeout: 1500 });
+  await button('Undo').click();
+  await expect(input('Set 2 reps')).toHaveValue('3');
+});
+
+test('a competing start offers cancel, resume and explicit discard', async ({ page }) => {
+  const { app, button, input, log, resume } = await openPhone(page);
+  await log();
+  await page.evaluate(() => history.back());
+  await expect(resume).toBeVisible();
+  const replace = button('Start empty workout');
+  await replace.click();
+  await expect(app.getByText('Workout in progress', { exact: true })).toBeVisible();
+  await button('Cancel').click();
+  await replace.click();
+  await button('Resume Current').click();
+  await expect(input('Workout name')).toHaveValue('Rail Press');
+  await page.evaluate(() => history.back());
+  await replace.click();
+  await button('Discard & Start New').click();
+  await expect(app.getByText('No exercises yet')).toBeVisible();
+});
+
+test('empty workout can be kept or ended without saving', async ({ page }) => {
+  const { app, button, start, resume } = await openPhone(page);
+  await start.click();
+  await button('End workout').click();
+  await expect(app.getByText('End this workout?')).toBeVisible();
+  await button('Keep going').click();
+  await button('End workout').click();
+  await app.getByRole('dialog').getByRole('button', { name: 'End workout' }).click();
+  await expect(button('Leave workout')).toBeHidden();
+  await expect(app.getByText('Your sessions show up here')).toBeVisible();
+  await expect(resume).toBeHidden();
+});
+
+test('a saved summary never resumes as a draft after reload', async ({ page }) => {
+  const { app, button, log, reload, resume } = await openPhone(page);
+  await log();
+  await button('Finish and save workout').click();
+  await expect(button('Save and finish')).toBeVisible();
+  await button('Save and finish').click();
+  await expect(app.getByText('Workout complete', { exact: true })).toBeVisible();
+  await reload();
+  await expect(button('Rail Press')).toHaveCount(1);
+  await expect(resume).toBeHidden();
+});
+
+test('retry after a lost save response produces one session', async ({ page }) => {
+  const { app, button, log, writes, reload } = await openPhone(page);
+  await log();
+  writes.loseNextReply = true;
+  await button('Finish and save workout').click();
+  await button('Save and finish').click();
+  await expect(app.getByText("Couldn't save your workout")).toBeVisible();
+  expect(writes.loseNextReply).toBe(false);
+  await button('Try again').click();
+  await expect(app.getByText('Workout complete', { exact: true })).toBeVisible();
+  await button('Done').click();
+  await expect(button('Rail Press')).toHaveCount(1);
+  await reload();
+  await expect(button('Rail Press')).toHaveCount(1);
+});
+
+test('history shows last night and a short duration, then commits deletion across reload', async ({ page }) => {
+  const { app, button, db, id, reload } = await openPhone(page);
+  const lastNight = await page.evaluate(() => {
+    const date = new Date();
+    date.setHours(0, 0, 0, -1);
+    return date.toISOString();
+  });
+  await db.from('workout_logs').insert({
+    user_id: id, workout_name: 'Late stretch', duration: 11, logged_at: lastNight,
+  }).throwOnError();
+  await reload();
+  const session = button('Late stretch');
+  await expect(session).toContainText('Yesterday · 11 sec');
+  await session.click();
+  await expect(app.getByRole('dialog')).toContainText('11 sec');
+  await button('Delete session').click();
+  await expect(button('Undo')).toBeVisible();
+  await reload();
+  await expect(app.getByText('Your sessions show up here')).toBeVisible({ timeout: 8_000 });
+  await reload();
+  await expect(session).toHaveCount(0);
+});

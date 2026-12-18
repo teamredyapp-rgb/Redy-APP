@@ -29,7 +29,7 @@ export function WorkoutRow({
         <Txt variant="bodyStrong" numberOfLines={1}>{title}</Txt>
         <Txt variant="sub" tone="muted" numberOfLines={2}>{sub}</Txt>
       </PressableScale>
-      <IconButton icon="play-circle-outline" size={24} tone="accent" filled={false} label={`Start ${title}`} onPress={onStart} />
+      <IconButton icon="play" tone="accent" label={`Start ${title}`} onPress={onStart} />
     </View>
   );
 }

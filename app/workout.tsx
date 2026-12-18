@@ -118,6 +118,7 @@ export default function WorkoutScreen() {
     .filter(ex => ex.sets.length > 0), [exercises, hidden]);
 
   const setsDone = countDone(visible);
+  const setsTotal = visible.reduce((n, ex) => n + ex.sets.length, 0);
   const volume = volumeOf(visible);
 
   // ── PR toast ───────────────────────────────────────────────────────────────
@@ -419,6 +420,7 @@ export default function WorkoutScreen() {
         onBack={handleBack}
         exercises={visible.length}
         setsDone={setsDone}
+        setsTotal={setsTotal}
         volume={volume}
         live={inLinkUp}
       />

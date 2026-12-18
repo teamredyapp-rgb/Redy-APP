@@ -1,7 +1,9 @@
 /**
- * One set: set number (opens type / delete), weight and reps, and the big
- * "done" check. Empty fields show the suggested numbers in grey; logging the
- * set takes them, so repeating last time's numbers is one tap. A set with no
+ * One set, a stop on the exercise's rail: the round set number (opens type /
+ * delete), "weight × reps" as two tiles that carry their own unit, and the big
+ * round "done" check. The link above it lights up once the set before is
+ * logged, and holds the rest clock. Empty tiles show the suggested numbers in
+ * grey; logging the set takes them, so repeating last time is one tap. A set with no
  * reps at all is never logged silently: the row says so and opens the reps field.
  */
 
@@ -21,6 +23,8 @@ import { COL_GAP, DONE_W, FIELD_H, listEnter, listExit, listLayout, SET_W, SIDE_
 import type { RowRef } from './useKeyboardReveal';
 
 const RIR_OPTIONS = ['0', '1', '2', '3', '4', '5'] as const;
+/** Room under a tile's number for its unit. */
+const UNIT_H = 22;
 
 /** Keep only what the keypad should produce; a comma (European keypads) becomes a point. */
 const cleanWeight = (t: string) => t.replace(',', '.').replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1');
@@ -29,10 +33,11 @@ const cleanReps = (t: string) => t.replace(/[^0-9]/g, '');
 // ─── Pieces ────────────────────────────────────────────────────────────────────
 
 function SetField({
-  value, ghost, onChangeText, done, progress, keyboardType, label, inputRef, onFocus, maxLength,
+  value, ghost, unit, onChangeText, done, progress, keyboardType, label, inputRef, onFocus, maxLength,
 }: {
   value: string;
   ghost: string;
+  unit: string;
   onChangeText: (t: string) => void;
   done: boolean;
   progress: SharedValue<number>;
@@ -49,6 +54,17 @@ function SetField({
   return (
     <View style={s.field}>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.fieldBox, box]} />
+      {/* Under the input, so a tap on the unit still lands in the field */}
+      <Txt
+        variant="caption"
+        tone="muted"
+        maxFontSizeMultiplier={1.1}
+        importantForAccessibility="no"
+        accessibilityElementsHidden
+        style={s.unit}
+      >
+        {unit}
+      </Txt>
       <TextInput
         ref={inputRef}
         value={value}
@@ -96,7 +112,7 @@ function DoneCheck({
   );
 }
 
-/** Time since the previous set was logged, above the set that comes next. */
+/** Time since the previous set was logged, on the link into the set that comes next. */
 function RestLine({ since, startedAt }: { since: number; startedAt: number }) {
   const { c } = useTheme();
   const s = useStyles();
@@ -104,10 +120,17 @@ function RestLine({ since, startedAt }: { since: number; startedAt: number }) {
   // Both clocks count from the workout start, so this stays pure and exact
   const rest = Math.max(0, seconds - Math.floor((since - startedAt) / 1000));
   return (
-    <View style={s.rest} accessible accessibilityLabel={`Resting for ${fmtRestWords(rest)}`}>
-      <Ionicons name="timer-outline" size={16} color={c.accentFg} />
-      <Txt variant="numSm" tone="muted">Rest {fmtRestClock(rest)}</Txt>
-    </View>
+    <Animated.View
+      entering={listEnter}
+      exiting={listExit}
+      style={s.rest}
+      accessible
+      accessibilityLabel={`Resting for ${fmtRestWords(rest)}`}
+    >
+      <Ionicons name="timer-outline" size={14} color={c.accentFg} />
+      <Txt variant="numSm" tone="accent">{fmtRestClock(rest)}</Txt>
+      <Txt variant="caption" tone="muted">rest</Txt>
+    </Animated.View>
   );
 }
 
@@ -149,7 +172,7 @@ function Hint({ icon, tone, text }: { icon: IconName; tone: Tone; text: string }
 // ─── Row ───────────────────────────────────────────────────────────────────────
 
 export function SetRow({
-  ex, set, index, ghost, best, restSince, startedAt, showRir, divider,
+  ex, set, index, ghost, best, restSince, startedAt, showRir, prevDone,
   onChange, onComplete, onOpenSet, onRirHelp, onFocusRow,
 }: {
   ex: WorkoutExercise;
@@ -163,7 +186,8 @@ export function SetRow({
   startedAt: number;
   /** The next set to do shows the reps-in-reserve picker. */
   showRir: boolean;
-  divider: boolean;
+  /** The set before this one is logged: the link into this set is lit. */
+  prevDone: boolean;
   onChange: (changes: Partial<WorkSet>) => void;
   /** Returns false when there is nothing to log yet. */
   onComplete: () => boolean;
@@ -208,8 +232,13 @@ export function SetRow({
   const checkH = unilateral ? FIELD_H * 2 + space.xs : FIELD_H;
 
   return (
-    <Animated.View layout={listLayout} entering={listEnter} exiting={listExit} style={[s.row, divider && s.divider]}>
-      {restSince !== null && !set.done && <RestLine since={restSince} startedAt={startedAt} />}
+    <Animated.View layout={listLayout} entering={listEnter} exiting={listExit} style={s.row}>
+      {index > 0 && (
+        <View style={s.link}>
+          <View style={s.linkCol}><View style={[s.tick, prevDone && s.tickOn]} /></View>
+          {restSince !== null && !set.done && <RestLine since={restSince} startedAt={startedAt} />}
+        </View>
+      )}
 
       <View ref={rowRef} style={s.line}>
         <PressableScale
@@ -233,6 +262,7 @@ export function SetRow({
                   value={right ? set.rWeight ?? '' : set.weight}
                   // The right side suggests the left side's weight (usually the same dumbbell)
                   ghost={right ? set.weight || ghost.weight : ghost.weight}
+                  unit="lbs"
                   onChangeText={t => onChange(right ? { rWeight: cleanWeight(t) } : { weight: cleanWeight(t) })}
                   done={set.done}
                   progress={progress}
@@ -241,9 +271,11 @@ export function SetRow({
                   onFocus={focusRow}
                   maxLength={6}
                 />
+                <Txt variant="sub" tone="muted" importantForAccessibility="no" accessibilityElementsHidden>×</Txt>
                 <SetField
                   value={right ? set.rReps ?? '' : set.reps}
                   ghost={right ? set.reps || ghost.reps : ghost.reps}
+                  unit="reps"
                   onChangeText={t => onChange(right ? { rReps: cleanReps(t) } : { reps: cleanReps(t) })}
                   done={set.done}
                   progress={progress}
@@ -280,33 +312,41 @@ export function SetRow({
 }
 
 const useStyles = makeStyles(c => ({
-  row: { paddingVertical: space.sm, gap: space.sm },
-  divider: { borderTopWidth: 1, borderTopColor: c.line },
+  row: { gap: space.xs, paddingBottom: space.xs },
   line: { flexDirection: 'row', alignItems: 'center', gap: COL_GAP },
 
+  link: { flexDirection: 'row', alignItems: 'center', gap: COL_GAP, minHeight: space.lg },
+  linkCol: { width: SET_W, alignSelf: 'stretch', alignItems: 'center' },
+  tick: { flex: 1, width: 2, borderRadius: 1, backgroundColor: c.meterOff },
+  tickOn: { backgroundColor: c.meterOn },
+
   badge: {
-    width: SET_W, minHeight: FIELD_H, borderRadius: radius.sm,
+    width: SET_W, minHeight: SET_W, borderRadius: radius.pill,
     backgroundColor: c.panelHi, alignItems: 'center', justifyContent: 'center',
   },
   sides: { flex: 1, gap: space.xs },
   sideLine: { flexDirection: 'row', alignItems: 'center', gap: COL_GAP },
   sideTag: { width: SIDE_W, textAlign: 'center' },
 
-  field: { flex: 1, height: FIELD_H, justifyContent: 'center' },
-  fieldBox: { backgroundColor: c.panelHi, borderRadius: radius.sm },
+  field: { flex: 1, height: FIELD_H },
+  fieldBox: { backgroundColor: c.panelHi, borderRadius: radius.md },
+  unit: { position: 'absolute', left: 0, right: 0, bottom: space.xs, textAlign: 'center' },
   input: {
     ...type.num, color: c.text, textAlign: 'center',
-    height: FIELD_H, paddingVertical: 0, paddingHorizontal: space.xs,
+    height: FIELD_H, paddingTop: 0, paddingBottom: UNIT_H, paddingHorizontal: space.xs,
   },
 
   check: {
-    width: DONE_W, borderRadius: radius.md, borderWidth: 1.5, borderColor: c.border,
+    width: DONE_W, borderRadius: radius.pill, borderWidth: 1.5, borderColor: c.border,
     alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
   },
   checkDone: { borderColor: c.accentBorder },
   checkFill: { backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center' },
 
-  rest: { flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingLeft: SET_W + COL_GAP },
+  rest: {
+    flexDirection: 'row', alignItems: 'center', gap: space.xs,
+    minHeight: 28, paddingHorizontal: space.sm, borderRadius: radius.pill, backgroundColor: c.panelHi,
+  },
   hint: { flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingLeft: SET_W + COL_GAP },
 
   rir: { gap: space.xs, paddingTop: space.xs },

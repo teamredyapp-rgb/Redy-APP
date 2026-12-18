@@ -1,8 +1,7 @@
 /**
- * One panel per exercise: name and last session's numbers, column headers that
- * line up with the set rows, the sets (hairline-separated, no inner cards) and
- * "Add set". Less frequent actions (left/right, remove) sit behind the options
- * button, away from the done checks.
+ * One panel per exercise: name and last session's numbers, then its sets as
+ * stops on a rail (no inner cards), ending in "Add set". Less frequent actions
+ * (left/right, remove) sit behind the options button, away from the done checks.
  */
 
 import { Ionicons } from '@expo/vector-icons';
@@ -11,9 +10,9 @@ import { View } from 'react-native';
 
 import { IconButton, PressableScale, Txt } from '@/components/ui';
 import type { WorkSet, WorkoutExercise } from '@/lib/workoutContext';
-import { makeStyles, minHit, radius, space, useTheme } from '@/theme';
+import { makeStyles, radius, space, useTheme } from '@/theme';
 import { ghostFor, refBest, type Ghost } from './format';
-import { COL_GAP, DONE_W, SET_W, SIDE_W } from './layout';
+import { COL_GAP, SET_W } from './layout';
 import { SetRow } from './SetRow';
 import type { RowRef } from './useKeyboardReveal';
 
@@ -40,7 +39,6 @@ export const ExercisePanel = memo(function ExercisePanel({
 }: { ex: WorkoutExercise; startedAt: number; actions: ExercisePanelActions }) {
   const { c } = useTheme();
   const s = useStyles();
-  const unilateral = !!ex.unilateral;
   const best = refBest(ex);
   const doneCount = ex.sets.filter(st => st.done).length;
   const next = ex.sets.findIndex(st => !st.done);
@@ -70,16 +68,6 @@ export const ExercisePanel = memo(function ExercisePanel({
         />
       </View>
 
-      <View style={s.cols} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-        <Txt variant="label" tone="muted" style={s.colSet}>Set</Txt>
-        <View style={s.colFields}>
-          {unilateral && <View style={s.colSide} />}
-          <Txt variant="label" tone="muted" style={s.colField}>lbs</Txt>
-          <Txt variant="label" tone="muted" style={s.colField}>Reps</Txt>
-        </View>
-        <Txt variant="label" tone="muted" style={s.colDone}>Done</Txt>
-      </View>
-
       {ex.sets.map((set, i) => {
         const ghost = ghostFor(ex, i);
         return (
@@ -93,7 +81,7 @@ export const ExercisePanel = memo(function ExercisePanel({
             restSince={i === next ? restSince : null}
             startedAt={startedAt}
             showRir={i === next}
-            divider={i > 0}
+            prevDone={i > 0 && ex.sets[i - 1].done}
             onChange={changes => actions.onChangeSet(ex.uid, set.id, changes)}
             onComplete={() => actions.onCompleteSet(ex, set, ghost)}
             onOpenSet={() => actions.onOpenSet(ex.uid, set.id)}
@@ -109,7 +97,7 @@ export const ExercisePanel = memo(function ExercisePanel({
         accessibilityHint="Copies the last set's numbers"
         style={s.addSet}
       >
-        <Ionicons name="add" size={22} color={c.accentFg} />
+        <View style={s.addStop}><Ionicons name="add" size={22} color={c.accentFg} /></View>
         <Txt variant="subStrong" tone="accent">Add set</Txt>
       </PressableScale>
     </View>
@@ -118,18 +106,16 @@ export const ExercisePanel = memo(function ExercisePanel({
 
 const useStyles = makeStyles(c => ({
   panel: { backgroundColor: c.panel, borderRadius: radius.lg, paddingHorizontal: space.md },
-  head: { flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingTop: space.md, paddingLeft: space.xs },
+  head: {
+    flexDirection: 'row', alignItems: 'center', gap: space.xs,
+    paddingTop: space.md, paddingBottom: space.sm, paddingLeft: space.xs,
+  },
   headText: { flex: 1, gap: 2, paddingRight: space.sm },
 
-  cols: { flexDirection: 'row', alignItems: 'center', gap: COL_GAP, paddingTop: space.sm, paddingBottom: space.xs },
-  colSet: { width: SET_W, textAlign: 'center' },
-  colFields: { flex: 1, flexDirection: 'row', gap: COL_GAP },
-  colSide: { width: SIDE_W },
-  colField: { flex: 1, textAlign: 'center' },
-  colDone: { width: DONE_W, textAlign: 'center' },
-
-  addSet: {
-    minHeight: Math.max(minHit, 48), flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-    gap: space.xs, borderTopWidth: 1, borderTopColor: c.line,
+  addSet: { flexDirection: 'row', alignItems: 'center', gap: COL_GAP, paddingTop: space.xs, paddingBottom: space.md },
+  addStop: {
+    width: SET_W, height: SET_W, borderRadius: radius.pill,
+    borderWidth: 1.5, borderColor: c.border, borderStyle: 'dashed',
+    alignItems: 'center', justifyContent: 'center',
   },
 }));

@@ -1,15 +1,10 @@
 /**
  * The contract between assets/models/body.glb and the 3D muscle viewer.
  *
- * The real Blender export must name its muscle meshes exactly as in MESH_NAMES
- * (one mesh object per name, no spaces or dots). Any other mesh, such as the
- * head or hands, is drawn in the unlit colour. Keep the file under about 100k
- * triangles and export without Draco compression: the viewer has no decoder.
- * Scale and origin are free, the viewer fits the model to its frame. The body
- * should stand along +Y and face +Z.
- *
- * `node scripts/make-placeholder-body.mjs` checks this file against
- * exercises.ts and writes a box-figure body.glb to test with.
+ * The model must name its muscle meshes exactly as in MESH_NAMES. Any other
+ * mesh is drawn in the unlit colour. How the model is built and its rules:
+ * scripts/blender/README.md. `node scripts/blender/verify_glb.mjs` checks the
+ * model against this file and exercises.ts.
  */
 
 const lr = <T extends string>(name: T) => [`${name}_L`, `${name}_R`] as const;

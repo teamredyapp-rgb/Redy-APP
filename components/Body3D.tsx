@@ -1,7 +1,7 @@
 /* eslint-disable react/no-unknown-property -- three.js elements take their own props */
 import { Canvas, useFrame, useLoader } from '@react-three/fiber';
 import { Asset } from 'expo-asset';
-import { Component, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
+import { Component, Suspense, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
 import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useReducedMotion } from 'react-native-reanimated';
@@ -15,11 +15,10 @@ import { MiniBody } from '@/components/MiniBody';
 import { musclesFor } from '@/constants/muscleMap';
 import { useTheme } from '@/theme';
 
-// Looked up through require.context so a missing body.glb is an empty list, not a bundling error
-const assets = require.context('../assets', true, /^\.\/models\/body\.glb$/);
-const asset: number | undefined = assets.keys().map((key: string) => assets(key))[0];
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- Metro gives an asset's id through require; there is no .glb module type to import
+const asset: number = require('../assets/models/body.glb');
 // On a phone the loader takes Metro's asset id as it is; the browser preview needs its URL
-const BODY = asset === undefined ? undefined : Platform.OS === 'web' ? Asset.fromModule(asset).uri : (asset as unknown as string);
+const BODY = Platform.OS === 'web' ? Asset.fromModule(asset).uri : (asset as unknown as string);
 
 const BLACK = new Color(0);
 
@@ -68,7 +67,7 @@ interface ModelProps {
 
 // Runs inside the Canvas, where the app's React context (theme) is not available: everything comes in as props.
 function Model({ primary, dim, shades, spinRef, autoTurn }: ModelProps) {
-  const gltf = useLoader(GLTFLoader, BODY as string);
+  const gltf = useLoader(GLTFLoader, BODY);
   const group = useRef<Group>(null);
 
   const { scene, parts, scale, fromBehind, offset, feet } = useMemo(() => {
@@ -155,14 +154,14 @@ class LoadGuard extends Component<{ fallback: ReactNode; children: ReactNode }, 
 
 interface Props {
   muscle: string;
-  /** The exercise's `secondary` string, e.g. 'Triceps ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· Front Delt'. */
+  /** The exercise's `secondary` string, e.g. 'Triceps · Front Delt'. */
   secondary: string;
 }
 
 /**
  * A 3D body with the worked muscles lit: the primary group in the meter colour,
  * the secondary ones dimmer. Drag sideways to turn it. Falls back to the flat
- * MiniBody when there is no model or it fails to load.
+ * MiniBody when the model fails to load.
  */
 export function Body3D({ muscle, secondary }: Props) {
   const { c, scheme } = useTheme();
@@ -188,11 +187,8 @@ export function Body3D({ muscle, secondary }: Props) {
     .onChange(e => { spin.current.y += e.changeX * 0.012; }), []);
   /* eslint-enable react-hooks/refs */
 
-  const fallback = <MiniBody muscle={muscle} size="large" />;
-  if (BODY === undefined) return fallback;
-
   return (
-    <LoadGuard fallback={fallback}>
+    <LoadGuard fallback={<MiniBody muscle={muscle} size="large" />}>
       {/* touchAction is for the browser preview: without it a finger on the body cannot scroll the page there */}
       <GestureDetector gesture={drag} touchAction="pan-y">
         <View
@@ -210,7 +206,10 @@ export function Body3D({ muscle, secondary }: Props) {
               <directionalLight position={[-3, 0.5, 3]} intensity={0.4} />
               <directionalLight position={[-4, 2, -2]} intensity={1.3} />
               <directionalLight position={[4, 1, -2]} intensity={1} />
-              <Model primary={primary} dim={dim} shades={shades} spinRef={spin} autoTurn={!reduceMotion} />
+              {/* Its own boundary: without it the wait for the model goes up to the route and blanks the whole screen */}
+              <Suspense fallback={null}>
+                <Model primary={primary} dim={dim} shades={shades} spinRef={spin} autoTurn={!reduceMotion} />
+              </Suspense>
             </Canvas>
           </View>
         </View>

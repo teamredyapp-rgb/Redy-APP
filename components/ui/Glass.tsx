@@ -26,7 +26,7 @@ interface Look {
 export const glass: Record<'dark' | 'light', Record<Kind, Look>> = {
   dark: {
     card: { tint: 'rgba(38,38,38,0.48)', solid: '#141414', rim: 'rgba(255,255,255,0.09)', rimTop: 'rgba(255,255,255,0.30)', blur: 40 },
-    bar: { tint: 'rgba(18,18,18,0.60)', solid: '#0C0C0C', rim: 'rgba(255,255,255,0.12)', rimTop: 'rgba(255,255,255,0.42)', blur: 60 },
+    bar: { tint: 'rgba(18,18,18,0.80)', solid: '#0C0C0C', rim: 'rgba(255,255,255,0.12)', rimTop: 'rgba(255,255,255,0.42)', blur: 60 },
   },
   light: {
     card: { tint: 'rgba(255,255,255,0.72)', solid: '#FFFFFF', rim: 'rgba(10,10,10,0.08)', rimTop: 'rgba(255,255,255,0.95)', blur: 40 },
@@ -81,7 +81,8 @@ export function GlassFill({ radius, kind = 'card' }: { radius: number; kind?: Ki
         <BlurView
           tint={scheme === 'dark' ? 'systemUltraThinMaterialDark' : 'systemUltraThinMaterialLight'}
           intensity={look.blur}
-          style={StyleSheet.absoluteFill}
+          // Its own radius too: in a browser the parent's rounded clip does not cut the blur
+          style={[StyleSheet.absoluteFill, { borderRadius: radius }]}
         />
       )}
       <View style={[StyleSheet.absoluteFill, { backgroundColor: on ? look.tint : look.solid }]} />

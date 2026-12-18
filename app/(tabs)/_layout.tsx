@@ -6,14 +6,14 @@ import Animated, { Easing as Ease, useAnimatedStyle, useSharedValue, withDelay, 
 
 import { LogSheetsProvider, useLogSheets } from '@/components/log/LogSheets';
 import { PressableScale, Txt, type IconName } from '@/components/ui';
-import { GlassFill } from '@/components/ui/Glass';
+import { glass, GlassFill } from '@/components/ui/Glass';
 import { TAB_BAR_SIDE, useTabBarBottom } from '@/components/ui/useTabBarSpace';
 import { font, haptic, layout, space, useTheme } from '@/theme';
 
 // ─── Tabs ──────────────────────────────────────────────────────────────────────
 
 const TABS: Record<string, { on: IconName; off: IconName; label: string }> = {
-  index: { on: 'today', off: 'today-outline', label: 'Today' },
+  index: { on: 'home', off: 'home-outline', label: 'Today' },
   train: { on: 'barbell', off: 'barbell-outline', label: 'Train' },
   food: { on: 'restaurant', off: 'restaurant-outline', label: 'Food' },
   progress: { on: 'stats-chart', off: 'stats-chart-outline', label: 'Progress' },
@@ -50,10 +50,10 @@ function TabButton({ route, active, onPress }: { route: TabRoute; active: boolea
       accessibilityRole="tab"
       accessibilityState={{ selected: active }}
       accessibilityLabel={cfg.label}
-      style={{ flex: 1, height: layout.tabRow, alignItems: 'center', justifyContent: 'center', gap: 3 }}
+      style={{ flex: 1, height: layout.tabRow, alignItems: 'center', justifyContent: 'center', gap: 2 }}
     >
       <Animated.View style={iconStyle}>
-        <Ionicons name={active ? cfg.on : cfg.off} size={24} color={active ? c.accentFg : INACTIVE[scheme]} />
+        <Ionicons name={active ? cfg.on : cfg.off} size={22} color={active ? c.accentFg : INACTIVE[scheme]} />
       </Animated.View>
       <Txt
         variant="tab"
@@ -78,63 +78,73 @@ const INACTIVE = { dark: '#C4C4BE', light: '#4A4A45' } as const;
 const LENS_LEAD = { duration: 360, dampingRatio: 0.78 } as const;
 const LENS_TRAIL = { duration: 460, dampingRatio: 0.92 } as const;
 const LENS_SETTLE = { duration: 480, dampingRatio: 0.62 } as const;
-/** How much the lens swells while it travels. */
-const LENS_GROW = 0.2;
-/** Gap between the lens and the bar's edge, and between the lens and its slot's sides. */
-const LENS_INSET = { v: 10, h: 5 } as const;
+/** How much the lens swells while it travels: just short of the bar's own height. */
+const LENS_GROW = 0.08;
+/** Even gap between the lens and the bar's edge, so their curves stay parallel. */
+const LENS_GAP = space.xs;
+/** Width kept for the + in the middle; the four tabs share the rest. */
+const PLUS_SLOT = 59;
+/** The lens is lighter than the bar in dark mode and darker in light mode. */
+const LENS_FILL = { dark: 'rgba(255,255,255,0.11)', light: 'rgba(10,10,10,0.07)' } as const;
 /** The whole bar dips and springs back on every tap: small, but you can see it. */
 const BAR_BOUNCE = { duration: 420, dampingRatio: 0.5 } as const;
 
 /**
- * Glass lens behind the selected tab. `slot` is its place among the bar's five
- * equal slots (the + holds the middle one) and `width` is one slot's width. On a
- * tab change it swells slightly and turns brighter, stretches toward the new
- * tab, then shrinks back into place. It only ever moves by transform (slide and
- * scale), never by layout, so the blur behind it is not rebuilt on each frame.
+ * Lens behind the selected tab, `x` from the bar's left edge and as wide as the
+ * tab. It fills the bar's height so the icon and label always sit well inside
+ * it. On a tab change it swells slightly and turns brighter, stretches toward
+ * the new tab, then shrinks back into place. It only ever moves by transform
+ * (slide and scale), never by layout. The bar already blurs what is behind it,
+ * so the lens is a plain translucent fill.
  */
-function TabBubble({ slot, width }: { slot: number; width: number }) {
-  const left = useSharedValue(slot * width);
-  const right = useSharedValue((slot + 1) * width);
+function TabBubble({ x, width }: { x: number; width: number }) {
+  const { scheme } = useTheme();
+  const left = useSharedValue(x);
+  const right = useSharedValue(x + width);
   const lift = useSharedValue(0);
 
   useEffect(() => {
-    const to = slot * width;
     const from = left.get();
-    if (to === from) return;
-    const forward = to > from;
-    left.set(withSpring(to, forward ? LENS_TRAIL : LENS_LEAD));
-    right.set(withSpring(to + width, forward ? LENS_LEAD : LENS_TRAIL));
+    if (x === from) return;
+    const forward = x > from;
+    left.set(withSpring(x, forward ? LENS_TRAIL : LENS_LEAD));
+    right.set(withSpring(x + width, forward ? LENS_LEAD : LENS_TRAIL));
     lift.set(withSequence(
       withTiming(1, { duration: 140, easing: Ease.out(Ease.cubic) }),
       withDelay(120, withSpring(0, LENS_SETTLE)),
     ));
-  }, [slot, width, left, right, lift]);
+  }, [x, width, left, right, lift]);
 
   const style = useAnimatedStyle(() => {
     const stretch = (right.get() - left.get()) / width;
     const grow = 1 + LENS_GROW * lift.get();
+    // Swelling or bouncing at either end, it presses against the bar's edge instead of poking out
+    const swell = (stretch * width * (grow - 1)) / 2;
+    const barWidth = 4 * width + PLUS_SLOT + 2 * LENS_GAP;
+    const l = Math.max(left.get() - swell, 1);
+    const r = Math.min(right.get() + swell, barWidth - 1);
     // Stretched wide it flattens a touch, squeezed narrow it stands a touch taller
     const squash = 1 - Math.min(Math.max(stretch - 1, -0.3), 1) * 0.1;
     return {
       transform: [
-        { translateX: (left.get() + right.get()) / 2 - width / 2 },
-        { scaleX: stretch * grow },
+        { translateX: (l + r) / 2 - width / 2 },
+        { scaleX: (r - l) / width },
         { scaleY: grow * squash },
       ],
     };
   });
   const shine = useAnimatedStyle(() => ({ opacity: 0.1 * lift.get() }));
 
-  const radius = layout.tabRow / 2 - LENS_INSET.v;
+  const radius = layout.tabRow / 2 - LENS_GAP;
+  const { rim, rimTop } = glass[scheme].card;
   return (
     <Animated.View
       pointerEvents="none"
       style={[{
-        position: 'absolute', top: LENS_INSET.v, bottom: LENS_INSET.v,
-        left: space.sm + LENS_INSET.h, width: width - 2 * LENS_INSET.h, borderRadius: radius,
+        position: 'absolute', top: LENS_GAP, bottom: LENS_GAP, left: 0, width, borderRadius: radius,
+        backgroundColor: LENS_FILL[scheme], borderWidth: 1, borderColor: rim, borderTopColor: rimTop,
       }, style]}
     >
-      <GlassFill radius={radius} />
       <Animated.View style={[StyleSheet.absoluteFill, { borderRadius: radius, backgroundColor: '#fff' }, shine]} />
     </Animated.View>
   );
@@ -151,7 +161,7 @@ function VoltTabBar({ state, emitter, navigateToTab }: TabBarProps) {
   const bottom = useTabBarBottom();
   const { openMenu } = useLogSheets();
   const activeKey = state.routes[state.index]?.key;
-  const [slotWidth, setSlotWidth] = useState(0);
+  const [tabWidth, setTabWidth] = useState(0);
   const press = useSharedValue(1);
   const barStyle = useAnimatedStyle(() => ({ transform: [{ scale: press.get() }] }));
   const bounce = () => press.set(withSequence(withTiming(0.97, { duration: 90 }), withSpring(1, BAR_BOUNCE)));
@@ -171,7 +181,7 @@ function VoltTabBar({ state, emitter, navigateToTab }: TabBarProps) {
 
   return (
     <Animated.View
-      onLayout={e => setSlotWidth((e.nativeEvent.layout.width - 2 * space.sm) / 5)}
+      onLayout={e => setTabWidth((e.nativeEvent.layout.width - 2 * LENS_GAP - PLUS_SLOT) / 4)}
       style={[{
         position: 'absolute', left: TAB_BAR_SIDE, right: TAB_BAR_SIDE, bottom,
         height: layout.tabRow, borderRadius: layout.tabRow / 2,
@@ -180,13 +190,13 @@ function VoltTabBar({ state, emitter, navigateToTab }: TabBarProps) {
       }, barStyle]}
     >
       <GlassFill kind="bar" radius={layout.tabRow / 2} />
-      {slotWidth > 0 && <TabBubble slot={state.index < 2 ? state.index : state.index + 1} width={slotWidth} />}
+      {tabWidth > 0 && <TabBubble x={LENS_GAP + state.index * tabWidth + (state.index < 2 ? 0 : PLUS_SLOT)} width={tabWidth} />}
       <View
         accessibilityRole="tablist"
-        style={{ flexDirection: 'row', alignItems: 'center', height: layout.tabRow, paddingHorizontal: space.sm }}
+        style={{ flexDirection: 'row', alignItems: 'center', height: layout.tabRow, paddingHorizontal: LENS_GAP }}
       >
         {left.map(r => <TabButton key={r.key} route={r} active={r.key === activeKey} onPress={() => goTo(r)} />)}
-        <View style={{ flex: 1, alignItems: 'center' }}>
+        <View style={{ width: PLUS_SLOT, alignItems: 'center' }}>
           <PressableScale
             onPress={() => { bounce(); openMenu(); }}
             haptic="medium"

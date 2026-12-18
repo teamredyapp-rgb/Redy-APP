@@ -156,9 +156,18 @@ Expo server on port 8096. Leave ports 54321 and 54322 free. Run one suite at a t
 on a trusted network. Deno is only needed for the backend suite.
 
 Playwright opens `/phone.html` in dark mode, signs in through the Redy iframe with
-a new local account per test and routes Auth and REST to loopback. Expo dotenv
-loading and dev auto-login are disabled. Failed tests save screenshots under
+a new local account per person and routes Auth, REST and Realtime to loopback. Expo
+dotenv loading and dev auto-login are disabled. Failed tests save screenshots under
 `test-results/`. To run a single case, use `npm run test:e2e -- --grep "lost save"`.
+
+The Link Up tests open one browser context and one account per person, up to seven
+at once. They need Realtime, which the runner starts for this suite only. On the
+app's 12 second poll alone the set line and the finish toast never arrive.
+
+A test loses its signal with `net.offline = true`, which cuts Supabase while the app
+still loads from Expo, like a phone with no signal. Playwright's `setOffline` does
+not work here: the tests answer Supabase requests from Node, so saves still go
+through, and the page itself can no longer reload.
 
 ## Pull request checks
 

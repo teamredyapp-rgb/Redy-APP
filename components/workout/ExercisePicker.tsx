@@ -341,7 +341,8 @@ const useStyles = makeStyles(c => ({
     minHeight: 52, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.panelHi,
   },
   searchInput: { ...type.body, flex: 1, color: c.text, minHeight: 48, paddingVertical: 0 },
-  filters: { flexGrow: 0, marginTop: space.md },
+  // flexShrink 0: otherwise the long list below squeezes the chip row and clips the chips
+  filters: { flexGrow: 0, flexShrink: 0, marginTop: space.md },
   filtersContent: { paddingHorizontal: layout.screenPad, gap: space.sm },
   list: { paddingHorizontal: layout.screenPad, paddingTop: space.sm, paddingBottom: space.xxxl },
   sectionLabel: { marginTop: space.lg, marginBottom: space.xs },

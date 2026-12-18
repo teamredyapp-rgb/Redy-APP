@@ -1,11 +1,12 @@
 /**
- * Train: start (or resume) a workout, Link Up with friends, the free kits,
- * your saved workouts, your recent sessions and the programs preview.
+ * Train: start (or resume) a workout, the free kits and your saved workouts as
+ * a deck of cards to swipe through, Link Up with friends, your saved workouts,
+ * your recent sessions and the programs preview.
  */
 
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 
@@ -14,6 +15,7 @@ import { useWorkoutLauncher } from '@/components/log/useWorkoutLauncher';
 import { ActionButton } from '@/components/train/ActionButton';
 import { fmtDuration, fmtVolume, plural, relativeDate } from '@/components/train/format';
 import { RookiePathCard, RookiePathSheet } from '@/components/train/RookiePath';
+import { RoutineDeck, type DeckRoutine } from '@/components/train/RoutineDeck';
 import { SessionSheet } from '@/components/train/SessionSheet';
 import { StartBar } from '@/components/train/StartBar';
 import { WorkoutPreviewSheet, WorkoutRow, type PreviewExercise } from '@/components/train/WorkoutPreview';
@@ -23,6 +25,7 @@ import { useUndoToast } from '@/components/ui/UndoToast';
 import { useTabBarSpace } from '@/components/ui/useTabBarSpace';
 import { requireAccount } from '@/lib/accountGate';
 import { useAuth } from '@/lib/authContext';
+import { previewDeck } from '@/lib/devShortcuts';
 import {
   deleteWorkoutLog,
   fetchRecentWorkoutLogs,
@@ -169,6 +172,29 @@ export default function TrainScreen() {
     setPreviewOpen(false);
     setTimeout(() => router.push({ pathname: '/exercise/[id]', params: { id } }), SHEET_CLOSE_MS);
   }, []);
+
+  // The deck: the free kits, then your saved workouts, in the order the lists below use
+  const { startKit, startTemplate } = launcher;
+  const routines = useMemo<DeckRoutine[]>(() => previewDeck([
+    ...QUICK_START_TEMPLATES.map(kit => ({
+      id: kit.id,
+      kind: 'Free kit',
+      title: kit.name,
+      meta: `${plural(kit.exercises.length, 'exercise')} · ${kit.duration.replace('~', '')}`,
+      exercises: kit.exercises.map((ex, i) => ({ key: `${ex.exId}-${i}`, name: ex.name })),
+      onStart: () => startKit(kit),
+      onOpen: () => openPreview({ kind: 'kit', kit }),
+    })),
+    ...templates.map(tpl => ({
+      id: tpl.id,
+      kind: 'My workout',
+      title: tpl.name,
+      meta: `${plural(tpl.exercises.length, 'exercise')} · ${estMinutes(tpl.exercises.length)}`,
+      exercises: tpl.exercises.map((ex, i) => ({ key: `${ex.exercise_id}-${i}`, name: ex.name })),
+      onStart: () => startTemplate(tpl),
+      onOpen: () => openPreview({ kind: 'template', tpl }),
+    })),
+  ]), [templates, startKit, startTemplate, openPreview]);
 
   const startPreview = useCallback(() => {
     if (!preview) return;
@@ -339,23 +365,12 @@ export default function TrainScreen() {
           ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.textMuted} colors={[c.text]} progressBackgroundColor={c.panel} />
           : undefined}
       >
-        <LinkUpEntryCard />
-
         <View>
-          <SectionHead label="Free kits" count={plural(QUICK_START_TEMPLATES.length, 'kit')} />
-          <Panel style={s.listPanel}>
-            {QUICK_START_TEMPLATES.map((kit, i) => (
-              <WorkoutRow
-                key={kit.id}
-                title={kit.name}
-                sub={kitMeta(kit)}
-                onOpen={() => openPreview({ kind: 'kit', kit })}
-                onStart={() => launcher.startKit(kit)}
-                divider={i < QUICK_START_TEMPLATES.length - 1}
-              />
-            ))}
-          </Panel>
+          <SectionHead label="Workouts" count={plural(routines.length, 'workout')} />
+          <RoutineDeck routines={routines} />
         </View>
+
+        <LinkUpEntryCard />
 
         {saved}
 

@@ -1,6 +1,7 @@
 /**
- * Logger header: back, the editable workout name, the running clock and the
- * live totals. During a Link Up a thin accent rule under the header says the
+ * Logger header: back, the editable workout name, the running clock and a
+ * meter with one segment per set, filling as sets are logged, over the live
+ * totals. During a Link Up a thin accent rule under the header says the
  * session is live (the Link Up bar below carries the details).
  */
 
@@ -9,9 +10,9 @@ import { useRef, type ComponentRef } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
-import { IconButton, Txt } from '@/components/ui';
+import { IconButton, Meter, Txt } from '@/components/ui';
 import { useWorkoutSeconds } from '@/lib/workoutContext';
-import { layout, makeStyles, minHit, radius, space, type, useTheme } from '@/theme';
+import { layout, makeStyles, minHit, space, type, useTheme } from '@/theme';
 import { fmtDuration, fmtVolume } from './format';
 import { listEnter, listExit } from './layout';
 
@@ -26,13 +27,14 @@ function WorkoutClock() {
 }
 
 export function WorkoutHeader({
-  name, onChangeName, onBack, exercises, setsDone, volume, live,
+  name, onChangeName, onBack, exercises, setsDone, setsTotal, volume, live,
 }: {
   name: string;
   onChangeName: (name: string) => void;
   onBack: () => void;
   exercises: number;
   setsDone: number;
+  setsTotal: number;
   volume: number;
   /** A Link Up is running. */
   live: boolean;
@@ -40,12 +42,6 @@ export function WorkoutHeader({
   const { c } = useTheme();
   const s = useStyles();
   const input = useRef<ComponentRef<typeof TextInput>>(null);
-
-  const stats = [
-    { label: exercises === 1 ? 'Exercise' : 'Exercises', value: String(exercises) },
-    { label: 'Sets done', value: String(setsDone) },
-    { label: 'Volume', value: fmtVolume(volume) },
-  ];
 
   return (
     <View>
@@ -76,18 +72,16 @@ export function WorkoutHeader({
         <WorkoutClock />
       </View>
 
-      <View style={s.stats}>
-        {stats.map((st, i) => (
-          <View
-            key={st.label}
-            style={[s.stat, i > 0 && s.statDivider]}
-            accessible
-            accessibilityLabel={`${st.label}: ${st.value}`}
-          >
-            <Txt variant="num" numberOfLines={1}>{st.value}</Txt>
-            <Txt variant="caption" tone="muted" numberOfLines={1}>{st.label}</Txt>
-          </View>
-        ))}
+      <View style={s.progress}>
+        <Meter value={setsTotal ? setsDone / setsTotal : 0} segments={Math.min(setsTotal || 12, 24)} height={8} label="Sets done" />
+        <View style={s.totals}>
+          <Txt variant="sub" tone="muted" numberOfLines={1} style={s.flex}>
+            {setsTotal
+              ? `${setsDone} of ${setsTotal} sets · ${exercises} ${exercises === 1 ? 'exercise' : 'exercises'}`
+              : 'No sets yet'}
+          </Txt>
+          <Txt variant="numSm" accessibilityLabel={`Volume: ${fmtVolume(volume)}`}>{fmtVolume(volume)}</Txt>
+        </View>
       </View>
 
       {live && (
@@ -108,11 +102,8 @@ const useStyles = makeStyles(c => ({
     minHeight: minHit, paddingRight: space.sm,
   },
   name: { ...type.heading, flex: 1, color: c.text, paddingVertical: space.sm, paddingHorizontal: 0 },
-  stats: {
-    flexDirection: 'row', marginHorizontal: layout.screenPad, marginTop: space.xs, marginBottom: space.md,
-    backgroundColor: c.panel, borderRadius: radius.lg,
-  },
-  stat: { flex: 1, paddingVertical: space.md, paddingHorizontal: space.lg, gap: 2 },
-  statDivider: { borderLeftWidth: 1, borderLeftColor: c.line },
+  flex: { flex: 1 },
+  progress: { marginHorizontal: layout.screenPad, marginTop: space.xs, marginBottom: space.lg, gap: space.sm },
+  totals: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   liveRule: { height: 2, backgroundColor: c.accent },
 }));

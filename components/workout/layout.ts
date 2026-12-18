@@ -1,18 +1,18 @@
 /**
- * Shared column sizes and list motion for the logger, so the column headers
- * line up with the set rows and every insert / remove moves the same way.
+ * Shared sizes and list motion for the logger, so the stops on an exercise's
+ * rail line up and every insert / remove moves the same way.
  */
 
 import { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 
 import { minHit, space, spring } from '@/theme';
 
-/** Set number / type button. */
+/** Set number / type button: a round stop on the rail. */
 export const SET_W = Math.max(minHit, 48);
-/** The "done" check: the biggest control in the row. */
-export const DONE_W = 60;
-/** Weight and reps inputs. */
-export const FIELD_H = Math.max(minHit, 48);
+/** Weight and reps tiles: the number with its unit under it. */
+export const FIELD_H = 56;
+/** The round "done" check: the biggest control in the row. */
+export const DONE_W = FIELD_H;
 /** "L" / "R" tag in front of one-sided inputs. */
 export const SIDE_W = 16;
 export const COL_GAP = space.sm;

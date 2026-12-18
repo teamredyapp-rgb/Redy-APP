@@ -140,12 +140,12 @@ export function LinkUpLobby({ userId, sid, code, pendingJoin }: {
     [friends, members],
   );
 
-  // Drop the blocked person from the invite list, and leave a lobby you don't host
+  // Drop the blocked person from the invite list and reload. The effect above leaves
+  // the Link Up only if the server removed you, which it does only in the lobby.
   const onBlocked = useCallback((id: string) => {
     setFriends(list => list.filter(f => f.id !== id));
-    if (isHost) refresh();
-    else setActiveLinkUp(null);
-  }, [isHost, refresh]);
+    refresh();
+  }, [refresh]);
 
   if (loading && !session) return <LoadingState label={`Opening your ${LINKUP_NAME}`} />;
 

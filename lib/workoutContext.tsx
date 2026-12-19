@@ -20,7 +20,8 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { Alert } from 'react-native';
+import { Platform } from 'react-native';
+import { useWorkoutPrompt } from '@/components/workout/useWorkoutPrompt';
 import { isUnilateralName } from './sets';
 
 // ─── Exported types ────────────────────────────────────────────────────────────
@@ -84,6 +85,7 @@ const elapsedSince = (startedAt: number | null) =>
   startedAt ? Math.max(0, Math.floor((Date.now() - startedAt) / 1000)) : 0;
 
 interface PersistedWorkout {
+  draftId:     string;
   startedAt:   number;
   exercises:   WorkoutExercise[];
   workoutName: string;
@@ -93,6 +95,7 @@ interface PersistedWorkout {
 // ─── Context shape ─────────────────────────────────────────────────────────────
 
 interface WorkoutCtx {
+  draftId:        string;
   isActive:       boolean;
   startedAt:      number | null;
   exercises:      WorkoutExercise[];
@@ -102,7 +105,7 @@ interface WorkoutCtx {
   getElapsed:     () => number;
   startWorkout:   () => void;
   loadTemplate:   (exs: TemplateRef[], name: string, tplId: string | null) => void;
-  endWorkout:     () => void;
+  endWorkout:     (expectedDraftId?: string) => void;
   /**
    * Runs `proceed` right away if no workout is in progress. Otherwise asks the
    * user whether to resume the current workout or discard it and start fresh.
@@ -110,9 +113,10 @@ interface WorkoutCtx {
   confirmStartNew: (proceed: () => void, beforeResume?: () => void) => void;
   setWorkoutName: (name: string) => void;
   addExercise:    (ex: { id: string; name: string; muscle: string }) => void;
-  removeExercise: (uid: string) => void;
+  /** Remove immediately and return an undo that restores just the removed item. */
+  removeExercise: (uid: string) => () => void;
   updateSet:      (exerciseUid: string, setId: string, changes: Partial<WorkSet>) => void;
-  deleteSet:      (exerciseUid: string, setId: string) => void;
+  deleteSet:      (exerciseUid: string, setId: string) => () => void;
   completeSet:    (exerciseUid: string, setId: string) => void;
   addSet:         (exerciseUid: string) => void;
   toggleUnilateral: (exerciseUid: string) => void;
@@ -125,6 +129,8 @@ const WorkoutContext = createContext<WorkoutCtx | null>(null);
 const SecondsContext = createContext(0);
 
 export function WorkoutProvider({ children }: { children: React.ReactNode }) {
+  const { ask, prompt } = useWorkoutPrompt();
+  const [draftId,     setDraftId]     = useState('');
   const [startedAt,   setStartedAt]   = useState<number | null>(null);
   const [exercises,   setExercises]   = useState<WorkoutExercise[]>([]);
   const [workoutName, setWorkoutName] = useState('');
@@ -141,6 +147,7 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
         if (!raw) return;
         const saved = JSON.parse(raw) as PersistedWorkout;
         if (!saved?.startedAt) return;
+        setDraftId(saved.draftId ?? uniqueId());
         setExercises(saved.exercises ?? []);
         setWorkoutName(saved.workoutName ?? '');
         setTemplateId(saved.templateId ?? null);
@@ -150,19 +157,19 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
       .finally(() => setHydrated(true));
   }, []);
 
-  // ── Save the in-progress workout (debounced so typing stays smooth) ──────
+  // Web storage is synchronous. A reload can drop a delayed write or removal.
   useEffect(() => {
     if (!hydrated) return;
-    const t = setTimeout(() => {
-      if (startedAt === null) {
-        AsyncStorage.removeItem(STORAGE_KEY).catch(() => {});
-      } else {
-        const data: PersistedWorkout = { startedAt, exercises, workoutName, templateId };
-        AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(data)).catch(() => {});
-      }
-    }, 400);
+    if (startedAt === null) {
+      AsyncStorage.removeItem(STORAGE_KEY).catch(() => {});
+      return;
+    }
+    const data: PersistedWorkout = { draftId, startedAt, exercises, workoutName, templateId };
+    const save = () => { AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(data)).catch(() => {}); };
+    if (Platform.OS === 'web') { save(); return; }
+    const t = setTimeout(save, 400);
     return () => clearTimeout(t);
-  }, [hydrated, startedAt, exercises, workoutName, templateId]);
+  }, [hydrated, draftId, startedAt, exercises, workoutName, templateId]);
 
   // ── Clock — recomputed from the start time, so it never drifts ──────────
   useEffect(() => {
@@ -173,14 +180,15 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
   const seconds = elapsedSince(startedAt);
 
   // Ref so stable callbacks can read the latest values
-  const stateRef = useRef({ isActive, exercises, startedAt });
+  const stateRef = useRef({ draftId, isActive, exercises, startedAt });
   useEffect(() => {
-    stateRef.current = { isActive, exercises, startedAt };
-  }, [isActive, exercises, startedAt]);
+    stateRef.current = { draftId, isActive, exercises, startedAt };
+  }, [draftId, isActive, exercises, startedAt]);
 
   const getElapsed = useCallback(() => elapsedSince(stateRef.current.startedAt), []);
 
   const reset = useCallback((name: string, tplId: string | null, exs: WorkoutExercise[]) => {
+    setDraftId(uniqueId());
     setExercises(exs);
     setWorkoutName(name);
     setTemplateId(tplId);
@@ -205,7 +213,10 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
     [reset],
   );
 
-  const endWorkout = useCallback(() => {
+  const endWorkout = useCallback((expectedDraftId?: string) => {
+    // A slow save must never clear a different workout opened in the meantime.
+    if (expectedDraftId && stateRef.current.draftId !== expectedDraftId) return;
+    setDraftId('');
     setStartedAt(null);
     setExercises([]);
     setWorkoutName('');
@@ -215,7 +226,7 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
   const confirmStartNew = useCallback((proceed: () => void, beforeResume?: () => void) => {
     const { isActive: active, exercises: exs } = stateRef.current;
     if (!active || exs.length === 0) { proceed(); return; }
-    Alert.alert(
+    ask(
       'Workout in progress',
       'You already have a workout running. Starting a new one will discard it.',
       [
@@ -227,7 +238,7 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
         { text: 'Discard & Start New', style: 'destructive', onPress: proceed },
       ],
     );
-  }, []);
+  }, [ask]);
 
   const addExercise = useCallback(
     (ex: { id: string; name: string; muscle: string }) => {
@@ -249,7 +260,15 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
   );
 
   const removeExercise = useCallback((uid: string) => {
+    const { exercises, draftId } = stateRef.current;
+    const index = exercises.findIndex(ex => ex.uid === uid);
+    const removed = exercises[index];
+    if (!removed) return () => {};
     setExercises(prev => prev.filter(e => e.uid !== uid));
+    return () => {
+      if (stateRef.current.draftId !== draftId) return;
+      setExercises(prev => [...prev.slice(0, index), removed, ...prev.slice(index)]);
+    };
   }, []);
 
   const mapSets = (exerciseUid: string, fn: (sets: WorkSet[]) => WorkSet[]) =>
@@ -265,11 +284,17 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
   );
 
   const deleteSet = useCallback((exerciseUid: string, setId: string) => {
-    setExercises(prev =>
-      mapSets(exerciseUid, sets => sets.filter(s => s.id !== setId))(prev)
-        .filter(ex => ex.sets.length > 0),
-    );
-  }, []);
+    const ex = stateRef.current.exercises.find(e => e.uid === exerciseUid);
+    if (!ex) return () => {};
+    const index = ex.sets.findIndex(s => s.id === setId);
+    const removed = ex.sets[index];
+    if (!removed) return () => {};
+    if (ex.sets.length === 1) return removeExercise(exerciseUid);
+    setExercises(mapSets(exerciseUid, sets => sets.filter(s => s.id !== setId)));
+    return () => {
+      setExercises(mapSets(exerciseUid, sets => [...sets.slice(0, index), removed, ...sets.slice(index)]));
+    };
+  }, [removeExercise]);
 
   const completeSet = useCallback((exerciseUid: string, setId: string) => {
     const now = Date.now();
@@ -310,12 +335,12 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
   );
 
   const value = useMemo<WorkoutCtx>(() => ({
-    isActive, startedAt, exercises, workoutName, templateId, getElapsed,
+    draftId, isActive, startedAt, exercises, workoutName, templateId, getElapsed,
     startWorkout, loadTemplate, endWorkout, confirmStartNew, setWorkoutName,
     addExercise, removeExercise,
     updateSet, deleteSet, completeSet, addSet, changeSetType, toggleUnilateral,
   }), [
-    isActive, startedAt, exercises, workoutName, templateId, getElapsed,
+    draftId, isActive, startedAt, exercises, workoutName, templateId, getElapsed,
     startWorkout, loadTemplate, endWorkout, confirmStartNew,
     addExercise, removeExercise, updateSet, deleteSet, completeSet, addSet, changeSetType,
     toggleUnilateral,
@@ -325,6 +350,7 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
     <WorkoutContext.Provider value={value}>
       <SecondsContext.Provider value={seconds}>
         {children}
+        {prompt}
       </SecondsContext.Provider>
     </WorkoutContext.Provider>
   );

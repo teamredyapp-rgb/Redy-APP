@@ -19,11 +19,12 @@ import { IconButton, Txt } from './index';
 export const CLOSE_MS = 320;
 
 export function Sheet({
-  visible, onClose, title, onBack, children, footer,
+  visible, onClose, title, titleLines = 1, onBack, children, footer,
 }: {
   visible: boolean;
   onClose: () => void;
   title: string;
+  titleLines?: number;
   /** When set, the left button is a back arrow that calls this instead of closing. */
   onBack?: () => void;
   children: ReactNode;
@@ -95,7 +96,7 @@ export function Sheet({
                     label={onBack ? 'Go back' : 'Close'}
                     onPress={onBack ?? onClose}
                   />
-                  <Txt variant="heading" numberOfLines={1} style={styles.title} accessibilityRole="header">{title}</Txt>
+                  <Txt variant="heading" numberOfLines={titleLines} style={styles.title} accessibilityRole="header">{title}</Txt>
                   <View style={styles.headerSpacer} />
                 </View>
               </View>

@@ -138,12 +138,25 @@ export async function upsertProfile(
   if (error) throw error;
 }
 
-export async function insertWorkoutLog(
-  log: Omit<WorkoutLog, 'id' | 'logged_at'>,
-): Promise<void> {
+/**
+ * Every log row points at a profile, but only onboarding writes one. If that
+ * background save failed, the account has none and every save fails. Create an
+ * empty one if it is missing; an existing profile is left as it is.
+ */
+export async function ensureProfile(userId: string): Promise<void> {
   const { error } = await supabase
-    .from('workout_logs')
-    .insert({ ...log, logged_at: new Date().toISOString() });
+    .from('profiles')
+    .upsert({ id: userId }, { onConflict: 'id', ignoreDuplicates: true });
+  if (error) throw error;
+}
+
+export async function insertWorkoutLog(
+  log: Omit<WorkoutLog, 'logged_at'>,
+): Promise<void> {
+  const row = { ...log, logged_at: new Date().toISOString() };
+  const logs = supabase.from('workout_logs');
+  // A retry after a lost response updates the same draft's row, including any edits.
+  const { error } = await (log.id ? logs.upsert(row) : logs.insert(row));
   if (error) throw error;
 }
 
@@ -370,6 +383,15 @@ export async function fetchLastWorkoutLogByName(
     .maybeSingle();
   if (error) throw error;
   return data;
+}
+
+/** Past sessions keep their history: their template_id just goes empty. */
+export async function deleteWorkoutTemplate(id: string): Promise<void> {
+  const { error } = await supabase
+    .from('workout_templates')
+    .delete()
+    .eq('id', id);
+  if (error) throw error;
 }
 
 export async function deleteWorkoutLog(id: string): Promise<void> {

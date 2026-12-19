@@ -1,0 +1,24 @@
+{
+  "name": "Require app, backend and workout checks",
+  "target": "branch",
+  "enforcement": "active",
+  "conditions": {
+    "ref_name": {
+      "include": ["refs/heads/main"],
+      "exclude": []
+    }
+  },
+  "rules": [
+    {
+      "type": "required_status_checks",
+      "parameters": {
+        "strict_required_status_checks_policy": false,
+        "required_status_checks": [
+          { "context": "app", "integration_id": 15368 },
+          { "context": "backend", "integration_id": 15368 },
+          { "context": "e2e", "integration_id": 15368 }
+        ]
+      }
+    }
+  ]
+}

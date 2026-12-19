@@ -7,7 +7,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { RefreshControl, ScrollView, View } from 'react-native';
+import { Platform, RefreshControl, ScrollView, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 
 import { LinkUpEntryCard } from '@/components/LinkUpEntryCard';
@@ -28,6 +28,7 @@ import { useAuth } from '@/lib/authContext';
 import { previewDeck } from '@/lib/devShortcuts';
 import {
   deleteWorkoutLog,
+  deleteWorkoutTemplate,
   fetchRecentWorkoutLogs,
   fetchWorkoutTemplates,
   type WorkoutLog,
@@ -40,6 +41,26 @@ import { haptic, layout, makeStyles, minHit, space, useTheme } from '@/theme';
 const RECENT_COUNT = 3;
 /** Time for a sheet to slide away before another screen is pushed over it. */
 const SHEET_CLOSE_MS = 340;
+
+// Browser reloads can kill the Undo timer without unmounting React. Remember
+// only the current deletion, for this tab and account, until Undo or commit.
+function pendingSession(uid: string) {
+  const key = `redy_pending_session_delete_${uid}`;
+  return {
+    read() {
+      if (Platform.OS !== 'web') return null;
+      try { return sessionStorage.getItem(key); } catch { return null; }
+    },
+    remember(id: string) {
+      if (Platform.OS !== 'web') return;
+      try { sessionStorage.setItem(key, id); } catch { /* storage unavailable */ }
+    },
+    clear(id: string) {
+      if (this.read() !== id) return;
+      try { sessionStorage.removeItem(key); } catch { /* storage unavailable */ }
+    },
+  };
+}
 
 type Preview = { kind: 'kit'; kit: QuickStartTemplate } | { kind: 'template'; tpl: WorkoutTemplateWithExercises };
 
@@ -114,6 +135,9 @@ export default function TrainScreen() {
 
   // Sessions deleted but still undoable: hidden here even if a refresh brings them back.
   const pendingDeletes = useRef(new Set<string>());
+  // Saved workouts deleted but still undoable, hidden the same way.
+  const pendingTemplateDeletes = useRef(new Set<string>());
+  const pending = useMemo(() => pendingSession(uid), [uid]);
 
   // A different account (or signing out) starts from a clean slate.
   const [dataUid, setDataUid] = useState(uid);
@@ -126,20 +150,34 @@ export default function TrainScreen() {
 
   const load = useCallback(async (isLive: () => boolean = () => true) => {
     if (!uid) return;
+    // A normal tab switch retains the live Undo toast. Only a reload loses it.
+    const interrupted = pending.read();
+    if (interrupted && !pendingDeletes.current.has(interrupted)) {
+      pendingDeletes.current.add(interrupted);
+      try {
+        await deleteWorkoutLog(interrupted);
+        void refreshProgress(uid);
+      } catch {
+        if (isLive()) setDeleteError("Couldn't finish deleting your session. Please try again.");
+      } finally {
+        pendingDeletes.current.delete(interrupted);
+        pending.clear(interrupted);
+      }
+    }
     try {
       const [tpls, logs] = await Promise.all([
         fetchWorkoutTemplates(uid),
         fetchRecentWorkoutLogs(uid, RECENT_COUNT + pendingDeletes.current.size),
       ]);
       if (!isLive()) return;
-      setTemplates(tpls);
+      setTemplates(tpls.filter(t => !pendingTemplateDeletes.current.has(t.id)));
       setRecent(logs.filter(l => !l.id || !pendingDeletes.current.has(l.id)).slice(0, RECENT_COUNT));
       setStatus('ready');
     } catch {
       // A refresh that fails keeps what is on screen; only a failed first load shows the error.
       if (isLive()) setStatus(st => (st === 'ready' ? st : 'error'));
     }
-  }, [uid]);
+  }, [uid, pending]);
 
   // Reload whenever the tab comes into view (for example right after finishing a workout).
   useFocusEffect(useCallback(() => {
@@ -208,9 +246,11 @@ export default function TrainScreen() {
     setSessionOpen(false);
     setDeleteError('');
     pendingDeletes.current.add(id);
+    pending.remember(id);
     setRecent(list => list.filter(l => l.id !== id));
 
     const putBack = () => {
+      pending.clear(id);
       pendingDeletes.current.delete(id);
       setRecent(list => (list.some(l => l.id === id) ? list : [...list, log].sort(newestFirst).slice(0, RECENT_COUNT)));
     };
@@ -222,6 +262,7 @@ export default function TrainScreen() {
       onCommit: async () => {
         try {
           await deleteWorkoutLog(id);
+          pending.clear(id);
           pendingDeletes.current.delete(id);
           void refreshProgress(uid);
           void load(); // the next older session moves up into the list
@@ -232,7 +273,44 @@ export default function TrainScreen() {
         }
       },
     }), SHEET_CLOSE_MS);
-  }, [showUndo, uid, load]);
+  }, [showUndo, uid, load, pending]);
+
+  const deleteTemplate = useCallback((tpl: WorkoutTemplateWithExercises) => {
+    const id = tpl.id;
+    setPreviewOpen(false);
+    setDeleteError('');
+    pendingTemplateDeletes.current.add(id);
+    let index = -1;
+    setTemplates(list => {
+      index = list.findIndex(t => t.id === id);
+      return list.filter(t => t.id !== id);
+    });
+
+    const putBack = () => {
+      pendingTemplateDeletes.current.delete(id);
+      setTemplates(list => {
+        if (list.some(t => t.id === id)) return list;
+        const at = index < 0 ? list.length : Math.min(index, list.length);
+        return [...list.slice(0, at), tpl, ...list.slice(at)];
+      });
+    };
+
+    // The toast lives at the app root, under the sheet's modal: show it once the sheet has gone.
+    setTimeout(() => showUndo({
+      message: `${tpl.name} deleted`,
+      onUndo: putBack,
+      onCommit: async () => {
+        try {
+          await deleteWorkoutTemplate(id);
+          pendingTemplateDeletes.current.delete(id);
+        } catch {
+          putBack();
+          haptic('warning');
+          setDeleteError(`Couldn't delete ${tpl.name}. It's back in My workouts.`);
+        }
+      },
+    }), SHEET_CLOSE_MS);
+  }, [showUndo]);
 
   // ── Header ─────────────────────────────────────────────────────────────────
   const dateLabel = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
@@ -398,6 +476,7 @@ export default function TrainScreen() {
           exercises={previewData.exercises}
           onStart={startPreview}
           onOpenExercise={openExercise}
+          onDelete={preview?.kind === 'template' ? () => deleteTemplate(preview.tpl) : undefined}
         />
       )}
       <SessionSheet log={session} visible={sessionOpen} onClose={() => setSessionOpen(false)} onDelete={deleteSession} />

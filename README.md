@@ -142,6 +142,46 @@ food and weight, and access to another account's private records. Local sign-up
 skips email confirmation. The runner removes its test database on success or
 failure. No hosted project credentials are needed.
 
+## Workout browser tests
+
+With Docker running and dependencies installed, run these commands from the project root.
+
+```bash
+npx playwright install chromium --only-shell
+npm run test:e2e
+```
+
+This starts the same disposable Supabase stack as the backend tests and a dedicated
+Expo server on port 8096. Leave ports 54321 and 54322 free. Run one suite at a time
+on a trusted network. Deno is only needed for the backend suite.
+
+Playwright opens `/phone.html` in dark mode, signs in through the Redy iframe with
+a new local account per person and routes Auth, REST and Realtime to loopback. Expo
+dotenv loading and dev auto-login are disabled. Failed tests save screenshots under
+`test-results/`. To run a single case, use `npm run test:e2e -- --grep "lost save"`.
+
+The Link Up tests open one browser context and one account per person, up to seven
+at once. They need Realtime, which the runner starts for this suite only. On the
+app's 12 second poll alone the set line and the finish toast never arrive.
+
+A test loses its signal with `net.offline = true`, which cuts Supabase while the app
+still loads from Expo, like a phone with no signal. Playwright's `setOffline` does
+not work here: the tests answer Supabase requests from Node, so saves still go
+through, and the page itself can no longer reload.
+
+## Pull request checks
+
+GitHub Actions runs `app`, `backend` and `e2e` on pull requests and pushes to
+`main`. Each job has its own runner, so the two test suites can use the same
+ports. Contributors only need Docker to run the suites locally. The
+`expo-versions` job reports dependency updates and stays advisory.
+
+The repository owner can import [the required checks ruleset](.github/rulesets/required-checks.json)
+once under **Settings → Rules → Rulesets → New ruleset → Import a ruleset**.
+After all three checks have run, set enforcement to **Active** and save.
+This rule only targets `main` and leaves the review rule in place. Editing
+the JSON in Git does not update GitHub's settings.
+
 ## Development shortcuts
 
 **Skip login and onboarding.** Copy `.env.example` to `.env.local` and fill in a throwaway test account. In development, a cold start then signs in as that account and goes straight to Home. If that sign-in fails, any other account signed in on that device is signed out and you get the login screen, with a warning that says why. To see the login screen again, remove the two lines and sign out (in the web preview, clear the site's storage in the browser instead, because the Sign Out dialog doesn't open on web). The sign-in code and the values are only read inside `__DEV__`, so production builds leave them out. Never use a real account here: development bundles do contain the values.

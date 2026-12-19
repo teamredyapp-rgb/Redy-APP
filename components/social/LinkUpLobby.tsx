@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, IconButton, ListRow, Panel, SectionLabel, Txt } from '@/components/ui';
 import { Chip, ChipWrap } from '@/components/ui/forms';
 import { LoadingState } from '@/components/ui/Screen';
+import { useWorkoutPrompt } from '@/components/workout/useWorkoutPrompt';
 import { LINKUP_MAX_PEOPLE, LINKUP_NAME } from '@/constants/social';
 import {
   inviteFriend, joinLinkUp, leaveLinkUp, linkUpInviteLink, setActiveLinkUp, startLinkUp, useLinkUpLive,
@@ -46,6 +47,7 @@ export function LinkUpLobby({ userId, sid, code, pendingJoin }: {
   const s = useStyles();
   const insets = useSafeAreaInsets();
   const [flash, showFlash] = useFlash();
+  const { ask, prompt } = useWorkoutPrompt();
 
   const { session, members, cards, loading, error, refresh } = useLinkUpLive(sid, userId);
   const { loadTemplate, startWorkout, confirmStartNew, isActive } = useWorkout();
@@ -101,7 +103,7 @@ export function LinkUpLobby({ userId, sid, code, pendingJoin }: {
   };
 
   const leave = () => {
-    Alert.alert(
+    ask(
       `Leave this ${LINKUP_NAME}?`,
       isHost && members.length > 1
         ? 'Your partners can keep going without you.'
@@ -155,6 +157,7 @@ export function LinkUpLobby({ userId, sid, code, pendingJoin }: {
     <View style={s.flex}>
       <FlashDock flash={flash} />
       <SafetySheet target={safetyTarget} onClose={() => setSafetyTarget(null)} onBlocked={onBlocked} />
+      {prompt}
       <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
         {!!pendingJoin && pendingJoin !== code && (
           <Panel style={s.listPanel}>

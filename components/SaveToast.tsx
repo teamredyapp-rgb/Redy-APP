@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { useEffect } from 'react';
 import { StyleSheet } from 'react-native';
 import Animated, {
@@ -56,9 +56,9 @@ export function SaveToast({ status, message }: SaveToastProps) {
   return (
     <Animated.View
       accessibilityLiveRegion="polite"
-      style={[st.toast, { borderColor: c.border, backgroundColor: c.panelHi }, animStyle]}
+      style={[st.toast, { borderColor: c.panelHiBorder, backgroundColor: c.panelHi }, animStyle]}
     >
-      <Ionicons name={icon} size={18} color={toneColor(c, tone)} />
+      <Icon name={icon} size={18} color={toneColor(c, tone)} />
       <Txt variant="subStrong" tone={tone}>{text}</Txt>
     </Animated.View>
   );
@@ -68,7 +68,7 @@ const st = StyleSheet.create({
   toast: {
     flexDirection: 'row', alignItems: 'center', gap: space.sm,
     paddingHorizontal: space.lg, paddingVertical: space.sm,
-    borderRadius: radius.pill, borderWidth: 1,
+    borderRadius: radius.pill, borderWidth: 1.5,
     alignSelf: 'center',
   },
 });

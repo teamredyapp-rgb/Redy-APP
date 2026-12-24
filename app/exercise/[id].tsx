@@ -4,7 +4,7 @@
  * none is running, then offers to open it.
  */
 
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { AccessibilityInfo, ScrollView, View } from 'react-native';
@@ -110,7 +110,7 @@ export default function ExerciseDetailScreen() {
       <View style={s.footer}>
         {inWorkout ? (
           <Animated.View entering={FadeIn} style={s.status} accessibilityLiveRegion="polite">
-            <Ionicons name="checkmark-circle-outline" size={22} color={c.accentFg} />
+            <Icon name="checkmark-circle-outline" size={22} color={c.accentFg} />
             <Txt variant="bodyStrong" style={s.flex}>{justAdded ? 'Added to your workout' : 'In your current workout'}</Txt>
           </Animated.View>
         ) : (

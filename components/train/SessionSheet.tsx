@@ -3,7 +3,7 @@
  * picture the volume, every set with its PR marks, and Delete (undoable) last.
  */
 
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { View } from 'react-native';
 
 import { SectionLabel, Txt } from '@/components/ui';
@@ -79,7 +79,7 @@ export function SessionSheet({
               <Txt variant="numSm" style={s.flex}>{formatSet(set.weight, set.reps, set.r_weight, set.r_reps)}</Txt>
               {set.is_pr && (
                 <View style={s.pr}>
-                  <Ionicons name="trophy-outline" size={16} color={c.accentFg} />
+                  <Icon name="trophy-outline" size={16} color={c.accentFg} />
                   <Txt variant="subStrong" tone="accent">PR</Txt>
                 </View>
               )}

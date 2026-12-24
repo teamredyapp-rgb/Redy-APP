@@ -4,7 +4,7 @@
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { Pedometer } from 'expo-sensors';
 import { useEffect, useState } from 'react';
 import { Linking, Platform, View } from 'react-native';
@@ -20,7 +20,7 @@ function StepsShell({ value, note, children }: { value: string; note: string; ch
   return (
     <View style={{ paddingVertical: space.md, gap: space.sm }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-        <Ionicons name="walk-outline" size={22} color={c.accentFg} style={{ width: 24 }} />
+        <Icon name="walk-outline" size={22} color={c.accentFg} style={{ width: 24 }} />
         <View style={{ flex: 1 }}>
           <Txt variant="bodyStrong">Steps</Txt>
           <Txt variant="caption" tone="muted">{note}</Txt>

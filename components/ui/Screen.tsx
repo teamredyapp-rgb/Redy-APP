@@ -1,16 +1,15 @@
 /**
- * Screen scaffolding shared by every Volt screen: the background and safe area,
+ * Screen scaffolding shared by every screen: the background and safe area,
  * the two header styles, and the empty / loading / error states.
  */
 
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { router } from 'expo-router';
 import type { ReactNode } from 'react';
 import { ActivityIndicator, View, type StyleProp, type ViewStyle } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 
 import { layout, minHit, space, useTheme } from '@/theme';
-import { Ambient } from './Ambient';
 import { Button, IconButton, SectionLabel, Txt, type IconName } from './index';
 
 /** Full-screen themed background with safe-area padding. Tab screens keep the default edges. */
@@ -20,7 +19,6 @@ export function Screen({
   const { c } = useTheme();
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <Ambient />
       <SafeAreaView edges={edges} style={[{ flex: 1 }, style]}>{children}</SafeAreaView>
     </View>
   );
@@ -31,11 +29,11 @@ export function TabHeader({ title, label, right }: { title: string; label?: stri
   return (
     <View
       style={{
-        flexDirection: 'row', alignItems: 'flex-end', gap: space.md,
-        paddingHorizontal: layout.screenPad, paddingTop: space.sm, paddingBottom: space.md,
+        flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 54,
+        paddingHorizontal: layout.screenPad, paddingTop: space.xs, paddingBottom: space.md,
       }}
     >
-      <View style={{ flex: 1 }}>
+      <View style={{ flex: 1, gap: space.xs }}>
         {!!label && <SectionLabel>{label}</SectionLabel>}
         <Txt variant="display" accessibilityRole="header" numberOfLines={1}>{title}</Txt>
       </View>
@@ -52,11 +50,11 @@ export function ScreenHeader({
     <View
       style={{
         flexDirection: 'row', alignItems: 'center', gap: space.sm,
-        paddingHorizontal: layout.screenPad - space.sm, minHeight: minHit + space.sm,
+        paddingHorizontal: 14, paddingTop: 2, paddingBottom: 10,
       }}
     >
       <IconButton icon="chevron-back" label={backLabel} onPress={onBack ?? (() => router.back())} />
-      <Txt variant="heading" numberOfLines={1} accessibilityRole="header" style={{ flex: 1, textAlign: 'center' }}>
+      <Txt variant="nav" numberOfLines={1} accessibilityRole="header" style={{ flex: 1, textAlign: 'center' }}>
         {title ?? ''}
       </Txt>
       <View style={{ minWidth: minHit, alignItems: 'flex-end' }}>{right}</View>
@@ -80,13 +78,14 @@ export function EmptyState({
     <View style={[{ alignItems: 'center', gap: space.sm, paddingVertical: space.xl, paddingHorizontal: space.lg }, style]}>
       <View
         style={{
-          width: 56, height: 56, borderRadius: 28, backgroundColor: c.panelHi,
+          width: 56, height: 56, borderRadius: 28,
+          backgroundColor: c.panelHi, borderWidth: 1.5, borderColor: c.panelHiBorder,
           alignItems: 'center', justifyContent: 'center', marginBottom: space.xs,
         }}
       >
-        <Ionicons name={icon} size={26} color={c.accentFg} />
+        <Icon name={icon} size={26} color={c.text} />
       </View>
-      <Txt variant="bodyStrong" style={{ textAlign: 'center' }}>{title}</Txt>
+      <Txt variant="heading" style={{ textAlign: 'center' }}>{title}</Txt>
       {!!body && <Txt variant="sub" tone="muted" style={{ textAlign: 'center' }}>{body}</Txt>}
       {!!actionLabel && !!onAction && (
         <Button label={actionLabel} icon={actionIcon} onPress={onAction} variant="secondary" size="md" style={{ marginTop: space.sm, alignSelf: 'center' }} />

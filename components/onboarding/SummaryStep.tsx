@@ -5,7 +5,7 @@
  * it says exactly what is missing and offers the step to add it.
  */
 
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
@@ -116,7 +116,7 @@ export function SummaryStep({ form, onFix }: {
       )}
 
       <View style={s.note}>
-        <Ionicons name="pulse-outline" size={22} color={c.accentFg} />
+        <Icon name="pulse-outline" size={22} color={c.accentFg} />
         <Txt variant="sub" tone="muted" style={s.noteText}>
           Each morning, a quick check-in on sleep, energy, soreness and mood gives you a recovery
           score from 1 to 10, so you know how hard to push that day.

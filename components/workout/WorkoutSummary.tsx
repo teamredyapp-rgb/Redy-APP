@@ -3,7 +3,7 @@
  * exercise's sets with PRs marked, "Save as my workout" and Done.
  */
 
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { useEffect, useState } from 'react';
 import { BackHandler, ScrollView, View } from 'react-native';
 import Animated from 'react-native-reanimated';
@@ -41,7 +41,7 @@ function InfoLine({ icon, text }: { icon: IconName; text: string }) {
   const s = useStyles();
   return (
     <View style={s.infoLine}>
-      <Ionicons name={icon} size={22} color={c.accentFg} />
+      <Icon name={icon} size={22} color={c.accentFg} />
       <Txt variant="sub" style={{ flex: 1 }}>{text}</Txt>
     </View>
   );
@@ -146,7 +146,7 @@ export function WorkoutSummary({ data, onDone }: { data: SummaryData; onDone: ()
             <Txt variant="body" tone="muted" style={s.center}>{motivationalText(exercises, prCount)}</Txt>
             {prCount > 0 && (
               <View style={s.prLine}>
-                <Ionicons name="trophy-outline" size={20} color={c.accentFg} />
+                <Icon name="trophy-outline" size={20} color={c.accentFg} />
                 <Txt variant="subStrong" tone="accent">
                   {prCount} personal record{prCount === 1 ? '' : 's'}
                 </Txt>
@@ -198,7 +198,7 @@ export function WorkoutSummary({ data, onDone }: { data: SummaryData; onDone: ()
                         </Txt>
                         {pr && (
                           <View style={s.prTag}>
-                            <Ionicons name="trophy-outline" size={14} color={c.accentFg} />
+                            <Icon name="trophy-outline" size={14} color={c.accentFg} />
                             <Txt variant="caption" tone="accent">PR</Txt>
                           </View>
                         )}
@@ -214,7 +214,7 @@ export function WorkoutSummary({ data, onDone }: { data: SummaryData; onDone: ()
         <View style={[s.bar, { paddingBottom: Math.max(insets.bottom, space.sm) + space.sm }]}>
           {saved ? (
             <View style={s.saved} accessibilityLiveRegion="polite">
-              <Ionicons name="checkmark-circle" size={22} color={c.accentFg} />
+              <Icon name="checkmark-circle" size={22} color={c.accentFg} />
               <Txt variant="subStrong">Saved to your workouts</Txt>
             </View>
           ) : (

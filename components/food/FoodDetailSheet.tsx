@@ -4,7 +4,7 @@
  * Photo results are labelled as an AI estimate to check here first.
  */
 
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { useState } from 'react';
 import { TextInput, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
@@ -42,7 +42,7 @@ function StepButton({ icon, label, onPress, disabled }: {
   const s = useStyles();
   return (
     <PressableScale onPress={onPress} disabled={disabled} accessibilityLabel={label} style={[s.step, disabled && s.stepOff]}>
-      <Ionicons name={icon} size={22} color={c.text} />
+      <Icon name={icon} size={22} color={c.text} />
     </PressableScale>
   );
 }
@@ -137,7 +137,7 @@ export function FoodDetailSheet({
 
       {food.ai && (
         <View style={s.note} accessibilityLiveRegion="polite">
-          <Ionicons name="sparkles-outline" size={20} color={c.warn} />
+          <Icon name="sparkles-outline" size={20} color={c.warn} />
           <Txt variant="sub" style={s.flex}>
             AI estimate from your photo ({CONFIDENCE[food.ai.confidence]}). Check the name, portion and numbers before adding.
           </Txt>
@@ -145,7 +145,7 @@ export function FoodDetailSheet({
       )}
       {!!dayNote && (
         <View style={s.note}>
-          <Ionicons name="calendar-outline" size={20} color={c.textMuted} />
+          <Icon name="calendar-outline" size={20} color={c.textMuted} />
           <Txt variant="sub" style={s.flex}>{dayNote}</Txt>
         </View>
       )}
@@ -231,7 +231,7 @@ const useStyles = makeStyles(c => ({
   amountWrap: { flex: 1, alignItems: 'center' },
   amountRow: { flexDirection: 'row', alignItems: 'baseline', gap: space.xs },
   amount: {
-    fontFamily: font.monoMedium, fontSize: 28, color: c.text,
+    fontFamily: font.display, fontSize: 34, color: c.text,
     minWidth: 64, minHeight: 48, textAlign: 'center', padding: 0,
   },
   units: { marginTop: space.md },

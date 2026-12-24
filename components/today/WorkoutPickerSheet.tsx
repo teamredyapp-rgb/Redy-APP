@@ -41,7 +41,7 @@ export function WorkoutPickerSheet({
       <ListRow
         title={suggested.name}
         sub={kitMeta(suggested)}
-        trailing="play-circle-outline"
+        trailing="play"
         divider={false}
         accessibilityLabel={`Start ${suggested.name}`}
         onPress={() => launcher.startKit(suggested)}
@@ -55,7 +55,7 @@ export function WorkoutPickerSheet({
               key={tpl.id}
               title={tpl.name}
               sub={`${tpl.exercises.length} exercises`}
-              trailing="play-circle-outline"
+              trailing="play"
               divider={i < templates.length - 1}
               accessibilityLabel={`Start ${tpl.name}`}
               onPress={() => launcher.startTemplate(tpl)}
@@ -70,7 +70,7 @@ export function WorkoutPickerSheet({
           key={kit.id}
           title={kit.name}
           sub={kitMeta(kit)}
-          trailing="play-circle-outline"
+          trailing="play"
           accessibilityLabel={`Start ${kit.name}`}
           onPress={() => launcher.startKit(kit)}
         />

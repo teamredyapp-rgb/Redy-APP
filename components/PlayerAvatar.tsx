@@ -4,7 +4,7 @@
  * done / PR / host with an icon big enough to read.
  */
 
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { View } from 'react-native';
 
 import { Txt, type IconName } from '@/components/ui';
@@ -67,7 +67,7 @@ export function PlayerAvatar({
             borderWidth: 2, borderColor: c.panel,
           }}
         >
-          <Ionicons
+          <Icon
             name={BADGE_ICON[badge]}
             size={Math.round(badgeSize * 0.62)}
             color={badge === 'host' ? c.accentFg : c.onAccent}

@@ -4,7 +4,7 @@
  * your recent sessions and the programs preview.
  */
 
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Platform, RefreshControl, ScrollView, View } from 'react-native';
@@ -22,7 +22,6 @@ import { WorkoutPreviewSheet, WorkoutRow, type PreviewExercise } from '@/compone
 import { ListRow, Panel, SectionLabel, Txt } from '@/components/ui';
 import { EmptyState, ErrorState, LoadingState, Screen, TabHeader } from '@/components/ui/Screen';
 import { useUndoToast } from '@/components/ui/UndoToast';
-import { useTabBarSpace } from '@/components/ui/useTabBarSpace';
 import { requireAccount } from '@/lib/accountGate';
 import { useAuth } from '@/lib/authContext';
 import { previewDeck } from '@/lib/devShortcuts';
@@ -110,7 +109,6 @@ function SectionHead({ label, count }: { label: string; count?: string }) {
 export default function TrainScreen() {
   const { c } = useTheme();
   const s = useStyles();
-  const tabBarSpace = useTabBarSpace();
   const [startBarH, setStartBarH] = useState(70);
   const { userId } = useAuth();
   const uid = userId ?? '';
@@ -316,7 +314,7 @@ export default function TrainScreen() {
   const dateLabel = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
   const streakView = streak > 0 ? (
     <View style={s.streak} accessible accessibilityLabel={`Training streak: ${plural(streak, 'day')}`}>
-      <Ionicons name="flash-outline" size={20} color={c.accentFg} />
+      <Icon name="flash-outline" size={20} color={c.accentFg} />
       <Txt variant="num">{streak}</Txt>
       <Txt variant="caption" tone="muted">{streak === 1 ? 'day' : 'days'}</Txt>
     </View>
@@ -388,7 +386,7 @@ export default function TrainScreen() {
           <SectionHead label="Recent sessions" />
           {!!deleteError && (
             <Animated.View entering={FadeIn} exiting={FadeOut} style={s.deleteError} accessibilityLiveRegion="polite">
-              <Ionicons name="alert-circle-outline" size={20} color={c.danger} />
+              <Icon name="alert-circle-outline" size={20} color={c.danger} />
               <Txt variant="sub" tone="danger" style={s.flex}>{deleteError}</Txt>
             </Animated.View>
           )}
@@ -437,7 +435,7 @@ export default function TrainScreen() {
       <TabHeader title="Train" label={dateLabel} right={streakView} />
 
       <ScrollView
-        contentContainerStyle={[s.content, { paddingBottom: tabBarSpace + startBarH + space.xl }]}
+        contentContainerStyle={[s.content, { paddingBottom: startBarH + space.xxl }]}
         showsVerticalScrollIndicator={false}
         refreshControl={uid
           ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.textMuted} colors={[c.text]} progressBackgroundColor={c.panel} />
@@ -462,7 +460,7 @@ export default function TrainScreen() {
       <View
         pointerEvents="box-none"
         onLayout={e => setStartBarH(e.nativeEvent.layout.height)}
-        style={{ position: 'absolute', left: 0, right: 0, bottom: tabBarSpace }}
+        style={{ position: 'absolute', left: 0, right: 0, bottom: space.sm }}
       >
         <StartBar isActive={launcher.isActive} onStart={launcher.startBlank} onResume={launcher.resume} />
       </View>

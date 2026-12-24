@@ -6,7 +6,7 @@
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -138,7 +138,7 @@ function AiConsentScreen({ onAgree, onClose }: { onAgree: () => void; onClose: (
       <IconButton icon="close" label="Close" onPress={onClose} />
       <View style={[st.flex, st.center, { gap: space.md, paddingHorizontal: space.sm }]}>
         <View style={[st.badge, { backgroundColor: c.panelHi }]}>
-          <Ionicons name="sparkles-outline" size={30} color={c.accentFg} />
+          <Icon name="sparkles-outline" size={30} color={c.accentFg} />
         </View>
         <Txt variant="title" style={st.centerText} accessibilityRole="header">Send photos to an AI service?</Txt>
         <Txt variant="body" tone="muted" style={st.centerText}>
@@ -185,7 +185,7 @@ function PermissionScreen({ mode, blocked, onAllow, onClose }: {
       <IconButton icon="close" label="Close" onPress={onClose} />
       <View style={[st.flex, st.center, { gap: space.md, paddingHorizontal: space.sm }]}>
         <View style={[st.badge, { backgroundColor: c.panelHi }]}>
-          <Ionicons name={mode === 'barcode' ? 'barcode-outline' : 'camera-outline'} size={30} color={c.accentFg} />
+          <Icon name={mode === 'barcode' ? 'barcode-outline' : 'camera-outline'} size={30} color={c.accentFg} />
         </View>
         <Txt variant="title" style={st.centerText} accessibilityRole="header">{copy.ask}</Txt>
         <Txt variant="body" tone="muted" style={st.centerText}>{copy.why}</Txt>
@@ -214,7 +214,7 @@ function TopBar({ title, onClose }: { title: string; onClose: () => void }) {
   return (
     <View style={[st.topBar, { paddingTop: insets.top + space.sm, backgroundColor: onFeed.scrim }]}>
       <PressableScale onPress={onClose} accessibilityLabel="Close camera" style={[st.roundBtn, { backgroundColor: onFeed.panelHi }]}>
-        <Ionicons name="close" size={24} color={onFeed.text} />
+        <Icon name="close" size={24} color={onFeed.text} />
       </PressableScale>
       <Txt variant="heading" style={[st.flex, st.centerText, { color: onFeed.text }]} accessibilityRole="header">{title}</Txt>
       <View style={st.roundSpacer} />

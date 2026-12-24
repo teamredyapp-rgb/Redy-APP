@@ -8,7 +8,6 @@ import { ActivityIndicator, Pressable, View, useWindowDimensions } from 'react-n
 import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { Button, PressableScale, SectionLabel, Txt, type Tone } from '@/components/ui';
-import { GlassFill } from '@/components/ui/Glass';
 import { Sheet } from '@/components/ui/Sheet';
 import { layout, makeStyles, minHit, radius, space, useTheme } from '@/theme';
 import { addDays, dateKey, dayLabel, longDate, sameDay } from './types';
@@ -52,7 +51,6 @@ export function DayStrip({ today, selected, onSelect }: {
             accessibilityLabel={a11yDay(d, today)}
             style={[s.stripDay, on && s.stripDayOn]}
           >
-            {!on && <GlassFill radius={radius.md} />}
             <Txt variant="caption" tone={on ? 'onAccent' : 'muted'} numberOfLines={1} maxFontSizeMultiplier={1.2}>
               {weekdayShort(d, today)}
             </Txt>
@@ -145,12 +143,12 @@ export function DayPickerSheet({
                   ]}
                 >
                   {isBusy ? (
-                    <ActivityIndicator size="small" color={isCurrent ? c.onAccent : c.accentFg} />
+                    <ActivityIndicator size="small" color={isCurrent ? c.onAccent : c.text} />
                   ) : (
                     <>
                       <Txt
                         variant="caption"
-                        tone={isCurrent ? 'onAccent' : isToday ? 'accent' : 'muted'}
+                        tone={isCurrent ? 'onAccent' : isToday ? 'violet' : 'muted'}
                         numberOfLines={1}
                         maxFontSizeMultiplier={1.2}
                       >
@@ -186,9 +184,9 @@ const useStyles = makeStyles(c => ({
   stripDay: {
     flex: 1, minWidth: minHit, height: 58, borderRadius: radius.md,
     alignItems: 'center', justifyContent: 'center', gap: 1,
-    borderWidth: 1, borderColor: 'transparent',
+    backgroundColor: c.panel, boxShadow: c.panelEdge,
   },
-  stripDayOn: { backgroundColor: c.accent, borderColor: c.accentBorder },
+  stripDayOn: { backgroundColor: c.violet },
 
   intro: { marginBottom: space.md },
   notice: {
@@ -201,9 +199,9 @@ const useStyles = makeStyles(c => ({
   cell: {
     width: minHit + 4, height: 56, borderRadius: radius.sm,
     alignItems: 'center', justifyContent: 'center',
-    backgroundColor: c.panelHi, borderWidth: 1, borderColor: c.panelHi,
+    backgroundColor: c.panelHi,
   },
-  cellOn: { backgroundColor: c.accent, borderColor: c.accentBorder },
+  cellOn: { backgroundColor: c.violet },
   cellOff: { opacity: 0.4 },
   cellPressed: { opacity: 0.6, transform: [{ scale: 0.97 }] },
   more: { alignSelf: 'center', marginTop: space.xs },

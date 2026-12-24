@@ -4,7 +4,7 @@
  * animates in and is announced, and the length meter used on sign-up and reset.
  */
 
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { useState, type ComponentRef, type Ref } from 'react';
 import { StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
 import Animated from 'react-native-reanimated';
@@ -30,8 +30,8 @@ export function PasswordField({
       <Txt variant="subStrong">{label}</Txt>
       <View
         style={[styles.box, {
-          borderColor: error ? c.danger : focused ? c.accentFg : c.border,
-          backgroundColor: c.panelHi,
+          borderColor: error ? c.danger : focused ? c.text : c.panelHiBorder,
+          backgroundColor: c.field,
         }]}
       >
         <TextInput
@@ -57,7 +57,7 @@ export function PasswordField({
       </View>
       {!!error && (
         <Animated.View entering={fadeIn} exiting={fadeOut} accessibilityLiveRegion="polite" style={styles.error}>
-          <Ionicons name="alert-circle-outline" size={18} color={c.danger} />
+          <Icon name="alert-circle-outline" size={18} color={c.danger} />
           <Txt variant="caption" tone="danger">{error}</Txt>
         </Animated.View>
       )}

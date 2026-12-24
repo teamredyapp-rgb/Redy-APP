@@ -2,7 +2,7 @@
  * Forgot password: email a reset link, then explain what to do with it.
  */
 
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -49,7 +49,7 @@ function Steps() {
       {STEPS.map((step, i) => (
         <View key={step.label} style={[s.stepRow, i < STEPS.length - 1 && s.stepDivider]}>
           <Txt variant="numSm" tone="muted" style={s.stepNum}>{i + 1}</Txt>
-          <Ionicons name={step.icon} size={22} color={c.accentFg} />
+          <Icon name={step.icon} size={22} color={c.accentFg} />
           <Txt variant="body" style={s.stepLabel}>{step.label}</Txt>
         </View>
       ))}

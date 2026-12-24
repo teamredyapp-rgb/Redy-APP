@@ -3,7 +3,7 @@
  * volume / PRs) and the bonus XP breakdown.
  */
 
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
@@ -104,7 +104,7 @@ function Stat({ label, value, unit, accent, icon, a11y }: {
       <View style={s.statValue}>
         <Txt variant="numLg" tone={accent ? 'accent' : 'text'}>{value}</Txt>
         {!!unit && <Txt variant="caption" tone="muted">{unit}</Txt>}
-        {icon && <Ionicons name={icon} size={18} color={c.accentFg} />}
+        {icon && <Icon name={icon} size={18} color={c.accentFg} />}
       </View>
       <Txt variant="caption" tone="muted">{label}</Txt>
     </View>

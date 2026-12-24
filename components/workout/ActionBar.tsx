@@ -1,25 +1,23 @@
 /**
- * Pinned glass dock, where the tab bar sits on the tab screens: Add exercise
+ * Pinned dock, where the tab bar sits on the tab screens: Add exercise
  * and Finish stay under the thumb however long the workout gets. Finish is the
  * screen's one primary; on an empty workout, adding an exercise is the thing
  * to do, so it leads.
  */
 
 import { View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/ui';
-import { GlassFill } from '@/components/ui/Glass';
-import { TAB_BAR_SIDE, useTabBarBottom } from '@/components/ui/useTabBarSpace';
-import { layout, makeStyles, radius, space } from '@/theme';
+import { layout, makeStyles, space } from '@/theme';
 
 export function ActionBar({
   empty, saving, onAdd, onFinish,
 }: { empty: boolean; saving: boolean; onAdd: () => void; onFinish: () => void }) {
   const s = useStyles();
-  const bottom = useTabBarBottom();
+  const bottom = Math.max(useSafeAreaInsets().bottom, space.md);
   return (
-    <View style={[s.bar, { marginBottom: bottom }]}>
-      <GlassFill kind="bar" radius={layout.tabRow / 2} />
+    <View style={[s.bar, { paddingBottom: bottom }]}>
       <Button
         label="Add exercise"
         icon="add"
@@ -44,11 +42,10 @@ export function ActionBar({
   );
 }
 
-const useStyles = makeStyles(() => ({
+const useStyles = makeStyles(c => ({
   bar: {
-    flexDirection: 'row', gap: space.sm, padding: space.sm,
-    marginHorizontal: TAB_BAR_SIDE, marginTop: space.sm, borderRadius: layout.tabRow / 2,
+    flexDirection: 'row', gap: space.sm, paddingTop: 10, paddingHorizontal: layout.dockPad, backgroundColor: c.bg,
   },
   // Sized by their labels, then sharing what is left, so neither label gets cut
-  btn: { flexGrow: 1, flexShrink: 1, borderRadius: radius.pill },
+  btn: { flexGrow: 1, flexShrink: 1 },
 }));

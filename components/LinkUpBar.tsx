@@ -4,7 +4,7 @@
  * for a partner's big moments. Accent and neutrals only.
  */
 
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import Animated, { FadeIn, FadeInUp, FadeOut } from 'react-native-reanimated';
@@ -75,14 +75,14 @@ export function LinkUpBar({ live, myId, onHype }: { live: LinkUpLive; myId: stri
           accessibilityLabel={cooling ? 'Hype sent' : 'Send hype to your group'}
           style={[s.hype, cooling && s.hypeSent]}
         >
-          <Ionicons name={cooling ? 'checkmark' : 'flame-outline'} size={20} color={cooling ? c.textMuted : c.accentFg} />
+          <Icon name={cooling ? 'checkmark' : 'flame-outline'} size={20} color={cooling ? c.textMuted : c.accentFg} />
           <Txt variant="subStrong" tone={cooling ? 'muted' : 'text'}>{cooling ? 'Sent' : 'Hype'}</Txt>
         </PressableScale>
       </View>
 
       {live.error ? (
         <View style={s.status} accessibilityLiveRegion="polite">
-          <Ionicons name="cloud-offline-outline" size={20} color={c.warn} />
+          <Icon name="cloud-offline-outline" size={20} color={c.warn} />
           <Txt variant="sub" tone="muted" style={s.flex}>Can&apos;t reach your group right now.</Txt>
           <PressableScale onPress={live.refresh} accessibilityLabel="Reconnect to your group" style={s.retry}>
             <Txt variant="subStrong" tone="accent">Try again</Txt>
@@ -118,7 +118,7 @@ export function LinkUpBar({ live, myId, onHype }: { live: LinkUpLive; myId: stri
 
       {latest && (
         <Animated.View key={latest.id} entering={FadeIn.duration(220)} exiting={FadeOut.duration(160)} style={s.ticker}>
-          <Ionicons name={EVENT_ICON[latest.kind]} size={18} color={c.accentFg} />
+          <Icon name={EVENT_ICON[latest.kind]} size={18} color={c.accentFg} />
           <Txt variant="sub" tone="muted" numberOfLines={1} style={s.flex}>
             {describeEvent(latest, firstName(cards.get(latest.user_id)))}
           </Txt>

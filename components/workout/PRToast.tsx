@@ -3,7 +3,7 @@
  * bouncier motion in the logger), stays about 3 s, then fades away.
  */
 
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { useEffect } from 'react';
 import { View } from 'react-native';
 import Animated, { FadeOut, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
@@ -37,7 +37,7 @@ export function PRToast({ name, diff, onDone }: { name: string; diff: string; on
       style={[s.toast, anim]}
     >
       <View style={s.icon}>
-        <Ionicons name="trophy-outline" size={24} color={c.onAccent} />
+        <Icon name="trophy-outline" size={24} color={c.onAccent} />
       </View>
       <View style={s.text}>
         <Txt variant="label" tone="accent">New personal record</Txt>

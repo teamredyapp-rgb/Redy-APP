@@ -3,7 +3,7 @@
  * selectable row for single-choice questions (goal, activity level).
  */
 
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { useRef, useState, type ComponentRef } from 'react';
 import { Pressable, TextInput, View, type StyleProp, type ViewStyle } from 'react-native';
 
@@ -37,7 +37,7 @@ export function NumberField({
   const s = useStyles();
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const [focused, setFocused] = useState(false);
-  const borderColor = error ? c.danger : focused ? c.accentFg : c.border;
+  const borderColor = error ? c.danger : focused ? c.text : c.panelHiBorder;
 
   return (
     <View style={[s.field, style]}>
@@ -69,7 +69,7 @@ export function NumberField({
       </Pressable>
       {!!error && (
         <View style={s.message} accessibilityLiveRegion="polite">
-          <Ionicons name="alert-circle-outline" size={16} color={c.danger} />
+          <Icon name="alert-circle-outline" size={16} color={c.danger} />
           <Txt variant="caption" tone="danger" style={s.messageText}>{error}</Txt>
         </View>
       )}
@@ -106,7 +106,7 @@ export function ChoiceRow({
       style={[s.choice, selected && s.choiceOn]}
     >
       {icon && (
-        <Ionicons
+        <Icon
           name={selected && iconSelected ? iconSelected : icon}
           size={24}
           color={selected ? c.accentFg : c.textMuted}
@@ -116,7 +116,7 @@ export function ChoiceRow({
         <Txt variant="bodyStrong">{title}</Txt>
         {!!sub && <Txt variant="sub" tone="muted">{sub}</Txt>}
       </View>
-      <Ionicons
+      <Icon
         name={selected ? 'checkmark-circle' : 'ellipse-outline'}
         size={24}
         color={selected ? c.accentFg : c.border}

@@ -4,7 +4,7 @@
  * Opens from an invite link too: /friends?invite=CODE
  */
 
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
@@ -145,7 +145,7 @@ export default function FriendsScreen() {
   if (!userId) {
     body = (
       <View style={s.guest}>
-        <View style={s.guestIcon}><Ionicons name="people-outline" size={28} color={c.accentFg} /></View>
+        <View style={s.guestIcon}><Icon name="people-outline" size={28} color={c.accentFg} /></View>
         <Txt variant="heading" style={s.center}>Train with friends</Txt>
         <Txt variant="body" tone="muted" style={s.center}>
           Add friends, see who is training and {LINKUP_NAME} for bonus XP.
@@ -329,7 +329,7 @@ function WeekCount({ count }: { count: number }) {
         <Txt variant="num" tone={count > 0 ? 'accent' : 'muted'}>{count}</Txt>
         <Txt variant="caption" tone="muted">this week</Txt>
       </View>
-      <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
+      <Icon name="chevron-forward" size={18} color={c.textMuted} />
     </View>
   );
 }

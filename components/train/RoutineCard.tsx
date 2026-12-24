@@ -1,14 +1,13 @@
 /**
- * One card of the Train tab's workout deck: a graphite glass surface with a
+ * One card of the Train tab's workout deck: a graphite surface with a
  * soft diagonal reflection, the workout's name, size and exercises, and the
  * lime "Slide to start" control. The deck (RoutineDeck.tsx) moves the card;
  * this file only draws it.
  */
 
-import { Ionicons } from '@expo/vector-icons';
-import { BlurView } from 'expo-blur';
+import { Icon } from '@/components/ui/Icon';
 import { useId, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   useAnimatedStyle,
@@ -22,7 +21,6 @@ import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-nat
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { Txt } from '@/components/ui';
-import { useGlass } from '@/components/ui/Glass';
 import { makeStyles, space, spring, useTheme } from '@/theme';
 import type { Pose } from './deckMotion';
 
@@ -37,8 +35,6 @@ const HANDLE_INSET = 4;
 const START_AT = 0.8;
 /** How long the handle waits at the end before it goes back. */
 const RESET_MS = 600;
-/** The blur behind the front card, about 18 points. expo-blur counts differently on web. */
-const BLUR = Platform.OS === 'web' ? 90 : 28;
 
 export interface DeckRoutine {
   /** Stable id: the kit's or the saved workout's own id. */
@@ -56,13 +52,13 @@ export interface DeckRoutine {
 
 const LOOK = {
   dark: {
-    tint: 'rgba(34,35,38,0.80)', solid: '#1B1C1F', dim: '#000000',
+    fill: '#17171B', dim: '#000000',
     rim: 'rgba(255,255,255,0.12)', rimTop: 'rgba(255,255,255,0.34)',
     sheen: 0.1, track: 'rgba(0,0,0,0.46)', trackRim: 'rgba(255,255,255,0.08)',
     shadow: '0px 14px 30px rgba(0,0,0,0.5)', glow: 0.2, rearDim: 0.14,
   },
   light: {
-    tint: 'rgba(255,255,255,0.80)', solid: '#FFFFFF', dim: '#8A8A84',
+    fill: '#FFFFFF', dim: '#8A8A84',
     rim: 'rgba(10,10,10,0.10)', rimTop: 'rgba(255,255,255,0.95)',
     sheen: 0.55, track: 'rgba(10,10,10,0.08)', trackRim: 'rgba(10,10,10,0.10)',
     shadow: '0px 14px 30px rgba(0,0,0,0.16)', glow: 0.34, rearDim: 0.1,
@@ -143,8 +139,8 @@ function SlideToStart({ title, onStart, isFront }: { title: string; onStart: () 
         <Animated.View
           style={[s.handle, { backgroundColor: c.accent, borderColor: c.accentBorder, boxShadow: `0px 0px 22px rgba(198,255,61,${look.glow})` }, handleStyle]}
         >
-          <Ionicons name="chevron-forward" size={22} color={c.onAccent} style={s.chevron} />
-          <Ionicons name="chevron-forward" size={22} color={c.onAccent} style={s.chevron} />
+          <Icon name="chevron-forward" size={22} color={c.onAccent} style={s.chevron} />
+          <Icon name="chevron-forward" size={22} color={c.onAccent} style={s.chevron} />
         </Animated.View>
       </View>
     </GestureDetector>
@@ -178,7 +174,6 @@ export function RoutineCard({
 }) {
   const { c, scheme } = useTheme();
   const s = useStyles();
-  const glassOn = useGlass();
   const look = LOOK[scheme];
   const [listHeight, setListHeight] = useState(0);
   const [listContent, setListContent] = useState(0);
@@ -211,10 +206,7 @@ export function RoutineCard({
       style={[s.card, { left, top, width, height, borderRadius: radius, boxShadow: look.shadow }, cardStyle]}
     >
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: 'hidden' }]}>
-        {glassOn && active && (
-          <BlurView tint={scheme === 'dark' ? 'dark' : 'light'} intensity={BLUR} style={[StyleSheet.absoluteFill, { borderRadius: radius }]} />
-        )}
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: glassOn ? look.tint : look.solid }]} />
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: look.fill }]} />
         <Animated.View style={[s.sheen, { width: sheenWidth, left: (width - sheenWidth) / 2 }, sheenStyle]}>
           <Svg width={sheenWidth} height={height}>
             <Defs>

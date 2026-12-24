@@ -3,13 +3,12 @@
  * filter and the badge grid, plus the badge detail sheet.
  */
 
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { useMemo, useState } from 'react';
 import { ScrollView, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { ListRow, Meter, Panel, PressableScale, SectionLabel, Txt } from '@/components/ui';
-import { GlassFill } from '@/components/ui/Glass';
 import { Sheet } from '@/components/ui/Sheet';
 import { recentBadges, type BadgeCategory, type BadgeState, type UserStats } from '@/lib/achievements';
 import { layout, makeStyles, minHit, radius, space, spring, useTheme } from '@/theme';
@@ -38,10 +37,10 @@ function Medal({ badge, size }: { badge: BadgeState; size: number }) {
         alignItems: 'center', justifyContent: 'center',
         backgroundColor: badge.unlocked ? c.accent : c.panelHi,
         borderWidth: 1,
-        borderColor: badge.unlocked ? c.accentBorder : c.border,
+        borderColor: badge.unlocked ? c.accentBorder : c.panelHiBorder,
       }}
     >
-      <Ionicons
+      <Icon
         name={categoryIcon(badge.category)}
         size={Math.round(size * 0.46)}
         color={badge.unlocked ? c.onAccent : c.textMuted}
@@ -67,13 +66,12 @@ function BadgeCell({ family, width, stats, onOpen }: {
       accessibilityHint="Shows the badge details"
       style={[s.cell, { width }]}
     >
-      <GlassFill radius={radius.lg} />
       <Medal badge={badge} size={52} />
       <Txt variant="subStrong" tone={badge.unlocked ? 'text' : 'muted'} numberOfLines={2} style={s.center}>
         {badge.name}
       </Txt>
       <View style={s.tierRow}>
-        {!badge.unlocked && <Ionicons name="lock-closed-outline" size={13} color={c.textMuted} />}
+        {!badge.unlocked && <Icon name="lock-closed-outline" size={13} color={c.textMuted} />}
         <Txt variant="label" tone={badge.unlocked ? 'accent' : 'muted'}>{badge.tier}</Txt>
       </View>
       {tiers > 1 && (
@@ -114,7 +112,7 @@ function CategoryChips({ value, onChange }: {
     >
       {CATEGORIES.map(cat => {
         const selected = cat === value;
-        const fg = selected ? c.onAccent : c.text;
+        const fg = selected ? c.onAccent : c.textSoft;
         return (
           <PressableScale
             key={cat}
@@ -125,8 +123,8 @@ function CategoryChips({ value, onChange }: {
             haptic={selected ? undefined : 'select'}
             style={[s.chip, selected ? s.chipOn : s.chipOff]}
           >
-            {cat !== 'All' && <Ionicons name={categoryIcon(cat, selected)} size={16} color={fg} />}
-            <Txt variant={selected ? 'subStrong' : 'sub'} tone={selected ? 'onAccent' : 'text'}>{cat}</Txt>
+            {cat !== 'All' && <Icon name={categoryIcon(cat, selected)} size={16} color={fg} />}
+            <Txt variant="subStrong" tone={selected ? 'onAccent' : 'soft'}>{cat}</Txt>
           </PressableScale>
         );
       })}
@@ -234,7 +232,7 @@ export function BadgeSheet({ badge, visible, stats, onClose }: {
 
       {badge.unlocked ? (
         <View style={[s.sheetBlock, s.earnedRow]}>
-          <Ionicons name="checkmark-circle-outline" size={22} color={c.accentFg} />
+          <Icon name="checkmark-circle-outline" size={22} color={c.accentFg} />
           <Txt variant="bodyStrong">
             {badge.unlockedAt ? `Earned on ${longDate(badge.unlockedAt)}` : 'Earned'}
           </Txt>
@@ -264,16 +262,16 @@ const useStyles = makeStyles(c => ({
   chipScroll: { marginHorizontal: -layout.screenPad, marginBottom: space.lg },
   chipRow: { paddingHorizontal: layout.screenPad, gap: space.sm },
   chip: {
-    height: minHit, minWidth: minHit, paddingHorizontal: space.lg, borderRadius: radius.pill,
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xs + 2, borderWidth: 1,
+    height: minHit, minWidth: minHit, paddingHorizontal: 14, borderRadius: radius.pill,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xs + 2, borderWidth: 1.5,
   },
-  chipOn: { backgroundColor: c.accent, borderColor: c.accentBorder },
-  chipOff: { backgroundColor: 'transparent', borderColor: c.border },
+  chipOn: { backgroundColor: c.selected, borderColor: c.selected },
+  chipOff: { backgroundColor: 'transparent', borderColor: c.panelHiBorder },
 
   grid: { gap: GRID_GAP },
   gridRow: { flexDirection: 'row', gap: GRID_GAP },
   cell: {
-    borderRadius: radius.lg, alignItems: 'center',
+    borderRadius: radius.lg, alignItems: 'center', backgroundColor: c.panel, boxShadow: c.panelEdge,
     paddingVertical: space.lg, paddingHorizontal: space.sm, gap: space.xs + 2,
   },
   tierRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },

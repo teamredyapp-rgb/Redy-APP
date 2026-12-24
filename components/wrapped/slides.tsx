@@ -5,7 +5,7 @@
  * awards) are only in the list when there is something to show.
  */
 
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import type { ComponentRef, ReactNode, RefObject } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 
@@ -147,7 +147,7 @@ function Favorite({ fav, muscle }: { fav: NonNullable<WrappedData['favorite']>; 
       />
       {muscle && (
         <View style={s.factRow}>
-          <Ionicons name="body-outline" size={22} color={c.accentFg} />
+          <Icon name="body-outline" size={22} color={c.accentFg} />
           <Txt variant="body" style={s.factText}>
             Top muscle group: {muscle.name}, {muscle.pct}% of your sets
           </Txt>
@@ -169,7 +169,7 @@ function Progress({ p }: { p: NonNullable<WrappedData['mostProgress']> }) {
           <Txt variant="numLg" tone="muted">{fmt(p.from)}</Txt>
           <Txt variant="caption" tone="muted">first session</Txt>
         </View>
-        <Ionicons name="arrow-forward" size={24} color={c.textMuted} />
+        <Icon name="arrow-forward" size={24} color={c.textMuted} />
         <View>
           <Txt variant="numLg">{fmt(p.to)}</Txt>
           <Txt variant="caption" tone="muted">lbs best</Txt>
@@ -212,7 +212,7 @@ function Rhythm({ d }: { d: WrappedData }) {
   return (
     <>
       <Kicker>Your rhythm</Kicker>
-      {d.timeOfDay && <Ionicons name={timeIcon(d.timeOfDay.label)} size={32} color={c.accentFg} style={s.icon} />}
+      {d.timeOfDay && <Icon name={timeIcon(d.timeOfDay.label)} size={32} color={c.accentFg} style={s.icon} />}
       <Head>{d.favDay ? `${d.favDay} ${d.timeOfDay?.label ?? 'Lifter'}` : 'Steady'}</Head>
       <Stats
         items={[
@@ -280,7 +280,7 @@ function Awards({ d }: { d: WrappedData }) {
           <View key={r} style={s.gridRow}>
             {row.map(a => (
               <Panel key={a.id} style={s.award}>
-                <Ionicons name={awardIcon(a.id)} size={22} color={c.accentFg} />
+                <Icon name={awardIcon(a.id)} size={22} color={c.accentFg} />
                 <Txt variant="subStrong" numberOfLines={2}>{a.title}</Txt>
                 <Txt variant="caption" tone="muted" numberOfLines={3}>{a.desc}</Txt>
               </Panel>
@@ -323,7 +323,7 @@ const useStyles = makeStyles(c => ({
   slide: { flex: 1, justifyContent: 'center', paddingBottom: space.xl },
   kicker: { marginBottom: space.sm },
   // Bigger than numXl: the one number each slide is about.
-  hero: { fontFamily: font.monoMedium, fontSize: 88, lineHeight: 96, letterSpacing: -2 },
+  hero: { fontFamily: font.display, fontSize: 104, lineHeight: 125, marginVertical: -16 },
   center: { textAlign: 'center' },
   centered: { alignItems: 'center', gap: space.xs },
   body: { marginTop: space.md },

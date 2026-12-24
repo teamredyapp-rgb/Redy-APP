@@ -1,17 +1,17 @@
 /**
- * Volt form controls: chips, text fields and the stepper slider.
+ * Form controls: chips, text fields and the stepper slider.
  * All of them are full-size touch targets and work one-handed.
  */
 
 import { useState, type ReactNode } from 'react';
 import { TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
 
-import { font, haptic, minHit, radius, space, type, useTheme } from '@/theme';
+import { font, haptic, layout, minHit, radius, space, type, useTheme } from '@/theme';
 import { IconButton, PressableScale, Txt } from './index';
 
 // ─── Chip ──────────────────────────────────────────────────────────────────────
 
-/** A selectable pill. Selected chips change fill, text colour and weight. */
+/** A selectable pill. The picked one turns white with dark text. */
 export function Chip({
   label, selected, onPress, style,
 }: { label: string; selected: boolean; onPress: () => void; style?: StyleProp<ViewStyle> }) {
@@ -24,16 +24,16 @@ export function Chip({
       accessibilityLabel={label}
       style={[{
         minHeight: minHit,
-        paddingHorizontal: space.lg,
+        paddingHorizontal: 14,
         borderRadius: radius.pill,
-        borderWidth: 1,
-        borderColor: selected ? c.accentBorder : c.border,
-        backgroundColor: selected ? c.accent : 'transparent',
+        borderWidth: 1.5,
+        borderColor: selected ? c.selected : c.panelHiBorder,
+        backgroundColor: selected ? c.selected : 'transparent',
         alignItems: 'center',
         justifyContent: 'center',
       }, style]}
     >
-      <Txt variant={selected ? 'subStrong' : 'sub'} tone={selected ? 'onAccent' : 'text'}>{label}</Txt>
+      <Txt variant="subStrong" tone={selected ? 'onAccent' : 'soft'}>{label}</Txt>
     </PressableScale>
   );
 }
@@ -63,13 +63,13 @@ export function TextField({
         onFocus={(e) => { setFocused(true); input.onFocus?.(e); }}
         onBlur={(e) => { setFocused(false); input.onBlur?.(e); }}
         style={[type.body, {
-          minHeight: 52,
+          minHeight: layout.field,
           paddingHorizontal: space.lg,
           paddingVertical: space.md,
           borderRadius: radius.md,
-          borderWidth: 1,
-          borderColor: error ? c.danger : focused ? c.accentFg : c.border,
-          backgroundColor: c.panelHi,
+          borderWidth: 1.5,
+          borderColor: error ? c.danger : focused ? c.text : c.panelHiBorder,
+          backgroundColor: c.field,
           color: c.text,
         }, style]}
       />
@@ -101,7 +101,7 @@ export function StepSlider({
     <View style={{ gap: space.xs }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
         <Txt variant="bodyStrong">{label}</Txt>
-        <Txt variant="num" tone="accent">{value}{unit}</Txt>
+        <Txt variant="numLg">{value}<Txt variant="numSm" tone="muted">{unit}</Txt></Txt>
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
         <IconButton icon="remove" label={`Lower ${label}`} onPress={() => set(value - 1)} />
@@ -128,7 +128,7 @@ export function StepSlider({
             style={{
               position: 'absolute', left: `${pct * 100}%`, marginLeft: -11,
               width: 22, height: 22, borderRadius: 11,
-              backgroundColor: c.meterOn, borderWidth: 3, borderColor: c.panel,
+              backgroundColor: c.text, borderWidth: 3, borderColor: c.sheet,
             }}
           />
         </View>
@@ -155,11 +155,13 @@ export function BigNumberField({
         keyboardType="decimal-pad"
         {...input}
         style={{
-          fontFamily: font.monoMedium, fontSize: 64, lineHeight: 76,
-          color: c.text, minWidth: 150, minHeight: 80, textAlign: 'center', padding: 0,
+          fontFamily: font.display, fontSize: 104, lineHeight: 125,
+          // As wide as what is typed, so the unit stays beside the number
+          width: 24 + 50 * Math.max(value?.length ?? 0, 1),
+          color: c.text, minHeight: 125, textAlign: 'center', padding: 0,
         }}
       />
-      <Txt variant="heading" tone="muted">{unit}</Txt>
+      <Txt variant="bodyStrong" tone="soft">{unit}</Txt>
     </View>
   );
 }

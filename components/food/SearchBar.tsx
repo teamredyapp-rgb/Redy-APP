@@ -3,7 +3,7 @@
  * button, and Cancel while search is in use.
  */
 
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { useState, type ComponentRef, type Ref } from 'react';
 import { ActivityIndicator, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
@@ -33,7 +33,7 @@ export function SearchBar({
   return (
     <View style={s.row}>
       <Animated.View layout={layoutSpring} style={[s.field, focused && s.fieldFocused]}>
-        <Ionicons name="search-outline" size={20} color={c.textMuted} />
+        <Icon name="search-outline" size={20} color={c.textMuted} />
         <TextInput
           ref={inputRef}
           value={value}
@@ -54,7 +54,7 @@ export function SearchBar({
           <ActivityIndicator size="small" color={c.accentFg} accessibilityLabel="Searching" />
         ) : value.length > 0 ? (
           <PressableScale onPress={() => onChangeText('')} accessibilityLabel="Clear search" hitSlop={space.sm} style={s.clear}>
-            <Ionicons name="close-circle" size={20} color={c.textMuted} />
+            <Icon name="close-circle" size={20} color={c.textMuted} />
           </PressableScale>
         ) : null}
       </Animated.View>

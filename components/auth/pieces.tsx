@@ -4,7 +4,7 @@
  * "Resend in 42 s" row.
  */
 
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { useEffect, type ReactNode } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated from 'react-native-reanimated';
@@ -58,7 +58,7 @@ export function TextLink({
   return (
     <PressableScale onPress={onPress} accessibilityLabel={accessibilityLabel ?? label} style={[styles.link, style]}>
       <Txt variant="subStrong" tone={tone}>{label}</Txt>
-      {icon && <Ionicons name={icon} size={20} color={toneColor(c, tone)} />}
+      {icon && <Icon name={icon} size={20} color={toneColor(c, tone)} />}
     </PressableScale>
   );
 }
@@ -83,7 +83,7 @@ export function FormNotice({
       accessibilityLiveRegion="polite"
       style={styles.notice}
     >
-      <Ionicons
+      <Icon
         name={tone === 'danger' ? 'alert-circle-outline' : 'checkmark-circle-outline'}
         size={20}
         color={tone === 'danger' ? c.danger : c.accentFg}

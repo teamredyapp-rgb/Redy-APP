@@ -5,7 +5,7 @@
  * session is live (the Link Up bar below carries the details).
  */
 
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { useRef, type ComponentRef } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 import Animated from 'react-native-reanimated';
@@ -67,7 +67,7 @@ export function WorkoutHeader({
             accessibilityHint="Edit to rename this workout"
             style={s.name}
           />
-          <Ionicons name="create-outline" size={20} color={c.textMuted} />
+          <Icon name="create-outline" size={20} color={c.textMuted} />
         </Pressable>
         <WorkoutClock />
       </View>

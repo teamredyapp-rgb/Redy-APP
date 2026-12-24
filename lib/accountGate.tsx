@@ -13,7 +13,7 @@
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon, type IconName } from '@/components/ui/Icon';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
@@ -55,10 +55,8 @@ export type GateReason =
   | 'workout' | 'exercise' | 'checkin' | 'weight' | 'food'
   | 'scan' | 'favorite' | 'goal' | 'profile' | 'social';
 
-type IoniconName = React.ComponentProps<typeof Ionicons>['name'];
-
 // One accent for every reason: each keeps its own icon and words, not its own colour
-const COPY: Record<GateReason, { icon: IoniconName; title: string; body: string }> = {
+const COPY: Record<GateReason, { icon: IconName; title: string; body: string }> = {
   workout:  { icon: 'barbell-outline', title: 'Save this workout',
               body: "Create a free account to save your sets and track PRs. Your workout stays right here while you sign up." },
   exercise: { icon: 'add-circle-outline', title: 'Build your exercise library',
@@ -139,7 +137,7 @@ export function AccountGateHost() {
     <Sheet visible={reason !== null} onClose={close} title="Guest mode" footer={footer}>
       <View style={s.body}>
         <View style={s.icon}>
-          <Ionicons name={copy.icon} size={26} color={c.accentFg} />
+          <Icon name={copy.icon} size={26} color={c.accentFg} />
         </View>
         <Txt variant="title" accessibilityRole="header" style={s.center}>{copy.title}</Txt>
         <Txt variant="body" tone="muted" style={s.center}>{copy.body}</Txt>

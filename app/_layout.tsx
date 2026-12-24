@@ -2,8 +2,8 @@ import 'react-native-url-polyfill/auto';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
-import { RedHatDisplay_400Regular, RedHatDisplay_500Medium, RedHatDisplay_600SemiBold, RedHatDisplay_700Bold } from '@expo-google-fonts/red-hat-display';
-import { RedHatMono_400Regular, RedHatMono_500Medium } from '@expo-google-fonts/red-hat-mono';
+import { BigShouldersDisplay_800ExtraBold, BigShouldersDisplay_900Black } from '@expo-google-fonts/big-shoulders-display';
+import { Figtree_400Regular, Figtree_600SemiBold, Figtree_700Bold } from '@expo-google-fonts/figtree';
 import * as Linking from 'expo-linking';
 import { ReduceMotion, ReducedMotionConfig } from 'react-native-reanimated';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -57,19 +57,19 @@ export default function RootLayout() {
       colors: { ...base.colors, primary: c.accentFg, background: c.bg, card: c.bg, text: c.text, border: c.line, notification: c.danger },
       fonts: {
         regular: { fontFamily: font.regular, fontWeight: '400' as const },
-        medium: { fontFamily: font.medium, fontWeight: '500' as const },
-        bold: { fontFamily: font.semibold, fontWeight: '600' as const },
+        medium: { fontFamily: font.semibold, fontWeight: '600' as const },
+        bold: { fontFamily: font.bold, fontWeight: '700' as const },
         heavy: { fontFamily: font.bold, fontWeight: '700' as const },
       },
     };
   }, [scheme, c]);
   const [splashDone, setSplashDone] = useState(false);
 
-  // Volt typefaces. Nothing is drawn until they are ready: on a phone, text sized with the
+  // Walkout's typefaces. Nothing is drawn until they are ready: on a phone, text sized with the
   // system font keeps that width after the real font arrives, which cuts words off.
   const [fontsLoaded, fontError] = useFonts({
-    RedHatDisplay_400Regular, RedHatDisplay_500Medium, RedHatDisplay_600SemiBold, RedHatDisplay_700Bold,
-    RedHatMono_400Regular, RedHatMono_500Medium,
+    BigShouldersDisplay_800ExtraBold, BigShouldersDisplay_900Black,
+    Figtree_400Regular, Figtree_600SemiBold, Figtree_700Bold,
   });
   // A failed font load still opens the app, in the system font
   const fontsReady = fontsLoaded || !!fontError;

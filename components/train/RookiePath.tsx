@@ -4,11 +4,10 @@
  * week list is kept for when the plan becomes available (IS_AVAILABLE).
  */
 
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { View } from 'react-native';
 
 import { PressableScale, SectionLabel, Txt } from '@/components/ui';
-import { GlassFill } from '@/components/ui/Glass';
 import { Sheet } from '@/components/ui/Sheet';
 import { makeStyles, radius, space, useTheme } from '@/theme';
 
@@ -64,7 +63,6 @@ export function RookiePathCard({ onPress }: { onPress: () => void }) {
       accessibilityHint="Shows what the plan contains"
       style={s.card}
     >
-      <GlassFill radius={radius.lg} />
       <View style={s.cardHead}>
         <Txt variant="heading" style={s.flex}>Rookie Path</Txt>
         {!IS_AVAILABLE && <Txt variant="label" tone="muted">Coming soon</Txt>}
@@ -75,7 +73,7 @@ export function RookiePathCard({ onPress }: { onPress: () => void }) {
       </Txt>
       <View style={s.cardFoot}>
         <Txt variant="subStrong" tone="accent">{IS_AVAILABLE ? 'View program' : "See what's in the plan"}</Txt>
-        <Ionicons name="chevron-forward" size={18} color={c.accentFg} />
+        <Icon name="chevron-forward" size={18} color={c.accentFg} />
       </View>
     </PressableScale>
   );
@@ -118,7 +116,7 @@ function WeekList() {
           >
             <View style={[s.weekDot, current && s.weekDotCurrent]}>
               {done
-                ? <Ionicons name="checkmark" size={16} color={c.accentFg} />
+                ? <Icon name="checkmark" size={16} color={c.accentFg} />
                 : <Txt variant="numSm" tone={current ? 'onAccent' : 'muted'}>{w.week}</Txt>}
             </View>
             <View style={s.flex}>
@@ -128,7 +126,7 @@ function WeekList() {
               <Txt variant="sub" tone="muted">{w.days} days a week · {w.split} · +{w.xp} XP</Txt>
               {!locked && <Txt variant="sub" style={s.note}>{w.note}</Txt>}
             </View>
-            {locked && <Ionicons name="lock-closed-outline" size={18} color={c.textMuted} />}
+            {locked && <Icon name="lock-closed-outline" size={18} color={c.textMuted} />}
           </View>
         );
       })}
@@ -151,7 +149,7 @@ export function RookiePathSheet({ visible, onClose }: { visible: boolean; onClos
           <SectionLabel style={s.label}>What the plan contains</SectionLabel>
           {FEATURES.map(f => (
             <View key={f} style={s.feature}>
-              <Ionicons name="checkmark-circle-outline" size={22} color={c.accentFg} />
+              <Icon name="checkmark-circle-outline" size={22} color={c.accentFg} />
               <Txt variant="body" style={s.flex}>{f}</Txt>
             </View>
           ))}
@@ -160,7 +158,7 @@ export function RookiePathSheet({ visible, onClose }: { visible: boolean; onClos
           <PhaseRows />
 
           <View style={s.soon}>
-            <Ionicons name="time-outline" size={22} color={c.textMuted} />
+            <Icon name="time-outline" size={22} color={c.textMuted} />
             <View style={s.flex}>
               <Txt variant="bodyStrong">Coming soon</Txt>
               <Txt variant="sub" tone="muted">
@@ -176,7 +174,7 @@ export function RookiePathSheet({ visible, onClose }: { visible: boolean; onClos
 
 const useStyles = makeStyles(c => ({
   flex: { flex: 1 },
-  card: { borderRadius: radius.lg, padding: space.lg, gap: space.xs },
+  card: { borderRadius: radius.lg, padding: space.lg, gap: space.xs, backgroundColor: c.panel, boxShadow: c.panelEdge },
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   cardBody: { marginTop: space.xs },
   cardFoot: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginTop: space.md, minHeight: 24 },

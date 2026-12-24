@@ -4,7 +4,7 @@
  * are last, red, and undoable from the toast once the sheet has closed.
  */
 
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { Switch, View } from 'react-native';
 
 import { ListRow, PressableScale, SectionLabel, Txt, type IconName } from '@/components/ui';
@@ -21,7 +21,7 @@ function ActionRow({
   const s = useStyles();
   return (
     <PressableScale onPress={onPress} accessibilityLabel={title} accessibilityHint={sub} style={[s.row, divider && s.rowDivider]}>
-      <Ionicons name={icon} size={24} color={danger ? c.danger : c.accentFg} style={s.rowIcon} />
+      <Icon name={icon} size={24} color={danger ? c.danger : c.accentFg} style={s.rowIcon} />
       <View style={s.rowText}>
         <Txt variant="bodyStrong" tone={danger ? 'danger' : 'text'}>{title}</Txt>
         {!!sub && <Txt variant="sub" tone="muted">{sub}</Txt>}
@@ -69,7 +69,7 @@ export function SetSheet({
               <Txt variant={selected ? 'bodyStrong' : 'body'}>{SET_TYPES[t].label}</Txt>
               <Txt variant="sub" tone="muted">{SET_TYPES[t].desc}</Txt>
             </View>
-            {selected && <Ionicons name="checkmark-circle" size={24} color={c.accentFg} />}
+            {selected && <Icon name="checkmark-circle" size={24} color={c.accentFg} />}
           </PressableScale>
         );
       })}
@@ -124,7 +124,7 @@ export function ExerciseSheet({
         accessibilityLabel="Log left and right separately"
         style={[s.row, s.rowDivider]}
       >
-        <Ionicons name="swap-horizontal-outline" size={24} color={c.accentFg} style={s.rowIcon} />
+        <Icon name="swap-horizontal-outline" size={24} color={c.accentFg} style={s.rowIcon} />
         <View style={s.rowText}>
           <Txt variant="bodyStrong">Log left and right separately</Txt>
           <Txt variant="sub" tone="muted">For one-arm and one-leg moves</Txt>
@@ -172,7 +172,7 @@ export function RirSheet({ visible, onClose }: { visible: boolean; onClose: () =
         </View>
       ))}
       <View style={s.tip}>
-        <Ionicons name="bulb-outline" size={20} color={c.accentFg} />
+        <Icon name="bulb-outline" size={20} color={c.accentFg} />
         <Txt variant="sub" tone="muted" style={s.rowText}>
           New to lifting? Aim for 2 to 3 reps in reserve on working sets to build good habits safely.
         </Txt>

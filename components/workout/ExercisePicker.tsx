@@ -4,7 +4,7 @@
  * exercise; the heart and info buttons sit on the right of each row.
  */
 
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, Platform, ScrollView, SectionList, TextInput, View } from 'react-native';
@@ -72,16 +72,16 @@ function PickerRow({
           accessibilityState={{ selected: isFavorite }}
           style={s.rowBtn}
         >
-          <Ionicons name={isFavorite ? 'heart' : 'heart-outline'} size={22} color={isFavorite ? c.accentFg : c.textMuted} />
+          <Icon name={isFavorite ? 'heart' : 'heart-outline'} size={22} color={isFavorite ? c.accentFg : c.textMuted} />
         </PressableScale>
       )}
       {onInfo && (
         <PressableScale onPress={onInfo} accessibilityLabel={`About ${exercise.name}`} style={s.rowBtn}>
-          <Ionicons name="information-circle-outline" size={22} color={c.textMuted} />
+          <Icon name="information-circle-outline" size={22} color={c.textMuted} />
         </PressableScale>
       )}
       <PressableScale onPress={onAdd} accessible={false} style={s.rowBtn}>
-        <Ionicons name="add-circle-outline" size={24} color={c.accentFg} />
+        <Icon name="add-circle-outline" size={24} color={c.accentFg} />
       </PressableScale>
     </View>
   );
@@ -247,7 +247,7 @@ export function ExercisePicker({
         <ScreenHeader title="Add exercise" onBack={onClose} backLabel="Close the exercise list" />
 
         <View style={s.search}>
-          <Ionicons name="search-outline" size={20} color={c.textMuted} />
+          <Icon name="search-outline" size={20} color={c.textMuted} />
           <TextInput
             value={query}
             onChangeText={setQuery}
@@ -310,7 +310,7 @@ export function ExercisePicker({
             <View style={s.footer}>
               {customFailed && (
                 <View style={s.notice} accessibilityLiveRegion="polite">
-                  <Ionicons name="cloud-offline-outline" size={20} color={c.warn} />
+                  <Icon name="cloud-offline-outline" size={20} color={c.warn} />
                   <Txt variant="sub" tone="muted" style={{ flex: 1 }}>Couldn&apos;t load your custom exercises.</Txt>
                   <PressableScale onPress={loadCustom} accessibilityLabel="Try loading custom exercises again" style={s.retry}>
                     <Txt variant="subStrong" tone="accent">Try again</Txt>
@@ -318,7 +318,7 @@ export function ExercisePicker({
                 </View>
               )}
               <PressableScale onPress={openCreate} accessibilityLabel="Create custom exercise" style={s.create}>
-                <Ionicons name="add-circle-outline" size={24} color={c.accentFg} />
+                <Icon name="add-circle-outline" size={24} color={c.accentFg} />
                 <View style={{ flex: 1 }}>
                   <Txt variant="bodyStrong">Create custom exercise</Txt>
                   <Txt variant="sub" tone="muted">Not in the list? Add your own</Txt>

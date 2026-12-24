@@ -4,7 +4,7 @@
  * controls: open Link Up, and Friends.
  */
 
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
@@ -64,7 +64,7 @@ export function LinkUpEntryCard() {
         <View style={s.badge}>
           {state === 'invite'
             ? <Txt variant="subStrong">{(inviter[0] ?? '?').toUpperCase()}</Txt>
-            : <Ionicons name="people-outline" size={22} color={c.accentFg} />}
+            : <Icon name="people-outline" size={22} color={c.accentFg} />}
         </View>
         <View style={s.flex}>
           <View style={s.titleRow}>

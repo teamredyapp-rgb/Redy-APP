@@ -335,7 +335,7 @@ function LogMenuSheet({
               key={tpl.id}
               title={tpl.name}
               sub={`${tpl.exercises.length} exercises`}
-              trailing="play-circle-outline"
+              trailing="play"
               divider={i < templates.length - 1}
               accessibilityLabel={`Start ${tpl.name}`}
               onPress={() => launcher.startTemplate(tpl)}
@@ -350,7 +350,7 @@ function LogMenuSheet({
           key={kit.id}
           title={kit.name}
           sub={`${kit.exercises.length} exercises · ${kit.duration.replace('~', '')}`}
-          trailing="play-circle-outline"
+          trailing="play"
           divider={i < QUICK_START_TEMPLATES.length - 1}
           accessibilityLabel={`Start ${kit.name}`}
           onPress={() => launcher.startKit(kit)}

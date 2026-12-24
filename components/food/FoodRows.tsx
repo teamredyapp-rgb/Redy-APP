@@ -3,7 +3,7 @@
  * the "Add again" row and the loading skeleton.
  */
 
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { useIsFocused } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Image, View } from 'react-native';
@@ -29,7 +29,7 @@ export function FoodThumb({ uri }: { uri: string }) {
   if (!uri || failed) {
     return (
       <View style={s.thumb}>
-        <Ionicons name="nutrition-outline" size={22} color={c.accentFg} />
+        <Icon name="nutrition-outline" size={22} color={c.accentFg} />
       </View>
     );
   }
@@ -62,7 +62,7 @@ export function FoodResultRow({ food, onPress, divider = true }: {
         <Txt variant="num">{food.kcalPerServing}</Txt>
         <Txt variant="caption" tone="muted">cal</Txt>
       </View>
-      <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
+      <Icon name="chevron-forward" size={18} color={c.textMuted} />
     </PressableScale>
   );
 }
@@ -95,7 +95,7 @@ export function AddAgainRow({ food, meal, onOpen, onAdd, divider = true }: {
         accessibilityLabel={`Add ${food.name} again to ${meal.toLowerCase()}`}
         style={s.addBtn}
       >
-        <Ionicons name="add" size={20} color={c.accentFg} />
+        <Icon name="add" size={20} color={c.accentFg} />
         <Txt variant="subStrong">Add</Txt>
       </PressableScale>
     </PressableScale>

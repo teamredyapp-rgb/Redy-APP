@@ -2,20 +2,18 @@
  * The two camera ways to log food, side by side under the search field.
  */
 
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { View } from 'react-native';
 
 import { PressableScale, Txt, type IconName } from '@/components/ui';
-import { GlassFill } from '@/components/ui/Glass';
-import { makeStyles, radius, space, useTheme } from '@/theme';
+import { layout, makeStyles, radius, space, useTheme } from '@/theme';
 
 function Tool({ icon, label, hint, onPress }: { icon: IconName; label: string; hint: string; onPress: () => void }) {
   const { c } = useTheme();
   const s = useStyles();
   return (
     <PressableScale onPress={onPress} haptic="light" accessibilityLabel={label} accessibilityHint={hint} style={s.tool}>
-      <GlassFill radius={radius.md} />
-      <Ionicons name={icon} size={22} color={c.accentFg} />
+      <Icon name={icon} size={22} color={c.text} />
       <Txt variant="subStrong" numberOfLines={1}>{label}</Txt>
     </PressableScale>
   );
@@ -34,7 +32,8 @@ export function LogTools({ onBarcode, onPhoto }: { onBarcode: () => void; onPhot
 const useStyles = makeStyles(c => ({
   row: { flexDirection: 'row', gap: space.sm },
   tool: {
-    flex: 1, height: 56, borderRadius: radius.md,
+    flex: 1, height: layout.field, borderRadius: radius.md,
+    backgroundColor: c.field, borderWidth: 1.5, borderColor: c.panelHiBorder,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm,
     paddingHorizontal: space.sm,
   },

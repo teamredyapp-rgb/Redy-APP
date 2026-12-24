@@ -4,7 +4,7 @@
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
@@ -20,9 +20,6 @@ import { LevelUpOverlay, type LevelUpInfo } from '@/components/today/LevelUpOver
 import { StepsRow } from '@/components/today/StepsRow';
 import { WorkoutPickerSheet } from '@/components/today/WorkoutPickerSheet';
 import { Button, Meter, Panel, PressableScale, SectionLabel, Txt, type IconName, type Tone } from '@/components/ui';
-import { Ambient } from '@/components/ui/Ambient';
-import { GlassFill } from '@/components/ui/Glass';
-import { useTabBarSpace } from '@/components/ui/useTabBarSpace';
 import { requireAccount } from '@/lib/accountGate';
 import { useAuth } from '@/lib/authContext';
 import {
@@ -97,7 +94,7 @@ function ScoreRow({
       style={{ paddingVertical: space.md + 2, gap: space.sm, borderBottomWidth: divider ? 1 : 0, borderBottomColor: c.line }}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-        <Ionicons name={icon} size={22} color={c.accentFg} style={{ width: 24 }} />
+        <Icon name={icon} size={22} color={c.accentFg} style={{ width: 24 }} />
         <View style={{ flex: 1 }}>
           <Txt variant="bodyStrong">{label}</Txt>
           <Txt variant="caption" tone="muted" numberOfLines={1}>{sub}</Txt>
@@ -105,7 +102,7 @@ function ScoreRow({
         <Txt variant="num">
           {value}{!!unit && <Txt variant="caption" tone="muted"> {unit}</Txt>}
         </Txt>
-        <Ionicons name="chevron-forward" size={16} color={c.textMuted} />
+        <Icon name="chevron-forward" size={16} color={c.textMuted} />
       </View>
       <View style={{ marginLeft: 24 + space.md, marginRight: 16 + space.md }}>
         <Meter value={pct} />
@@ -131,11 +128,11 @@ function FactorRow({ icon, label, value, note, impact }: {
   const toneHex = tone === 'accent' ? c.accentFg : tone === 'warn' ? c.warn : c.textMuted;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md, borderBottomWidth: 1, borderBottomColor: c.line }}>
-      <Ionicons name={icon} size={22} color={c.accentFg} style={{ width: 24 }} />
+      <Icon name={icon} size={22} color={c.accentFg} style={{ width: 24 }} />
       <View style={{ flex: 1 }}>
         <Txt variant="bodyStrong">{label}</Txt>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-          <Ionicons name={arrow} size={13} color={toneHex} />
+          <Icon name={arrow} size={13} color={toneHex} />
           <Txt variant="caption" tone={tone}>{note}</Txt>
         </View>
       </View>
@@ -178,7 +175,6 @@ export default function TodayScreen() {
   const { userId, session } = useAuth();
   const { c } = useTheme();
   const s = useStyles();
-  const tabBarSpace = useTabBarSpace();
   const uid = userId ?? '';
   const { isActive } = useWorkout();
   const { openCheckIn } = useLogSheets();
@@ -323,7 +319,6 @@ export default function TodayScreen() {
 
   return (
     <View style={s.root}>
-      <Ambient />
       <KeyboardDoneBar />
       <WorkoutPickerSheet visible={pickerOpen} onClose={() => setPickerOpen(false)} suggested={kit} />
       <AccountSheet visible={accountOpen} onClose={() => setAccountOpen(false)} />
@@ -331,7 +326,7 @@ export default function TodayScreen() {
       <SafeAreaView style={s.safe} edges={['top', 'left', 'right']}>
         {/* ── Header ──────────────────────────────────────────────────────── */}
         <View style={s.header}>
-          <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, gap: space.xs }}>
             <SectionLabel>{dateLabel}</SectionLabel>
             <Txt variant="display" accessibilityRole="header">Today</Txt>
           </View>
@@ -353,13 +348,13 @@ export default function TodayScreen() {
           >
             {initial
               ? <Txt variant="subStrong">{initial}</Txt>
-              : <Ionicons name="person-outline" size={20} color={c.text} />}
+              : <Icon name="person-outline" size={20} color={c.text} />}
           </PressableScale>
         </View>
 
         <ScrollView
           style={s.safe}
-          contentContainerStyle={[s.content, { paddingBottom: space.xxxl + tabBarSpace }]}
+          contentContainerStyle={s.content}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
@@ -401,8 +396,7 @@ export default function TodayScreen() {
               { label: 'Sleep', icon: 'moon-outline', onPress: openCheckIn, a11y: 'Log sleep in the daily check-in' },
             ] as const).map(b => (
               <PressableScale key={b.a11y} onPress={b.onPress} haptic="light" accessibilityLabel={b.a11y} style={s.logBtn}>
-                <GlassFill radius={radius.md} />
-                <Ionicons name={b.icon} size={20} color={c.accentFg} />
+                <Icon name={b.icon} size={20} color={c.accentFg} />
                 <Txt variant="subStrong" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={s.chipLabel}>{b.label}</Txt>
               </PressableScale>
             ))}
@@ -463,8 +457,7 @@ export default function TodayScreen() {
                   accessibilityLabel={goalDone[i] ? `${label} goal claimed today` : `Mark ${label} goal done for 100 XP`}
                   style={[s.goalBtn, goalDone[i] && s.goalBtnDone]}
                 >
-                  {goalDone[i] && <GlassFill radius={radius.md} />}
-                  <Ionicons name={goalDone[i] ? 'checkmark-circle' : 'ellipse-outline'} size={20} color={goalDone[i] ? c.accentFg : c.textMuted} />
+                  <Icon name={goalDone[i] ? 'checkmark-circle' : 'ellipse-outline'} size={20} color={goalDone[i] ? c.accentFg : c.textMuted} />
                   <Txt variant="subStrong" tone={goalDone[i] ? 'muted' : 'text'} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={s.chipLabel}>{label}</Txt>
                 </PressableScale>
               ))}
@@ -479,10 +472,9 @@ export default function TodayScreen() {
             accessibilityHint="Opens Food"
             style={s.panelBtn}
           >
-            <GlassFill radius={radius.lg} />
             <View style={s.panelHead}>
               <SectionLabel>Fuel</SectionLabel>
-              <Ionicons name="chevron-forward" size={16} color={c.textMuted} />
+              <Icon name="chevron-forward" size={16} color={c.textMuted} />
             </View>
             {todayKcal > 0 ? (
               <>
@@ -573,17 +565,18 @@ const useStyles = makeStyles(c => ({
   },
   levelChip: {
     height: minHit, paddingLeft: space.md, paddingRight: space.lg, borderRadius: minHit / 2,
-    backgroundColor: c.panelHi, flexDirection: 'row', alignItems: 'center', gap: space.sm,
+    backgroundColor: c.panelHi, borderWidth: 1.5, borderColor: c.panelHiBorder, flexDirection: 'row', alignItems: 'center', gap: space.sm,
   },
   avatar: {
     width: minHit, height: minHit, borderRadius: minHit / 2,
-    backgroundColor: c.panelHi, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: c.panelHi, borderWidth: 1.5, borderColor: c.panelHiBorder, alignItems: 'center', justifyContent: 'center',
   },
   content: { paddingHorizontal: layout.screenPad, paddingBottom: space.xxxl, gap: space.md },
 
   logRow: { flexDirection: 'row', gap: space.sm },
   logBtn: {
-    flex: 1, height: 56, borderRadius: radius.md,
+    flex: 1, height: layout.button, borderRadius: radius.md,
+    backgroundColor: c.panelHi, borderWidth: 1.5, borderColor: c.panelHiBorder,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm,
     paddingHorizontal: space.sm,
   },
@@ -591,13 +584,13 @@ const useStyles = makeStyles(c => ({
   chipLabel: { flexShrink: 1 },
   goalBtn: {
     flex: 1, minHeight: Math.max(minHit, 48), borderRadius: radius.md,
-    borderWidth: 1, borderColor: c.border,
+    borderWidth: 1.5, borderColor: c.border,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xs + 2,
     paddingHorizontal: space.sm,
   },
-  goalBtnDone: { borderColor: 'transparent' },
+  goalBtnDone: { backgroundColor: c.panelHi, borderColor: c.panelHiBorder },
 
-  panelBtn: { borderRadius: radius.lg, padding: space.lg },
+  panelBtn: { borderRadius: radius.lg, paddingVertical: 14, paddingHorizontal: space.lg, backgroundColor: c.panel, boxShadow: c.panelEdge },
   panelHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: space.sm },
   textBtn: { minHeight: 24, justifyContent: 'center' },
   exRow: {
@@ -611,6 +604,6 @@ const useStyles = makeStyles(c => ({
   },
   weightInput: {
     flex: 1, minHeight: 52, padding: 0,
-    fontFamily: font.monoMedium, fontSize: 28, color: c.text,
+    fontFamily: font.display, fontSize: 34, color: c.text,
   },
 }));

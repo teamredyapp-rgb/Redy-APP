@@ -3,7 +3,7 @@
  * 6-digit code, the bonus XP rules and "Start a Link Up" at the bottom.
  */
 
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
@@ -37,7 +37,7 @@ export function LinkUpHero() {
   return (
     <View style={s.hero}>
       <View style={s.heroIcon}>
-        <Ionicons name="people-outline" size={28} color={c.accentFg} />
+        <Icon name="people-outline" size={28} color={c.accentFg} />
       </View>
       <Txt variant="title" style={s.center}>{LINKUP_TAGLINE}</Txt>
       <Txt variant="body" tone="muted" style={s.center}>
@@ -61,7 +61,7 @@ function XPRules() {
             accessible
             accessibilityLabel={`${r.label}: ${r.xp} XP`}
           >
-            <Ionicons name={outline(r.icon)} size={22} color={c.accentFg} />
+            <Icon name={outline(r.icon)} size={22} color={c.accentFg} />
             <Txt variant="body" style={s.flex}>{r.label}</Txt>
             <Txt variant="num" tone="accent">{r.xp}</Txt>
           </View>
@@ -204,7 +204,7 @@ export function LinkUpStart({ userId, initialCode }: { userId: string; initialCo
           <SectionLabel>Join with a code</SectionLabel>
           <View style={s.joinRow}>
             <TextInput
-              style={[s.codeInput, { borderColor: error?.at === 'code' ? c.danger : codeFocused ? c.accentFg : c.border }]}
+              style={[s.codeInput, { borderColor: error?.at === 'code' ? c.danger : codeFocused ? c.text : c.panelHiBorder }]}
               value={code}
               onChangeText={t => { setCode(cleanCode(t)); setError(null); }}
               placeholder="000000"

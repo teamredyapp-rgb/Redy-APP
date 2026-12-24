@@ -3,7 +3,7 @@
  * friend code, the add-a-friend search and the actions sheet for one friend.
  */
 
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Share, TextInput, View } from 'react-native';
 import Animated from 'react-native-reanimated';
@@ -60,7 +60,7 @@ export function ClaimHandle({ userId, suggestion, onSaved }: {
         <Txt variant="heading" accessibilityRole="header">Pick your @username</Txt>
         <Txt variant="sub" tone="muted">This is how friends find you.</Txt>
       </View>
-      <View style={[s.field, { borderColor: error ? c.danger : focused ? c.accentFg : c.border }]}>
+      <View style={[s.field, { borderColor: error ? c.danger : focused ? c.text : c.panelHiBorder }]}>
         <Txt variant="bodyStrong" tone="accent">@</Txt>
         <TextInput
           style={s.input}
@@ -192,8 +192,8 @@ export function AddFriend({ myId, initialQuery, onAdded, onShareCode }: {
   return (
     <View style={s.gapSm}>
       <SectionLabel>Add a friend</SectionLabel>
-      <View style={[s.field, { borderColor: focused ? c.accentFg : c.border }]}>
-        <Ionicons name="search-outline" size={20} color={c.textMuted} />
+      <View style={[s.field, { borderColor: focused ? c.text : c.panelHiBorder }]}>
+        <Icon name="search-outline" size={20} color={c.textMuted} />
         <TextInput
           style={s.input}
           value={query}
@@ -274,7 +274,7 @@ export function StatusTag({ icon, label }: { icon: IconName; label: string }) {
   const s = useStyles();
   return (
     <View style={s.tag} accessible accessibilityLabel={label}>
-      <Ionicons name={icon} size={20} color={c.accentFg} />
+      <Icon name={icon} size={20} color={c.accentFg} />
       <Txt variant="subStrong" tone="muted">{label}</Txt>
     </View>
   );

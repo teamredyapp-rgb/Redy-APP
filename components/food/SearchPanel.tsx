@@ -3,7 +3,7 @@
  * recents before typing, then loading, error, no results or the results list.
  */
 
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { Linking, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
@@ -24,7 +24,7 @@ function Attribution() {
   const s = useStyles();
   return (
     <View style={s.attribution}>
-      <Ionicons name="information-circle-outline" size={20} color={c.textMuted} />
+      <Icon name="information-circle-outline" size={20} color={c.textMuted} />
       <Txt variant="caption" tone="muted" style={s.flex}>Food data from</Txt>
       <PressableScale
         onPress={() => { void Linking.openURL(OFF_SITE).catch(() => {}); }}

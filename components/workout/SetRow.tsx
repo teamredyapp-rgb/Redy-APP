@@ -7,7 +7,7 @@
  * reps at all is never logged silently: the row says so and opens the reps field.
  */
 
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { useEffect, useRef, useState, type ComponentRef, type RefObject } from 'react';
 import { StyleSheet, TextInput, View, type KeyboardTypeOptions } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, type SharedValue } from 'react-native-reanimated';
@@ -104,9 +104,9 @@ function DoneCheck({
       accessibilityHint={hint}
       style={[s.check, { height }, done && s.checkDone]}
     >
-      <Ionicons name="checkmark" size={26} color={c.textMuted} />
+      <Icon name="checkmark" size={26} color={c.textMuted} />
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.checkFill, fill]}>
-        <Ionicons name="checkmark" size={26} color={c.onAccent} />
+        <Icon name="checkmark" size={26} color={c.onAccent} />
       </Animated.View>
     </PressableScale>
   );
@@ -127,7 +127,7 @@ function RestLine({ since, startedAt }: { since: number; startedAt: number }) {
       accessible
       accessibilityLabel={`Resting for ${fmtRestWords(rest)}`}
     >
-      <Ionicons name="timer-outline" size={14} color={c.accentFg} />
+      <Icon name="timer-outline" size={14} color={c.accentFg} />
       <Txt variant="numSm" tone="accent">{fmtRestClock(rest)}</Txt>
       <Txt variant="caption" tone="muted">rest</Txt>
     </Animated.View>
@@ -142,7 +142,7 @@ function RirControl({ value, onChange, onHelp }: { value: number; onChange: (v: 
       <View style={s.rirHead}>
         <PressableScale onPress={onHelp} accessibilityLabel="What is reps in reserve?" style={s.rirHelp}>
           <Txt variant="sub">Reps in reserve</Txt>
-          <Ionicons name="help-circle-outline" size={20} color={c.textMuted} />
+          <Icon name="help-circle-outline" size={20} color={c.textMuted} />
         </PressableScale>
         <Txt variant="sub" tone="muted" numberOfLines={1}>{RIR_LABELS[value] ?? ''}</Txt>
       </View>
@@ -163,7 +163,7 @@ function Hint({ icon, tone, text }: { icon: IconName; tone: Tone; text: string }
   const color = tone === 'accent' ? c.accentFg : tone === 'warn' ? c.warn : c.textMuted;
   return (
     <Animated.View entering={listEnter} exiting={listExit} style={s.hint} accessibilityLiveRegion="polite">
-      <Ionicons name={icon} size={16} color={color} />
+      <Icon name={icon} size={16} color={color} />
       <Txt variant="caption" tone={tone}>{text}</Txt>
     </Animated.View>
   );

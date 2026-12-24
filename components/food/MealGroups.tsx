@@ -3,7 +3,7 @@
  * a food (search opens with that meal chosen) or copy the meal from another day.
  */
 
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { View } from 'react-native';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 
@@ -35,7 +35,7 @@ function EntryRow({ entry, onEdit, divider }: { entry: LoggedFood; onEdit: (e: L
         <Txt variant="num">{entry.kcal}</Txt>
         <Txt variant="caption" tone="muted">cal</Txt>
       </View>
-      <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
+      <Icon name="chevron-forward" size={18} color={c.textMuted} />
     </PressableScale>
   );
 }
@@ -45,7 +45,7 @@ function TextAction({ icon, label, a11y, onPress }: { icon: IconName; label: str
   const s = useStyles();
   return (
     <PressableScale onPress={onPress} haptic="select" accessibilityLabel={a11y} style={s.action}>
-      <Ionicons name={icon} size={20} color={c.accentFg} />
+      <Icon name={icon} size={20} color={c.accentFg} />
       <Txt variant="subStrong">{label}</Txt>
     </PressableScale>
   );
@@ -63,7 +63,7 @@ function MealGroup({ meal, entries, onEdit, onAdd, onCopy }: {
     <Animated.View layout={listLayout}>
       <Panel style={s.panel}>
         <View style={s.head} accessible accessibilityRole="header" accessibilityLabel={`${meal}, ${entries.length ? `${kcal} calories` : 'nothing logged'}`}>
-          <Ionicons name={MEAL_ICON[meal]} size={22} color={c.accentFg} />
+          <Icon name={MEAL_ICON[meal]} size={22} color={c.accentFg} />
           <Txt variant="bodyStrong" style={s.flex}>{meal}</Txt>
           <Txt variant="numSm" tone="muted">{entries.length ? `${kcal.toLocaleString()} cal` : '—'}</Txt>
         </View>

@@ -3,7 +3,7 @@
  * portion. Shown on the Food screen itself and while search is empty.
  */
 
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { View } from 'react-native';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 
@@ -23,7 +23,7 @@ function Group({ title, icon, items, meal, onOpen, onAdd }: {
   return (
     <View>
       <View style={s.groupHead}>
-        <Ionicons name={icon} size={18} color={c.textMuted} />
+        <Icon name={icon} size={18} color={c.textMuted} />
         <Txt variant="subStrong" tone="muted">{title}</Txt>
       </View>
       {items.map((f, i) => (

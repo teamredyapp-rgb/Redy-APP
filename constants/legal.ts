@@ -250,7 +250,7 @@ export const LICENCES: LegalDocument = {
     },
     {
       heading: 'Fonts',
-      body: ['Red Hat Display and Red Hat Mono, copyright Red Hat, Inc., are used under the SIL Open Font Licence 1.1.'],
+      body: ['Big Shoulders Display, copyright The Big Shoulders Project Authors, and Figtree, copyright The Figtree Project Authors, are used under the SIL Open Font Licence 1.1.'],
     },
     {
       heading: 'Software',

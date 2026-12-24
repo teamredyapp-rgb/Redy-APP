@@ -1,17 +1,15 @@
 /**
- * The Train tab's one primary action, a glass pill floating above the tab bar
+ * The Train tab's one primary action, a button floating above the tab bar
  * where the thumb already is: start an empty workout, or resume the one in
  * progress (with its name and running clock, so you know what you are going
- * back to). The whole pill is the button; the lime circle marks it.
+ * back to). The whole bar is the button; the lime circle marks it.
  */
 
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
 
 import { PressableScale, Txt } from '@/components/ui';
-import { GlassFill } from '@/components/ui/Glass';
-import { TAB_BAR_SIDE } from '@/components/ui/useTabBarSpace';
 import { useWorkout, useWorkoutSeconds } from '@/lib/workoutContext';
 import { layout, makeStyles, radius, space, useTheme } from '@/theme';
 import { fmtClock, plural } from './format';
@@ -23,12 +21,11 @@ function Pill({ title, sub, label, hint, onPress }: {
   const s = useStyles();
   return (
     <PressableScale onPress={onPress} accessibilityLabel={label} accessibilityHint={hint} style={s.bar}>
-      <GlassFill kind="bar" radius={radius.pill} />
       <View style={s.text}>
         <Txt variant="bodyStrong" numberOfLines={1}>{title}</Txt>
         <Txt variant="sub" tone="muted" numberOfLines={1}>{sub}</Txt>
       </View>
-      <View style={s.play}><Ionicons name="play" size={22} color={c.onAccent} /></View>
+      <View style={s.play}><Icon name="play" size={22} color={c.onAccent} /></View>
     </PressableScale>
   );
 }
@@ -62,8 +59,10 @@ export function StartBar({ isActive, onStart, onResume }: { isActive: boolean; o
 
 const useStyles = makeStyles(c => ({
   bar: {
-    flexDirection: 'row', alignItems: 'center', gap: space.md, marginHorizontal: TAB_BAR_SIDE,
-    minHeight: layout.tabRow, padding: space.sm, paddingLeft: space.xl, borderRadius: radius.pill,
+    flexDirection: 'row', alignItems: 'center', gap: space.md, marginHorizontal: layout.dockPad,
+    padding: space.sm, paddingLeft: space.lg, borderRadius: radius.buttonLg,
+    backgroundColor: c.panelHi, borderWidth: 1.5, borderColor: c.panelHiBorder,
+    boxShadow: '0px 10px 26px rgba(0,0,0,0.7)',
   },
   text: { flex: 1 },
   play: {

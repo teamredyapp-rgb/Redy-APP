@@ -3,7 +3,7 @@
  * signs the person in, see app/_layout.tsx). After saving, it returns to sign in.
  */
 
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
@@ -72,7 +72,7 @@ export default function ResetPasswordScreen() {
       <AuthScreen footer={<Button label="Go to sign in" onPress={goToSignIn} />}>
         <Brand />
         <Animated.View entering={fadeIn} style={s.heading} accessibilityLiveRegion="polite">
-          <Ionicons name="checkmark-circle-outline" size={32} color={c.accentFg} style={s.doneIcon} />
+          <Icon name="checkmark-circle-outline" size={32} color={c.accentFg} style={s.doneIcon} />
           <AuthHeading
             title="Password updated"
             body={reduceMotion

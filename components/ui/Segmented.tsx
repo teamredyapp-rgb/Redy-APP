@@ -1,6 +1,6 @@
 /**
  * Segmented control. Every segment is a full-height tap target; the selected
- * one is lime-filled with bolder dark text, and the fill slides between them.
+ * one is white with dark text, and the white slides between them.
  */
 
 import { useEffect, useState } from 'react';
@@ -57,7 +57,7 @@ export function Segmented<T extends string>({ options, value, onChange, label, l
             }}
             style={s.segment}
           >
-            <Txt variant={selected ? 'subStrong' : 'sub'} tone={selected ? 'onAccent' : 'muted'} numberOfLines={1}>
+            <Txt variant="subStrong" tone={selected ? 'onAccent' : 'muted'} numberOfLines={1}>
               {text}
             </Txt>
           </PressableScale>
@@ -68,10 +68,10 @@ export function Segmented<T extends string>({ options, value, onChange, label, l
 }
 
 const useStyles = makeStyles(c => ({
-  track: { flexDirection: 'row', padding: PAD, borderRadius: radius.md, backgroundColor: c.panel },
+  track: { flexDirection: 'row', padding: PAD, borderRadius: radius.md, backgroundColor: c.field },
   indicator: {
     position: 'absolute', top: PAD, left: PAD, height: minHit,
-    borderRadius: radius.sm, backgroundColor: c.accent, borderWidth: 1, borderColor: c.accentBorder,
+    borderRadius: radius.sm, backgroundColor: c.selected,
   },
   segment: { flex: 1, height: minHit, alignItems: 'center', justifyContent: 'center' },
 }));

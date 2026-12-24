@@ -5,7 +5,7 @@
  * Swipe-back is off for this screen (app/_layout.tsx); Done is the way out.
  */
 
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
@@ -113,7 +113,7 @@ export default function LinkUpSummary() {
           {variant !== 'loading' && (
             <Animated.View key={variant} entering={variant === 'double' ? heroPop : heroCalm} style={s.heroBody}>
               <View style={s.heroIcon}>
-                <Ionicons name={variant === 'double' ? 'trending-up-outline' : 'people-outline'} size={30} color={c.accentFg} />
+                <Icon name={variant === 'double' ? 'trending-up-outline' : 'people-outline'} size={30} color={c.accentFg} />
               </View>
               <Txt variant="display" accessibilityRole="header" style={s.center}>{title}</Txt>
               <Txt variant="body" tone="muted" style={s.center}>{sub}</Txt>

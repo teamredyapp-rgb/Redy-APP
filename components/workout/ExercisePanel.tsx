@@ -4,7 +4,7 @@
  * (left/right, remove) sit behind the options button, away from the done checks.
  */
 
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { memo } from 'react';
 import { View } from 'react-native';
 
@@ -97,7 +97,7 @@ export const ExercisePanel = memo(function ExercisePanel({
         accessibilityHint="Copies the last set's numbers"
         style={s.addSet}
       >
-        <View style={s.addStop}><Ionicons name="add" size={22} color={c.accentFg} /></View>
+        <View style={s.addStop}><Icon name="add" size={22} color={c.accentFg} /></View>
         <Txt variant="subStrong" tone="accent">Add set</Txt>
       </PressableScale>
     </View>

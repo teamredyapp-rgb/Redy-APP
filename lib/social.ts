@@ -43,6 +43,9 @@ export function suggestHandle(name: string, email?: string | null): string {
 
 export const levelOf = (xp: number) => levelFromXP(xp).level;
 
+/** "Dani Rivera" is DR. */
+export const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(w => w[0] ?? '').join('').toUpperCase() || '?';
+
 export const initialOf = (name: string) => (name.trim()[0] ?? '?').toUpperCase();
 
 /** Link that opens Redy straight to "add friend" with this code filled in. */

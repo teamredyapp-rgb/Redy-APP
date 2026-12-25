@@ -8,8 +8,9 @@ import { Icon } from '@/components/ui/Icon';
 import { View } from 'react-native';
 
 import { PressableScale, SectionLabel, Txt } from '@/components/ui';
+import { SectionTitle } from '@/components/ui/figures';
 import { Sheet } from '@/components/ui/Sheet';
-import { makeStyles, radius, space, useTheme } from '@/theme';
+import { makeStyles, space, useTheme } from '@/theme';
 
 /** Wire to the real entitlement once a purchase flow exists. */
 const IS_AVAILABLE: boolean = false;
@@ -55,26 +56,15 @@ const FEATURES = [
 
 export function RookiePathCard({ onPress }: { onPress: () => void }) {
   const { c } = useTheme();
-  const s = useStyles();
   return (
     <PressableScale
       onPress={onPress}
+      haptic="select"
       accessibilityLabel={`Rookie Path, your first ${ROOKIE_WEEKS.length} weeks. ${IS_AVAILABLE ? '' : 'Coming soon.'}`}
       accessibilityHint="Shows what the plan contains"
-      style={s.card}
     >
-      <View style={s.cardHead}>
-        <Txt variant="heading" style={s.flex}>Rookie Path</Txt>
-        {!IS_AVAILABLE && <Txt variant="label" tone="muted">Coming soon</Txt>}
-      </View>
-      <Txt variant="numSm" tone="muted">{ROOKIE_WEEKS.length} weeks · +{TOTAL_XP.toLocaleString()} XP</Txt>
-      <Txt variant="sub" tone="muted" style={s.cardBody}>
-        A structured beginner plan that takes you from your first session to your first real split.
-      </Txt>
-      <View style={s.cardFoot}>
-        <Txt variant="subStrong" tone="accent">{IS_AVAILABLE ? 'View program' : "See what's in the plan"}</Txt>
-        <Icon name="chevron-forward" size={18} color={c.accentFg} />
-      </View>
+      <SectionTitle note={IS_AVAILABLE ? undefined : 'Coming soon'} noteColor={c.violet}>Rookie Path</SectionTitle>
+      <Txt variant="sub" tone="soft" style={{ fontSize: 16, lineHeight: 22 }}>{ROOKIE_WEEKS.length} weeks, from first session to first real split.</Txt>
     </PressableScale>
   );
 }
@@ -174,10 +164,6 @@ export function RookiePathSheet({ visible, onClose }: { visible: boolean; onClos
 
 const useStyles = makeStyles(c => ({
   flex: { flex: 1 },
-  card: { borderRadius: radius.lg, padding: space.lg, gap: space.xs, backgroundColor: c.panel, boxShadow: c.panelEdge },
-  cardHead: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  cardBody: { marginTop: space.xs },
-  cardFoot: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginTop: space.md, minHeight: 24 },
 
   label: { marginTop: space.xl, marginBottom: space.sm },
   feature: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md, paddingVertical: space.xs + 2 },

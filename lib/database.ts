@@ -343,6 +343,17 @@ export async function saveWorkoutTemplate(
   return data as WorkoutTemplate;
 }
 
+/** Saves an edited workout: its name and its lifts, in order. When it was last done stays as it is. */
+export async function updateWorkoutTemplate(id: string, name: string, exercises: TemplateExerciseJson[]): Promise<void> {
+  const { data, error } = await supabase
+    .from('workout_templates')
+    .update({ name, exercises: exercises.map((ex, i) => ({ ...ex, sort_order: i })) })
+    .eq('id', id)
+    .select('id');
+  if (error) throw error;
+  if (!data?.length) throw new Error('This workout is no longer saved');
+}
+
 export async function updateTemplateProgress(
   templateId: string,
   updates: Array<{ exerciseId: string; prevWeight: number; prevReps: number }>,

@@ -1,0 +1,87 @@
+/** Geometry of a very big number: its outline at any size, and where there is room to write inside it. */
+
+import { BIG_DIGITS } from '@/constants/bigDigits';
+
+/** Outlines are drawn 1000 units to the letter size. */
+const UNITS = 1000;
+
+type Point = readonly [number, number];
+
+/** Moves and scales an outline made of M, L, Q and Z with absolute points. */
+const place = (path: string, dx: number, scale: number, x: number, y: number) =>
+  path.replace(/(-?[\d.]+) (-?[\d.]+)/g, (_, px, py) => `${((+px + dx) * scale + x).toFixed(1)} ${(+py * scale + y).toFixed(1)}`);
+
+/** The outline as closed rings of points, with curves cut into short lines. */
+function rings(path: string): Point[][] {
+  const out: Point[][] = [];
+  let at: Point = [0, 0];
+  for (const [, cmd, args] of path.matchAll(/([MLQZ])([^MLQZ]*)/g)) {
+    const n = args.trim().split(/\s+/).map(Number);
+    if (cmd === 'M') out.push([at = [n[0], n[1]]]);
+    else if (cmd === 'L') out[out.length - 1].push(at = [n[0], n[1]]);
+    else if (cmd === 'Q') {
+      const [cx, cy, ex, ey] = n;
+      const [sx, sy] = at;
+      for (let i = 1; i <= 8; i++) {
+        const t = i / 8, u = 1 - t;
+        out[out.length - 1].push([u * u * sx + 2 * u * t * cx + t * t * ex, u * u * sy + 2 * u * t * cy + t * t * ey]);
+      }
+      at = [ex, ey];
+    }
+  }
+  return out;
+}
+
+export interface BigNumber {
+  path: string;
+  top: number;
+  height: number;
+  /** Middle of the first digit's upright, when it is a 1. */
+  stem: number;
+  /** The stretches between left and right edges that are inside the digits all the way from `y1` to `y2`. */
+  room: (y1: number, y2: number) => [number, number][];
+}
+
+/** Fits a number in `width` by `maxHeight`, centred on `centerX`. `top` gets the height it came out at. */
+export function bigNumber(n: number, { width, maxHeight, centerX, tracking, top }: {
+  width: number; maxHeight: number; centerX: number;
+  /** Space added between digits, in thousandths of the letter size. */
+  tracking: number;
+  top: (height: number) => number;
+}): BigNumber {
+  const digits = String(n).split('').map(d => BIG_DIGITS[+d]);
+  const starts = digits.map((_, i) => digits.slice(0, i).reduce((x, d) => x + d.width + tracking, 0));
+  const points = digits.flatMap((d, i) => rings(d.path).flat().map(([px, py]) => [px + starts[i], py]));
+  const [left, right] = [Math.min(...points.map(p => p[0])), Math.max(...points.map(p => p[0]))];
+  const [high, low] = [Math.min(...points.map(p => p[1])), Math.max(...points.map(p => p[1]))];
+  const scale = Math.min(width / (right - left), maxHeight / (low - high));
+  const height = (low - high) * scale;
+  const y = top(height);
+  const x = centerX - ((left + right) / 2) * scale;
+  const path = digits.map((d, i) => place(d.path, starts[i], scale, x, y - high * scale)).join('');
+
+  const edges = rings(path).flatMap(r => r.map((p, i) => [p, r[(i + 1) % r.length]] as const));
+  const inside = (at: number): [number, number][] => {
+    const cuts = edges
+      .filter(([a, b]) => (a[1] <= at) !== (b[1] <= at))
+      .map(([a, b]) => a[0] + ((at - a[1]) / (b[1] - a[1])) * (b[0] - a[0]))
+      .sort((a, b) => a - b);
+    return cuts.flatMap((c, i): [number, number][] => (i % 2 === 0 && i + 1 < cuts.length ? [[c, cuts[i + 1]]] : []));
+  };
+  const room = (y1: number, y2: number) => {
+    let open = inside(y1);
+    for (let i = 1; i <= 6; i++) {
+      const next = inside(y1 + ((y2 - y1) * i) / 6);
+      open = open.flatMap(([a, b]) => next.map(([p, q]): [number, number] => [Math.max(a, p), Math.min(b, q)])).filter(([a, b]) => b > a);
+    }
+    return open;
+  };
+  return { path, top: y, height, stem: x + 159 * scale, room };
+}
+
+/** How wide a number is when it is written at `size`. */
+export const numberWidth = (n: number, size: number) =>
+  String(n).split('').reduce((w, d) => w + BIG_DIGITS[+d].width, 0) * (size / UNITS);
+
+/** How tall its digits stand. */
+export const numberHeight = (size: number) => 0.8 * size;

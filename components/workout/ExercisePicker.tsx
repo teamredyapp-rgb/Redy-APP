@@ -9,14 +9,14 @@ import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, Platform, ScrollView, SectionList, TextInput, View } from 'react-native';
 
-import { Button, IconButton, PressableScale, SectionLabel, Txt } from '@/components/ui';
-import { Chip, ChipWrap, TextField } from '@/components/ui/forms';
+import { NewLiftSheet, type SavedLift } from '@/components/log/NewLiftSheet';
+import { IconButton, PressableScale, SectionLabel, Txt } from '@/components/ui';
+import { Chip } from '@/components/ui/forms';
 import { EmptyState, Screen, ScreenHeader } from '@/components/ui/Screen';
-import { Sheet } from '@/components/ui/Sheet';
 import { EXERCISES, MUSCLE_GROUPS, type Exercise, type MuscleGroup } from '@/constants/exercises';
 import { requireAccount } from '@/lib/accountGate';
 import { useAuth } from '@/lib/authContext';
-import { fetchCustomExercises, insertCustomExercise } from '@/lib/database';
+import { fetchCustomExercises } from '@/lib/database';
 import { layout, makeStyles, minHit, radius, space, type, useTheme } from '@/theme';
 
 /** Same groups the list filters by, so custom exercises appear under the right chip. */
@@ -87,75 +87,6 @@ function PickerRow({
   );
 }
 
-// ─── Create a custom exercise ──────────────────────────────────────────────────
-
-function CreateExerciseSheet({
-  visible, onClose, onCreated,
-}: { visible: boolean; onClose: () => void; onCreated: (ex: Exercise) => void }) {
-  const { userId } = useAuth();
-  const [name, setName] = useState('');
-  const [muscle, setMuscle] = useState<Exercise['muscle']>('Chest');
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-
-  const save = async () => {
-    const trimmed = name.trim();
-    if (!trimmed) { setError('Give the exercise a name.'); return; }
-    if (!userId) return;
-    setError('');
-    setSaving(true);
-    try {
-      const row = await insertCustomExercise({
-        user_id: userId,
-        name: trimmed,
-        primary_muscle_group: muscle,
-        equipment_type: 'Other',
-        notes: '',
-      });
-      onCreated({
-        id: row.id,
-        name: row.name,
-        muscle: toMuscleGroup(row.primary_muscle_group ?? muscle),
-        secondary: '',
-        difficulty: 'Beginner',
-        isCustom: true,
-      });
-    } catch {
-      setError("Couldn't save the exercise. Check your connection and try again.");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <Sheet
-      visible={visible}
-      onClose={onClose}
-      title="New custom exercise"
-      footer={<Button label="Add exercise" icon="add" onPress={() => { void save(); }} loading={saving} />}
-    >
-      <View style={{ gap: space.xl }}>
-        <TextField
-          label="Name"
-          value={name}
-          onChangeText={t => { setName(t); if (error) setError(''); }}
-          placeholder="Cable fly variation"
-          autoCapitalize="words"
-          autoCorrect={false}
-          returnKeyType="done"
-          error={error || undefined}
-        />
-        <View style={{ gap: space.sm }}>
-          <Txt variant="subStrong">Muscle group</Txt>
-          <ChipWrap>
-            {MUSCLES.map(m => <Chip key={m} label={m} selected={muscle === m} onPress={() => setMuscle(m)} />)}
-          </ChipWrap>
-        </View>
-      </View>
-    </Sheet>
-  );
-}
-
 // ─── Picker ────────────────────────────────────────────────────────────────────
 
 type Section = { key: 'fav' | 'all'; title: string | null; data: Exercise[] };
@@ -177,7 +108,6 @@ export function ExercisePicker({
   const [custom, setCustom] = useState<Exercise[]>([]);
   const [customFailed, setCustomFailed] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
-  const [createKey, setCreateKey] = useState(0);
   const afterClose = useRef<(() => void) | null>(null);
 
   const loadCustom = useCallback(() => {
@@ -222,11 +152,13 @@ export function ExercisePicker({
 
   const openCreate = () => {
     if (!userId) { onClose(); requireAccount(userId, 'exercise', { afterModal: true }); return; }
-    setCreateKey(k => k + 1);
     setCreateOpen(true);
   };
 
-  const onCreated = (ex: Exercise) => {
+  const onCreated = (row: SavedLift) => {
+    const ex: Exercise = {
+      id: row.id, name: row.name, muscle: toMuscleGroup(row.primary_muscle_group), secondary: '', difficulty: 'Beginner', isCustom: true,
+    };
     loadCustom();
     setCreateOpen(false);
     // Add (which closes the picker) only after the sheet has closed: closing two modals at once blanks the screen on iOS
@@ -329,7 +261,7 @@ export function ExercisePicker({
         />
       </Screen>
 
-      <CreateExerciseSheet key={createKey} visible={createOpen} onClose={() => setCreateOpen(false)} onCreated={onCreated} />
+      <NewLiftSheet visible={createOpen} onClose={() => setCreateOpen(false)} onCreated={onCreated} />
     </Modal>
   );
 }

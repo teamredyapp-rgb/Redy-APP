@@ -1,0 +1,213 @@
+/**
+ * Which muscles a lift or a whole workout trains, in the parts the body pictures
+ * are cut into (constants/bodyPictures.ts), and the side of the body that shows them best.
+ *
+ * Lifts are matched by name, so a lift you made yourself lights up like a built-in one.
+ */
+
+import type { BodyColour, BodyPart, BodyView } from '@/constants/bodyPictures';
+
+export type BodyColours = Partial<Record<BodyPart, BodyColour>>;
+export interface BodyLook { view: BodyView; colours: BodyColours }
+
+export interface LiftMuscles { main: BodyPart[]; help: BodyPart[]; view: BodyView }
+interface Rule extends LiftMuscles { name: RegExp }
+
+const CHEST: BodyPart[] = ['chestUp', 'chestLow'];
+const ANY = /./;
+
+/** First match wins. The last rule of each group takes everything else. */
+const RULES: Record<string, Rule[]> = {
+  Chest: [
+    { name: /incline/i, main: ['chestUp'], help: ['chestLow', 'frontDelt', 'triceps'], view: 'front' },
+    { name: /fly|pec deck|crossover/i, main: CHEST, help: ['frontDelt'], view: 'front' },
+    { name: ANY, main: CHEST, help: ['frontDelt', 'triceps'], view: 'front' },
+  ],
+  Back: [
+    { name: /shrug/i, main: ['traps'], help: ['rearDelt'], view: 'back' },
+    { name: /face pull|pull-apart/i, main: ['rearDelt'], help: ['traps'], view: 'back' },
+    { name: /deadlift|rack pull|good morning/i, main: ['lats'], help: ['traps', 'glutes', 'hams'], view: 'back' },
+    { name: ANY, main: ['lats'], help: ['traps', 'rearDelt', 'biceps'], view: 'back' },
+  ],
+  Shoulders: [
+    { name: /rear|face pull|bent-over/i, main: ['rearDelt'], help: ['traps'], view: 'back' },
+    { name: /lateral|upright|high pull/i, main: ['sideDelt'], help: ['frontDelt', 'traps'], view: 'lateral' },
+    { name: /front raise/i, main: ['frontDelt'], help: ['sideDelt', 'chestUp'], view: 'press' },
+    { name: ANY, main: ['frontDelt'], help: ['sideDelt', 'triceps', 'chestUp'], view: 'press' },
+  ],
+  Arms: [
+    { name: /wrist/i, main: ['forearm'], help: [], view: 'biceps' },
+    { name: /curl/i, main: ['biceps'], help: ['forearm'], view: 'biceps' },
+    { name: /close.grip|diamond|dip|jm press/i, main: ['triceps'], help: [...CHEST, 'frontDelt'], view: 'triceps' },
+    { name: /tricep|skull|kickback|tate|extension|pushdown/i, main: ['triceps'], help: ['forearm'], view: 'triceps' },
+    { name: ANY, main: ['biceps', 'triceps'], help: ['forearm'], view: 'biceps' },
+  ],
+  Legs: [
+    { name: /calf/i, main: ['calves'], help: [], view: 'calves' },
+    { name: /adductor|adduction/i, main: [], help: ['quads', 'hams'], view: 'legs' },
+    { name: /leg curl|romanian|rdl|stiff|nordic|glute-ham|hamstring/i, main: ['hams'], help: ['glutes'], view: 'legsBack' },
+    { name: /hip thrust|glute|kickback|abduct|bridge/i, main: ['glutes'], help: ['hams'], view: 'legsBack' },
+    { name: /deadlift/i, main: ['glutes', 'hams'], help: ['quads', 'traps'], view: 'legsBack' },
+    { name: /extension|sissy/i, main: ['quads'], help: [], view: 'squat' },
+    { name: ANY, main: ['quads'], help: ['glutes', 'hams', 'calves'], view: 'squat' },
+  ],
+  Core: [
+    { name: /twist|side plank|rotation|woodchop|suitcase|oblique/i, main: ['obliques'], help: ['abs'], view: 'core' },
+    { name: ANY, main: ['abs'], help: ['obliques'], view: 'core' },
+  ],
+};
+
+/** Older custom lifts were saved under one muscle instead of a group. */
+const GROUP_OF: Record<string, string> = {
+  Biceps: 'Arms', Triceps: 'Arms', Forearms: 'Arms', Glutes: 'Legs', Quads: 'Legs', Hamstrings: 'Legs', Calves: 'Legs',
+};
+
+export interface NamedLift { name: string; muscle: string }
+
+export function liftMuscles({ name, muscle }: NamedLift): LiftMuscles {
+  const rules = RULES[GROUP_OF[muscle] ?? muscle] ?? RULES.Core;
+  return rules.find(r => r.name.test(name)) ?? rules[rules.length - 1];
+}
+
+const paint = (parts: readonly BodyPart[], colour: BodyColour, into: BodyColours) => {
+  for (const p of parts) into[p] ??= colour;
+};
+
+/** One lift: what it trains in lime, what helps in violet. */
+export function liftLook(lift: NamedLift): BodyLook {
+  const { main, help, view } = liftMuscles(lift);
+  const colours: BodyColours = {};
+  paint(main, 'main', colours);
+  paint(help, 'help', colours);
+  return { view, colours };
+}
+
+/** A muscle group on its own, as on the "New lift" form. */
+export function groupLook(muscle: string): BodyLook {
+  switch (muscle) {
+    case 'Shoulders': return { view: 'shoulder', colours: { frontDelt: 'main', sideDelt: 'main', rearDelt: 'main', traps: 'help', triceps: 'help' } };
+    case 'Legs': return { view: 'legs', colours: { quads: 'main', calves: 'main', hams: 'help', glutes: 'help' } };
+    default: return liftLook({ name: '', muscle });
+  }
+}
+
+// ─── Whole workouts ────────────────────────────────────────────────────────────
+
+type Area = 'chest' | 'back' | 'shoulders' | 'biceps' | 'triceps' | 'legs' | 'core';
+
+const AREA: Record<BodyPart, Area> = {
+  chestUp: 'chest', chestLow: 'chest', lats: 'back', traps: 'back',
+  frontDelt: 'shoulders', sideDelt: 'shoulders', rearDelt: 'shoulders',
+  biceps: 'biceps', forearm: 'biceps', triceps: 'triceps',
+  quads: 'legs', hams: 'legs', glutes: 'legs', calves: 'legs', abs: 'core', obliques: 'core',
+};
+
+/** A workout's name says what it is for, better than counting its lifts does. */
+const NAMED: [RegExp, Area[]][] = [
+  [/chest/i, ['chest']], [/back/i, ['back']], [/shoulder|delt/i, ['shoulders']],
+  [/bicep/i, ['biceps']], [/tricep/i, ['triceps']], [/\barms?\b/i, ['biceps', 'triceps']],
+  [/\blegs?\b|glute|quad|lower/i, ['legs']], [/\bcore\b|\babs?\b/i, ['core']],
+  [/\bpush\b/i, ['chest']], [/\bpull\b/i, ['back']], [/\bupper\b/i, ['shoulders', 'biceps', 'triceps']],
+];
+
+function viewFor(areas: Set<Area>, main: Set<BodyPart>): BodyView {
+  if (areas.has('legs')) return main.has('quads') || !(main.has('hams') || main.has('glutes')) ? 'legs' : 'legsBack';
+  if (areas.has('chest')) return areas.size === 1 ? 'front' : areas.has('triceps') && areas.size === 2 ? 'chest' : 'upper';
+  if (areas.has('back')) return areas.has('biceps') && areas.size === 2 ? 'backBiceps' : 'back';
+  if (areas.size > 1) return 'upper';
+  if (areas.has('shoulders')) return 'shoulder';
+  if (areas.has('biceps')) return 'biceps';
+  if (areas.has('triceps')) return 'triceps';
+  return 'core';
+}
+
+export interface WorkoutLook extends BodyLook {
+  /** In words, for the key under a workout's name. */
+  mainWords: string;
+  helpWords: string;
+}
+
+/** A workout: what it is for in lime, everything else it touches in violet. */
+export function workoutLook(name: string, lifts: readonly NamedLift[]): WorkoutLook {
+  const each = lifts.map(liftMuscles);
+  const count = new Map<Area, number>();
+  for (const { main } of each) {
+    for (const area of new Set(main.map(p => AREA[p]))) count.set(area, (count.get(area) ?? 0) + 1);
+  }
+
+  let areas = new Set(NAMED.filter(([word]) => word.test(name)).flatMap(([, list]) => list).filter(a => count.has(a)));
+  if (areas.size === 0) {
+    // The area with the most lifts; the first one trained wins a tie
+    let lead: Area | null = null;
+    for (const [area, n] of count) if (lead === null || n > count.get(lead)!) lead = area;
+    areas = new Set(lead ? [lead] : []);
+  }
+
+  const trained = new Set(each.flatMap(m => m.main));
+  let main = [...trained].filter(p => areas.has(AREA[p]));
+  // Seen from the front, a leg day is its quads and calves. The back of the leg shows through as help.
+  if (areas.has('legs') && trained.has('quads')) main = main.filter(p => p !== 'hams' && p !== 'glutes');
+
+  const others = [...trained].filter(p => !main.includes(p));
+  const colours: BodyColours = {};
+  paint(main, 'main', colours);
+  paint(others, 'help', colours);
+  paint(each.flatMap(m => m.help), 'help', colours);
+
+  return {
+    view: viewFor(areas, new Set(main)),
+    colours,
+    mainWords: words(main),
+    helpWords: words(others.length ? others : (Object.keys(colours) as BodyPart[]).filter(p => colours[p] === 'help')),
+  };
+}
+
+const WORD: Record<BodyPart, string> = {
+  chestUp: 'chest', chestLow: 'chest', lats: 'back', traps: 'traps', frontDelt: 'shoulders', sideDelt: 'shoulders', rearDelt: 'shoulders',
+  biceps: 'biceps', triceps: 'triceps', forearm: 'forearms', abs: 'abs', obliques: 'obliques',
+  quads: 'quads', hams: 'hamstrings', glutes: 'glutes', calves: 'calves',
+};
+
+/** "Shoulders and triceps". Three at most: the picture shows the rest. */
+function words(parts: readonly BodyPart[]): string {
+  const list = [...new Set(parts.map(p => WORD[p]))].slice(0, 3);
+  const text = list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}` : list[0] ?? '';
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+// ─── How much work each muscle got ─────────────────────────────────────────────
+
+/** Sets per muscle. A muscle that only helps gets half a set. */
+export function setsByPart(lifts: readonly (NamedLift & { sets: number })[]): Partial<Record<BodyPart, number>> {
+  const total: Partial<Record<BodyPart, number>> = {};
+  for (const lift of lifts) {
+    const { main, help } = liftMuscles(lift);
+    for (const p of main) total[p] = (total[p] ?? 0) + lift.sets;
+    for (const p of help) total[p] = (total[p] ?? 0) + lift.sets / 2;
+  }
+  return total;
+}
+
+/** The colours a finished workout is drawn in, and how many sets each one stands for. */
+export const HEAT_KEY = [
+  { colour: 'few', from: 1, label: '1 to 2' },
+  { colour: 'some', from: 3, label: '3 to 5' },
+  { colour: 'lots', from: 6, label: '6 to 8' },
+  { colour: 'main', from: 9, label: '9+' },
+] as const satisfies readonly { colour: BodyColour; from: number; label: string }[];
+
+/** Only these sides of the body are drawn in all the "how many sets" colours. */
+const HEAT_VIEW: Partial<Record<BodyView, BodyView>> = {
+  chest: 'front', backBiceps: 'back', shoulder: 'upper', press: 'upper', lateral: 'upper', triceps: 'back', biceps: 'upper', squat: 'legs', calves: 'legsBack',
+};
+
+/** A finished workout, coloured by the sets each muscle got. */
+export function heatLook(name: string, lifts: readonly (NamedLift & { sets: number })[]): BodyLook {
+  const colours: BodyColours = {};
+  for (const [part, sets] of Object.entries(setsByPart(lifts)) as [BodyPart, number][]) {
+    const step = [...HEAT_KEY].reverse().find(k => Math.round(sets) >= k.from);
+    if (step) colours[part] = step.colour;
+  }
+  const { view } = workoutLook(name, lifts);
+  return { view: HEAT_VIEW[view] ?? view, colours };
+}

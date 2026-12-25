@@ -1,5 +1,5 @@
 /**
- * Form controls: chips, text fields and the stepper slider.
+ * Form controls: chips, text fields and rows of cells.
  * All of them are full-size touch targets and work one-handed.
  */
 
@@ -7,7 +7,8 @@ import { useState, type ReactNode } from 'react';
 import { TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
 
 import { font, haptic, layout, minHit, radius, space, type, useTheme } from '@/theme';
-import { IconButton, PressableScale, Txt } from './index';
+import { Big, Unit } from './figures';
+import { PressableScale, Txt } from './index';
 
 // ─── Chip ──────────────────────────────────────────────────────────────────────
 
@@ -24,7 +25,7 @@ export function Chip({
       accessibilityLabel={label}
       style={[{
         minHeight: minHit,
-        paddingHorizontal: 14,
+        paddingHorizontal: 13,
         borderRadius: radius.pill,
         borderWidth: 1.5,
         borderColor: selected ? c.selected : c.panelHiBorder,
@@ -40,7 +41,7 @@ export function Chip({
 
 /** Chips that wrap onto new lines instead of scrolling sideways. */
 export function ChipWrap({ children }: { children: ReactNode }) {
-  return <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>{children}</View>;
+  return <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{children}</View>;
 }
 
 // ─── Text field ────────────────────────────────────────────────────────────────
@@ -51,10 +52,11 @@ export function TextField({
   const { c } = useTheme();
   const [focused, setFocused] = useState(false);
   return (
-    <View style={{ gap: space.sm }}>
-      <Txt variant="subStrong">
-        {label}{optional && <Txt variant="sub" tone="muted">  optional</Txt>}
-      </Txt>
+    <View style={{ gap: 7 }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: space.sm }}>
+        <Txt variant="subStrong">{label}</Txt>
+        {optional && <Txt variant="numSm" tone="muted">Optional</Txt>}
+      </View>
       <TextInput
         accessibilityLabel={label}
         placeholderTextColor={c.textMuted}
@@ -62,7 +64,7 @@ export function TextField({
         {...input}
         onFocus={(e) => { setFocused(true); input.onFocus?.(e); }}
         onBlur={(e) => { setFocused(false); input.onBlur?.(e); }}
-        style={[type.body, {
+        style={[type.body, !!input.value && { fontFamily: font.semibold }, {
           minHeight: layout.field,
           paddingHorizontal: space.lg,
           paddingVertical: space.md,
@@ -78,90 +80,49 @@ export function TextField({
   );
 }
 
-// ─── Stepper slider ────────────────────────────────────────────────────────────
+// ─── Cells ─────────────────────────────────────────────────────────────────────
 
 /**
- * A whole-number slider with minus and plus buttons either side, so a value can
- * be dragged roughly and then nudged exactly. The drag area is a full-height
- * touch target, not just the thin track.
+ * A whole number picked on a row of cells: tap one, or slide along them.
+ * The touch area is taller than the cells.
  */
-export function StepSlider({
-  label, value, min, max, onChange, unit = '',
-}: { label: string; value: number; min: number; max: number; onChange: (v: number) => void; unit?: string }) {
+export function CellPicker({
+  label, value, min, cells, onChange, unit, color,
+}: { label: string; value: number; min: number; cells: number; onChange: (v: number) => void; unit: string; color: string }) {
   const { c } = useTheme();
   const [width, setWidth] = useState(1);
-  const pct = Math.max(0, Math.min(1, (value - min) / (max - min)));
   const set = (v: number) => {
-    const next = Math.max(min, Math.min(max, Math.round(v)));
+    const next = Math.max(min, Math.min(cells, v));
     if (next !== value) { haptic('select'); onChange(next); }
   };
-  const fromX = (x: number) => set(min + (Math.max(0, Math.min(x, width)) / width) * (max - min));
+  // Sliding past the left end empties the row, where zero is allowed
+  const fromX = (x: number) => set(x < 3 ? 0 : Math.ceil((x / width) * cells));
 
   return (
-    <View style={{ gap: space.xs }}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+    <View style={{ paddingTop: 12, paddingBottom: 1 }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 4 }}>
         <Txt variant="bodyStrong">{label}</Txt>
-        <Txt variant="numLg">{value}<Txt variant="numSm" tone="muted">{unit}</Txt></Txt>
+        <Big size={40} black line={0.8} color={color}>{value}<Unit>{unit}</Unit></Big>
       </View>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-        <IconButton icon="remove" label={`Lower ${label}`} onPress={() => set(value - 1)} />
-        <View
-          accessible
-          accessibilityRole="adjustable"
-          accessibilityLabel={label}
-          accessibilityValue={{ min, max, now: value }}
-          accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-          onAccessibilityAction={(e) => set(value + (e.nativeEvent.actionName === 'increment' ? 1 : -1))}
-          onLayout={(e) => setWidth(Math.max(1, e.nativeEvent.layout.width))}
-          onStartShouldSetResponder={() => true}
-          onMoveShouldSetResponder={() => true}
-          onResponderTerminationRequest={() => false}
-          onResponderGrant={(e) => fromX(e.nativeEvent.locationX)}
-          onResponderMove={(e) => fromX(e.nativeEvent.locationX)}
-          style={{ flex: 1, height: minHit, justifyContent: 'center' }}
-        >
-          <View pointerEvents="none" style={{ height: 6, borderRadius: 3, backgroundColor: c.meterOff }}>
-            <View style={{ width: `${pct * 100}%`, height: 6, borderRadius: 3, backgroundColor: c.meterOn }} />
-          </View>
-          <View
-            pointerEvents="none"
-            style={{
-              position: 'absolute', left: `${pct * 100}%`, marginLeft: -11,
-              width: 22, height: 22, borderRadius: 11,
-              backgroundColor: c.text, borderWidth: 3, borderColor: c.sheet,
-            }}
-          />
-        </View>
-        <IconButton icon="add" label={`Raise ${label}`} onPress={() => set(value + 1)} />
-      </View>
-    </View>
-  );
-}
-
-/** Large centred number entry, for a single value such as body weight. */
-export function BigNumberField({
-  value, onChangeText, unit, label, ...input
-}: TextInputProps & { unit: string; label: string }) {
-  const { c } = useTheme();
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: space.sm }}>
-      <TextInput
+      <View
+        accessible
+        accessibilityRole="adjustable"
         accessibilityLabel={label}
-        value={value}
-        onChangeText={onChangeText}
-        placeholder="0"
-        placeholderTextColor={c.textMuted}
-        selectionColor={c.accentFg}
-        keyboardType="decimal-pad"
-        {...input}
-        style={{
-          fontFamily: font.display, fontSize: 104, lineHeight: 125,
-          // As wide as what is typed, so the unit stays beside the number
-          width: 24 + 50 * Math.max(value?.length ?? 0, 1),
-          color: c.text, minHeight: 125, textAlign: 'center', padding: 0,
-        }}
-      />
-      <Txt variant="bodyStrong" tone="soft">{unit}</Txt>
+        accessibilityValue={{ min, max: cells, now: value, text: `${value} ${unit}` }}
+        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+        onAccessibilityAction={(e) => set(value + (e.nativeEvent.actionName === 'increment' ? 1 : -1))}
+        onLayout={(e) => setWidth(Math.max(1, e.nativeEvent.layout.width))}
+        onStartShouldSetResponder={() => true}
+        onMoveShouldSetResponder={() => true}
+        onResponderTerminationRequest={() => false}
+        onResponderGrant={(e) => fromX(e.nativeEvent.locationX)}
+        onResponderMove={(e) => fromX(e.nativeEvent.locationX)}
+        style={{ flexDirection: 'row', gap: 4, paddingVertical: 5 }}
+      >
+        {Array.from({ length: cells }, (_, i) => (
+          <View key={i} pointerEvents="none" style={{ flex: 1, height: 34, borderRadius: 7, backgroundColor: i < value ? color : c.cellOff }} />
+        ))}
+      </View>
     </View>
   );
 }

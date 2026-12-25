@@ -1,14 +1,15 @@
 /**
- * A person's initial on a neutral disc. Everyone looks the same by default;
- * `ring` marks a meaningful state (you, the host) and the corner badge shows
- * done / PR / host with an icon big enough to read.
+ * A person's initial on a violet disc; yours is lime. `ring` marks a meaningful
+ * state (you, the host) and the corner badge shows done / PR / host with an icon
+ * big enough to read.
  */
 
 import { Icon } from '@/components/ui/Icon';
 import { View } from 'react-native';
 
-import { Txt, type IconName } from '@/components/ui';
-import { font, useTheme } from '@/theme';
+import type { IconName } from '@/components/ui';
+import { Big } from '@/components/ui/figures';
+import { useTheme } from '@/theme';
 
 const BADGE_ICON: Record<'pr' | 'done' | 'host', IconName> = {
   pr: 'trending-up',
@@ -17,11 +18,12 @@ const BADGE_ICON: Record<'pr' | 'done' | 'host', IconName> = {
 };
 
 export function PlayerAvatar({
-  id, name, size = 40, ring, badge,
+  id, name, size = 40, me, ring, badge,
 }: {
   id: string;
   name: string;
   size?: number;
+  me?: boolean;
   /** Optional ring colour (e.g. you, the host). */
   ring?: string;
   /** Small corner badge. */
@@ -29,7 +31,6 @@ export function PlayerAvatar({
 }) {
   const { c } = useTheme();
   const initial = (name.trim()[0] ?? '?').toUpperCase();
-  const fontSize = Math.max(13, Math.round(size * 0.42));
   const badgeSize = Math.max(20, Math.round(size * 0.5));
 
   return (
@@ -44,18 +45,12 @@ export function PlayerAvatar({
         style={{
           width: size, height: size, borderRadius: size / 2,
           alignItems: 'center', justifyContent: 'center',
-          backgroundColor: c.panelHi,
-          borderWidth: ring ? 2 : 1,
-          borderColor: ring ?? c.line,
+          backgroundColor: me ? c.accentFace : c.violetFace,
+          borderWidth: ring ? 2 : 0,
+          borderColor: ring,
         }}
       >
-        <Txt
-          variant="subStrong"
-          maxFontSizeMultiplier={1}
-          style={{ fontFamily: font.semibold, fontSize, lineHeight: Math.round(fontSize * 1.2) }}
-        >
-          {initial}
-        </Txt>
+        <Big size={Math.max(13, Math.round(size * 0.41))} color={me ? c.accent : c.violetText} maxFontSizeMultiplier={1}>{initial}</Big>
       </View>
       {badge && (
         <View

@@ -102,6 +102,7 @@ export function Sheet({
             <ScrollView
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
+              style={styles.list}
               contentContainerStyle={styles.body}
             >
               {children}
@@ -125,6 +126,8 @@ const styles = StyleSheet.create({
   handle: { width: 40, height: 5, borderRadius: 3, alignSelf: 'center', marginTop: 10, marginBottom: 10 },
   header: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44, paddingBottom: space.sm },
   title: { flex: 1 },
-  body: { paddingBottom: space.md },
+  // As wide as the sheet, so a ruler can reach its edges
+  list: { marginHorizontal: -layout.screenPad },
+  body: { paddingHorizontal: layout.screenPad },
   footer: { paddingTop: 14, marginHorizontal: layout.dockPad - layout.screenPad },
 });

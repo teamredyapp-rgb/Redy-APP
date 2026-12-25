@@ -1,45 +1,56 @@
 /**
- * Train: start (or resume) a workout, swipe through the free kits and saved
- * workouts as a deck of cards, Link Up with friends, the "My workouts" list,
- * your recent sessions and the programs preview.
+ * Train: your workouts and the starter kits as a stack of cards on one full
+ * screen, with Link Up under it. Scroll for your workouts as a list, what you
+ * did lately and the Rookie Path; the empty workout is always one tap away there.
  */
 
-import { Icon } from '@/components/ui/Icon';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Platform, RefreshControl, ScrollView, View } from 'react-native';
-import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
+import { ActivityIndicator, Platform, RefreshControl, Text, View } from 'react-native';
+import Animated, {
+  FadeIn, FadeOut, LinearTransition, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withSpring,
+} from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 
+import { BodyThumb } from '@/components/BodyArt';
 import { LinkUpEntryCard } from '@/components/LinkUpEntryCard';
 import { useWorkoutLauncher } from '@/components/log/useWorkoutLauncher';
-import { ActionButton } from '@/components/train/ActionButton';
-import { fmtDuration, fmtVolume, plural, relativeDate } from '@/components/train/format';
+import { DeckPills } from '@/components/train/DeckPills';
+import { fmtDuration, liftsWithRecord, plural, relativeDate, shortVolume } from '@/components/train/format';
+import { OpenCard, type WorkoutEdit } from '@/components/train/OpenCard';
+import { PastWorkout } from '@/components/train/PastWorkout';
 import { RookiePathCard, RookiePathSheet } from '@/components/train/RookiePath';
-import { RoutineDeck, type DeckRoutine } from '@/components/train/RoutineDeck';
-import { SessionSheet } from '@/components/train/SessionSheet';
 import { StartBar } from '@/components/train/StartBar';
-import { WorkoutPreviewSheet, WorkoutRow, type PreviewExercise } from '@/components/train/WorkoutPreview';
-import { ListRow, Panel, SectionLabel, Txt } from '@/components/ui';
-import { EmptyState, ErrorState, LoadingState, Screen, TabHeader } from '@/components/ui/Screen';
+import { WorkoutDeck, type DeckRef } from '@/components/train/WorkoutDeck';
+import { Button, Txt } from '@/components/ui';
+import { Bar, Big, Num, RoundPlay, Row, SectionTitle } from '@/components/ui/figures';
+import { Icon } from '@/components/ui/Icon';
+import { ErrorState, LoadingState, Screen } from '@/components/ui/Screen';
 import { useUndoToast } from '@/components/ui/UndoToast';
 import { requireAccount } from '@/lib/accountGate';
 import { useAuth } from '@/lib/authContext';
-import { previewDeck } from '@/lib/devShortcuts';
 import {
   deleteWorkoutLog,
   deleteWorkoutTemplate,
   fetchRecentWorkoutLogs,
   fetchWorkoutTemplates,
+  saveWorkoutTemplate,
+  updateWorkoutTemplate,
   type WorkoutLog,
   type WorkoutTemplateWithExercises,
 } from '@/lib/database';
+import { previewDeck } from '@/lib/devShortcuts';
+import { buildPlans, type Plan } from '@/lib/plans';
 import { refreshProgress, useProgress } from '@/lib/progressData';
-import { QUICK_START_TEMPLATES, type QuickStartTemplate } from '@/lib/quickStartTemplates';
-import { haptic, layout, makeStyles, minHit, space, useTheme } from '@/theme';
+import { font, haptic, layout, makeStyles, space, spring, useTheme } from '@/theme';
 
 const RECENT_COUNT = 3;
-/** Time for a sheet to slide away before another screen is pushed over it. */
-const SHEET_CLOSE_MS = 340;
+/** Time for a page or sheet to slide away before another screen is pushed over it. */
+const SHEET_CLOSE_MS = 360;
+/** The stack never gets shorter than this: on a small phone the page scrolls instead. */
+const DECK_MIN_HEIGHT = 380;
+/** Scrolled this far, the button for an empty workout comes up. */
+const BAR_FROM = 90;
 
 // Browser reloads can kill the Undo timer without unmounting React. Remember
 // only the current deletion, for this tab and account, until Undo or commit.
@@ -61,60 +72,18 @@ function pendingSession(uid: string) {
   };
 }
 
-type Preview = { kind: 'kit'; kit: QuickStartTemplate } | { kind: 'template'; tpl: WorkoutTemplateWithExercises };
-
 const newestFirst = (a: WorkoutLog, b: WorkoutLog) => (b.logged_at ?? '').localeCompare(a.logged_at ?? '');
-const kitMeta = (k: QuickStartTemplate) => `${k.muscle} · ${plural(k.exercises.length, 'exercise')} · ${k.duration.replace('~', '')}`;
-/** Rough length of a saved workout: about 8 minutes an exercise, at least 20. */
-const estMinutes = (n: number) => `about ${Math.max(20, n * 8)} min`;
-
-function previewContent(p: Preview): { title: string; meta: string; exercises: PreviewExercise[] } {
-  if (p.kind === 'kit') {
-    return {
-      title: p.kit.name,
-      meta: kitMeta(p.kit),
-      exercises: p.kit.exercises.map((ex, i) => ({ key: `${ex.exId}-${i}`, exId: ex.exId, name: ex.name, detail: plural(ex.sets, 'set') })),
-    };
-  }
-  return {
-    title: p.tpl.name,
-    meta: [
-      plural(p.tpl.exercises.length, 'exercise'),
-      estMinutes(p.tpl.exercises.length),
-      p.tpl.last_performed ? `last done ${relativeDate(p.tpl.last_performed).toLowerCase()}` : 'not done yet',
-    ].join(' · '),
-    exercises: p.tpl.exercises.map((ex, i) => ({
-      key: `${ex.exercise_id}-${i}`,
-      exId: ex.exercise_id,
-      name: ex.name,
-      detail: ex.prev_weight ? `last ${ex.prev_weight} × ${ex.prev_reps ?? 0}` : undefined, // lbs × reps
-    })),
-  };
-}
-
-// ─── Section heading with an optional count ────────────────────────────────────
-
-function SectionHead({ label, count }: { label: string; count?: string }) {
-  const s = useStyles();
-  return (
-    <View style={s.sectionHead}>
-      <SectionLabel>{label}</SectionLabel>
-      {!!count && <Txt variant="numSm" tone="muted">{count}</Txt>}
-    </View>
-  );
-}
 
 // ─── Screen ────────────────────────────────────────────────────────────────────
 
 export default function TrainScreen() {
   const { c } = useTheme();
   const s = useStyles();
-  const [startBarH, setStartBarH] = useState(70);
   const { userId } = useAuth();
   const uid = userId ?? '';
   const showUndo = useUndoToast();
-  const { data: progress } = useProgress();
-  const streak = progress?.streaks.training ?? 0;
+  const { data: progress, status: progressStatus } = useProgress();
+  const [viewport, setViewport] = useState(0);
 
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [templates, setTemplates] = useState<WorkoutTemplateWithExercises[]>([]);
@@ -122,14 +91,19 @@ export default function TrainScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [deleteError, setDeleteError] = useState('');
 
-  const [preview, setPreview] = useState<Preview | null>(null);
-  const [previewOpen, setPreviewOpen] = useState(false);
+  /** The card in front, or null for the first. */
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const deck = useRef<DeckRef>(null);
+  /** The opened card. Kept while the page slides away, and after its workout is deleted. */
+  const [opened, setOpened] = useState<Plan | null>(null);
+  const [openedVisible, setOpenedVisible] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [session, setSession] = useState<WorkoutLog | null>(null);
   const [sessionOpen, setSessionOpen] = useState(false);
   const [rookieOpen, setRookieOpen] = useState(false);
 
-  const closePreview = useCallback(() => setPreviewOpen(false), []);
-  const launcher = useWorkoutLauncher(closePreview);
+  const closeOpened = useCallback(() => setOpenedVisible(false), []);
+  const launcher = useWorkoutLauncher(closeOpened);
 
   // Sessions deleted but still undoable: hidden here even if a refresh brings them back.
   const pendingDeletes = useRef(new Set<string>());
@@ -200,43 +174,57 @@ export default function TrainScreen() {
     return () => clearTimeout(t);
   }, [deleteError]);
 
+  // ── The stack: up next first, then the rest of yours, then the starter kits ─
+  const ready = !uid || (status !== 'loading' && (!!progress || progressStatus === 'error'));
+  const plans = useMemo(() => buildPlans(templates, progress?.workouts ?? []), [templates, progress?.workouts]);
+  const cards = useMemo(
+    () => previewDeck([...plans.mine.filter(p => p.id === plans.next.id), ...plans.mine.filter(p => p.id !== plans.next.id), ...plans.kits]),
+    [plans],
+  );
+  const front = Math.max(0, cards.findIndex(p => p.id === activeId));
+
   // ── Actions ────────────────────────────────────────────────────────────────
-  const openPreview = useCallback((p: Preview) => { setPreview(p); setPreviewOpen(true); }, []);
+  const { startKit, startTemplate } = launcher;
+  const start = useCallback((plan: Plan) => {
+    if (plan.source.kind === 'mine') startTemplate(plan.source.template);
+    else startKit(plan.source.kit);
+  }, [startKit, startTemplate]);
+  const openPlan = useCallback((plan: Plan) => { haptic('select'); setOpened(plan); setEditing(false); setOpenedVisible(true); }, []);
+  const editPlan = useCallback((plan: Plan) => {
+    if (!requireAccount(uid, 'workout')) return;
+    haptic('light');
+    setOpened(plan);
+    setEditing(true);
+    setOpenedVisible(true);
+  }, [uid]);
+  const invite = useCallback(() => {
+    if (!requireAccount(uid, 'social')) return;
+    haptic('medium');
+    router.push('/partner');
+  }, [uid]);
+  /** The same from the opened card: the page has to be gone before another screen comes over it. */
+  const afterPage = useCallback((next: () => void) => { setOpenedVisible(false); setTimeout(next, SHEET_CLOSE_MS); }, []);
   const openSession = useCallback((log: WorkoutLog) => { setSession(log); setSessionOpen(true); }, []);
 
-  const openExercise = useCallback((id: string) => {
-    setPreviewOpen(false);
-    setTimeout(() => router.push({ pathname: '/exercise/[id]', params: { id } }), SHEET_CLOSE_MS);
-  }, []);
-
-  // The deck: the free kits, then your saved workouts, in the order the lists below use
-  const { startKit, startTemplate } = launcher;
-  const routines = useMemo<DeckRoutine[]>(() => previewDeck([
-    ...QUICK_START_TEMPLATES.map(kit => ({
-      id: kit.id,
-      kind: 'Free kit',
-      title: kit.name,
-      meta: `${plural(kit.exercises.length, 'exercise')} · ${kit.duration.replace('~', '')}`,
-      exercises: kit.exercises.map((ex, i) => ({ key: `${ex.exId}-${i}`, name: ex.name })),
-      onStart: () => startKit(kit),
-      onOpen: () => openPreview({ kind: 'kit', kit }),
-    })),
-    ...templates.map(tpl => ({
-      id: tpl.id,
-      kind: 'My workout',
-      title: tpl.name,
-      meta: `${plural(tpl.exercises.length, 'exercise')} · ${estMinutes(tpl.exercises.length)}`,
-      exercises: tpl.exercises.map((ex, i) => ({ key: `${ex.exercise_id}-${i}`, name: ex.name })),
-      onStart: () => startTemplate(tpl),
-      onOpen: () => openPreview({ kind: 'template', tpl }),
-    })),
-  ]), [templates, startKit, startTemplate, openPreview]);
-
-  const startPreview = useCallback(() => {
-    if (!preview) return;
-    if (preview.kind === 'kit') launcher.startKit(preview.kit);
-    else launcher.startTemplate(preview.tpl);
-  }, [preview, launcher]);
+  const saveEdit = useCallback(async (plan: Plan, edit: WorkoutEdit) => {
+    if (plan.source.kind === 'mine') {
+      const before = plan.source.template.exercises;
+      await updateWorkoutTemplate(plan.id, edit.name, edit.lifts.map((lift, i) => (
+        // What the workout already knows about a lift stays with it
+        before[plan.lifts.findIndex(l => l.key === lift.key)] ?? { exercise_id: lift.exId, name: lift.name, muscle: lift.muscle, sort_order: i }
+      )));
+      await load();
+    } else {
+      const saved = await saveWorkoutTemplate(uid, edit.name, edit.lifts.map((lift, i) => ({
+        exerciseId: lift.exId, name: lift.name, muscle: lift.muscle, sortOrder: i,
+        prevWeight: parseFloat(lift.last?.weight ?? '') || 0, prevReps: parseInt(lift.last?.reps ?? '', 10) || 0,
+      })));
+      await load();
+      setOpened({ ...plan, id: saved.id });
+      deck.current?.show(saved.id);
+    }
+    setEditing(false);
+  }, [load, uid]);
 
   const deleteSession = useCallback((log: WorkoutLog) => {
     const id = log.id;
@@ -275,7 +263,7 @@ export default function TrainScreen() {
 
   const deleteTemplate = useCallback((tpl: WorkoutTemplateWithExercises) => {
     const id = tpl.id;
-    setPreviewOpen(false);
+    setOpenedVisible(false);
     setDeleteError('');
     pendingTemplateDeletes.current.add(id);
     let index = -1;
@@ -310,191 +298,201 @@ export default function TrainScreen() {
     }), SHEET_CLOSE_MS);
   }, [showUndo]);
 
-  // ── Header ─────────────────────────────────────────────────────────────────
-  const dateLabel = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
-  const streakView = streak > 0 ? (
-    <View style={s.streak} accessible accessibilityLabel={`Training streak: ${plural(streak, 'day')}`}>
-      <Icon name="flash-outline" size={20} color={c.accentFg} />
-      <Txt variant="num">{streak}</Txt>
-      <Txt variant="caption" tone="muted">{streak === 1 ? 'day' : 'days'}</Txt>
-    </View>
-  ) : undefined;
+  // ── The button for an empty workout ────────────────────────────────────────
+  // Up while there is a workout to go back to, and otherwise once you scroll past the stack
+  const [barH, setBarH] = useState(72);
+  const [scrolledPast, setScrolledPast] = useState(false);
+  const barUp = launcher.isActive || scrolledPast;
+  const past = useSharedValue(false);
+  const onScroll = useAnimatedScrollHandler((e) => {
+    const now = e.contentOffset.y > BAR_FROM;
+    if (now === past.get()) return;
+    past.set(now);
+    scheduleOnRN(setScrolledPast, now);
+  });
+  const bar = useSharedValue(0);
+  useEffect(() => { bar.set(withSpring(barUp ? 1 : 0, spring.smooth)); }, [barUp, bar]);
+  const barStyle = useAnimatedStyle(() => ({ opacity: bar.get(), transform: [{ translateY: (1 - bar.get()) * barH }] }));
 
-  // ── Saved workouts + recent sessions (need an account and a network) ───────
+  // ── Your workouts and what you did lately (need an account and a network) ───
   let saved: ReactNode;
   if (!uid) {
     saved = (
-      <Panel>
-        <EmptyState
-          icon="person-outline"
-          title="Keep your training with a free account"
-          body="Kits and empty workouts work without one. An account saves your sessions, your own workouts and your streak."
-        />
-        <ActionButton
-          label="Create a free account"
-          variant="secondary"
-          size="md"
-          onPress={() => requireAccount(uid, 'profile')}
-          style={s.emptyAction}
-        />
-      </Panel>
+      <View>
+        <SectionTitle>Keep your training</SectionTitle>
+        <Txt variant="sub" tone="soft" style={s.words}>
+          The starter kits work without an account. A free one saves your workouts, your records and your streak.
+        </Txt>
+        <Button label="Create a free account" variant="secondary" onPress={() => requireAccount(uid, 'profile')} style={s.wide} />
+      </View>
     );
   } else if (status === 'loading') {
     saved = <LoadingState label="Loading your workouts" />;
   } else if (status === 'error') {
     saved = <ErrorState title="Couldn't load your workouts" onRetry={retry} />;
   } else {
+    const most = Math.max(1, ...recent.map(log => log.total_volume ?? 0));
     saved = (
-      <Animated.View entering={FadeIn} style={s.sections}>
-        <View>
-          <SectionHead label="My workouts" count={templates.length > 0 ? String(templates.length) : undefined} />
-          <Panel style={s.listPanel}>
-            {templates.length === 0 ? (
-              <>
-                <EmptyState
-                  icon="bookmark-outline"
-                  title="No saved workouts yet"
-                  body="When you finish a workout, save it as a template and it shows up here, ready to start in one tap."
-                />
-                <ActionButton
-                  label="Start empty workout"
-                  variant="secondary"
-                  size="md"
-                  icon="add"
-                  onPress={launcher.startBlank}
-                  style={s.emptyAction}
-                />
-              </>
-            ) : templates.map((tpl, i) => (
-              <WorkoutRow
-                key={tpl.id}
-                title={tpl.name}
-                sub={[
-                  plural(tpl.exercises.length, 'exercise'),
-                  estMinutes(tpl.exercises.length),
-                  tpl.last_performed ? relativeDate(tpl.last_performed) : 'not done yet',
-                ].join(' · ')}
-                onOpen={() => openPreview({ kind: 'template', tpl })}
-                onStart={() => launcher.startTemplate(tpl)}
-                divider={i < templates.length - 1}
-              />
-            ))}
-          </Panel>
-        </View>
+      <Animated.View entering={FadeIn}>
+        <SectionTitle note={plans.mine.length > 0 ? String(plans.mine.length) : undefined}>My workouts</SectionTitle>
+        {plans.mine.length === 0 ? (
+          <>
+            <Txt variant="sub" tone="soft" style={s.words}>Finish a workout and save it, and it waits for you here.</Txt>
+            <Button label="Start empty workout" icon="add" variant="secondary" haptic={null} onPress={launcher.startBlank} style={s.wide} />
+          </>
+        ) : plans.mine.map((plan, i) => {
+          const sub = `${plan.lastDone ? relativeDate(plan.lastDone) : 'Not done yet'}, about ${plan.minutes} min`;
+          return (
+            <Row
+              key={plan.id}
+              first={i === 0}
+              big
+              lead={<BodyThumb look={plan.look} />}
+              title={plan.name}
+              sub={sub}
+              onPress={() => openPlan(plan)}
+              accessibilityLabel={`${plan.name}. ${sub}`}
+              accessibilityHint="Shows the lifts"
+              right={<RoundPlay label={`Start ${plan.name}`} onPress={() => start(plan)} />}
+            />
+          );
+        })}
 
-        <View>
-          <SectionHead label="Recent sessions" />
-          {!!deleteError && (
-            <Animated.View entering={FadeIn} exiting={FadeOut} style={s.deleteError} accessibilityLiveRegion="polite">
-              <Icon name="alert-circle-outline" size={20} color={c.danger} />
-              <Txt variant="sub" tone="danger" style={s.flex}>{deleteError}</Txt>
+        <SectionTitle>Done lately</SectionTitle>
+        {!!deleteError && (
+          <Animated.View entering={FadeIn} exiting={FadeOut} style={s.deleteError} accessibilityLiveRegion="polite">
+            <Icon name="alert-circle-outline" size={20} color={c.danger} />
+            <Txt variant="sub" tone="danger" style={{ flex: 1 }}>{deleteError}</Txt>
+          </Animated.View>
+        )}
+        {recent.length === 0 && (
+          <Txt variant="sub" tone="soft" style={s.words}>Finish your first workout to see what you moved, set by set.</Txt>
+        )}
+        {recent.map((log, i) => {
+          const records = liftsWithRecord(log);
+          return (
+            <Animated.View key={log.id ?? i} layout={LinearTransition} entering={FadeIn} exiting={FadeOut}>
+              <Row
+                first={i === 0}
+                big
+                chevron
+                title={log.workout_name}
+                sub={(
+                  <Txt variant="sub" tone="muted" numberOfLines={2} style={{ marginTop: 4 }}>
+                    {[log.logged_at && relativeDate(log.logged_at), log.duration && fmtDuration(log.duration)].filter(Boolean).join(', ')}
+                    {records > 0 && <>, <Text style={{ fontFamily: font.bold, color: c.accent }}>{plural(records, 'record')}</Text></>}
+                  </Txt>
+                )}
+                onPress={() => openSession(log)}
+                accessibilityHint="Shows every set"
+                right={(
+                  <View style={s.moved}>
+                    <Num value={shortVolume(log.total_volume ?? 0)} unit="lb" />
+                    <View style={{ alignSelf: 'stretch', marginTop: 4 }}><Bar height={7} color={c.violet} value={(log.total_volume ?? 0) / most} /></View>
+                  </View>
+                )}
+              />
             </Animated.View>
-          )}
-          <Panel style={s.listPanel}>
-            {recent.length === 0 ? (
-              <>
-                <EmptyState
-                  icon="barbell-outline"
-                  title="Your sessions show up here"
-                  body="Finish your first workout to see its volume, sets and PRs."
-                />
-                <ActionButton
-                  label={`Start ${QUICK_START_TEMPLATES[0].name}`}
-                  variant="secondary"
-                  size="md"
-                  icon="play"
-                  onPress={() => launcher.startKit(QUICK_START_TEMPLATES[0])}
-                  style={s.emptyAction}
-                />
-              </>
-            ) : recent.map((log, i) => (
-              <Animated.View key={log.id ?? i} layout={LinearTransition} entering={FadeIn} exiting={FadeOut}>
-                <ListRow
-                  icon="barbell-outline"
-                  title={log.workout_name}
-                  sub={[
-                    log.logged_at ? relativeDate(log.logged_at) : null,
-                    log.duration ? fmtDuration(log.duration) : null,
-                    log.total_volume ? fmtVolume(log.total_volume) : null,
-                  ].filter(Boolean).join(' · ')}
-                  onPress={() => openSession(log)}
-                  divider={i < recent.length - 1}
-                />
-              </Animated.View>
-            ))}
-          </Panel>
-        </View>
+          );
+        })}
       </Animated.View>
     );
   }
 
-  const previewData = preview ? previewContent(preview) : null;
+  const page = opened && (cards.find(p => p.id === opened.id) ?? opened);
 
   return (
     <Screen>
-      <TabHeader title="Train" label={dateLabel} right={streakView} />
-
-      <ScrollView
-        contentContainerStyle={[s.content, { paddingBottom: startBarH + space.xxl }]}
+      <Animated.ScrollView
+        onLayout={e => setViewport(e.nativeEvent.layout.height)}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        contentContainerStyle={{ paddingBottom: barH + space.sm }}
         showsVerticalScrollIndicator={false}
         refreshControl={uid
           ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.textMuted} colors={[c.text]} progressBackgroundColor={c.panel} />
           : undefined}
       >
-        <View>
-          <SectionHead label="Workouts" count={plural(routines.length, 'workout')} />
-          <RoutineDeck routines={routines} />
+        <View style={{ minHeight: launcher.isActive ? viewport - barH : viewport }}>
+          <View style={s.header}>
+            <Big size={34} black accessibilityRole="header">Train</Big>
+            {ready && (
+              <View style={{ alignItems: 'flex-end' }}>
+                <Txt variant="subStrong" maxFontSizeMultiplier={1.3} style={{ lineHeight: 18 }}>Card {front + 1} of {cards.length}</Txt>
+                <Txt variant="caption" tone="muted" maxFontSizeMultiplier={1.3} style={{ lineHeight: 16 }}>Swipe for the next</Txt>
+              </View>
+            )}
+          </View>
+          <DeckPills cards={ready ? cards : []} activeId={cards[front]?.id ?? null} onPick={id => deck.current?.jumpTo(id)} />
+          <View style={s.deck}>
+            {ready
+              ? (
+                <WorkoutDeck
+                  ref={deck}
+                  plans={cards}
+                  nextId={plans.next.id}
+                  onActive={setActiveId}
+                  onStart={start}
+                  onOpen={openPlan}
+                  onEdit={editPlan}
+                  onInvite={invite}
+                />
+              )
+              : <ActivityIndicator color={c.textMuted} style={{ flex: 1 }} />}
+          </View>
+          <LinkUpEntryCard />
         </View>
 
-        <LinkUpEntryCard />
-
-        {saved}
-
-        <View>
-          <SectionHead label="Programs" />
+        <View style={s.details}>
+          {saved}
           <RookiePathCard onPress={() => setRookieOpen(true)} />
         </View>
-      </ScrollView>
+      </Animated.ScrollView>
 
-      {/* Floats over the list, just above the tab bar */}
-      <View
-        pointerEvents="box-none"
-        onLayout={e => setStartBarH(e.nativeEvent.layout.height)}
-        style={{ position: 'absolute', left: 0, right: 0, bottom: space.sm }}
+      <Animated.View
+        pointerEvents={barUp ? 'box-none' : 'none'}
+        accessibilityElementsHidden={!barUp}
+        importantForAccessibility={barUp ? 'auto' : 'no-hide-descendants'}
+        aria-hidden={!barUp}
+        onLayout={e => setBarH(e.nativeEvent.layout.height)}
+        style={[s.bar, barStyle]}
       >
         <StartBar isActive={launcher.isActive} onStart={launcher.startBlank} onResume={launcher.resume} />
-      </View>
+      </Animated.View>
 
-      {previewData && (
-        <WorkoutPreviewSheet
-          visible={previewOpen}
-          onClose={closePreview}
-          title={previewData.title}
-          meta={previewData.meta}
-          exercises={previewData.exercises}
-          onStart={startPreview}
-          onOpenExercise={openExercise}
-          onDelete={preview?.kind === 'template' ? () => deleteTemplate(preview.tpl) : undefined}
+      {page && (
+        <OpenCard
+          plan={page}
+          visible={openedVisible}
+          editing={editing}
+          onEditing={(on) => {
+            if (on && !uid) { setOpenedVisible(false); requireAccount(uid, 'workout', { afterModal: true }); return; }
+            setEditing(on);
+          }}
+          onClose={closeOpened}
+          onStart={() => start(page)}
+          onInvite={() => afterPage(invite)}
+          onOpenLift={id => afterPage(() => router.push({ pathname: '/exercise/[id]', params: { id } }))}
+          onDelete={page.source.kind === 'mine' ? () => { if (page.source.kind === 'mine') deleteTemplate(page.source.template); } : undefined}
+          onSave={edit => saveEdit(page, edit)}
         />
       )}
-      <SessionSheet log={session} visible={sessionOpen} onClose={() => setSessionOpen(false)} onDelete={deleteSession} />
+      {session && <PastWorkout log={session} visible={sessionOpen} onClose={() => setSessionOpen(false)} onDelete={deleteSession} />}
       <RookiePathSheet visible={rookieOpen} onClose={() => setRookieOpen(false)} />
     </Screen>
   );
 }
 
 const useStyles = makeStyles(c => ({
-  flex: { flex: 1 },
-  content: { paddingHorizontal: layout.screenPad, paddingTop: space.xs, paddingBottom: space.xxxl, gap: space.xxl },
-  sections: { gap: space.xxl },
-  sectionHead: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: space.md,
+  header: {
+    flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: space.md, rowGap: 6,
+    minHeight: 46, paddingTop: 2, paddingBottom: 10, paddingHorizontal: layout.screenPad,
   },
-  listPanel: { paddingVertical: space.xs },
-  emptyAction: { alignSelf: 'center', marginBottom: space.lg },
-  streak: { flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: minHit },
-  deleteError: {
-    flexDirection: 'row', alignItems: 'center', gap: space.sm, marginBottom: space.md,
-    paddingVertical: space.sm, borderBottomWidth: 1, borderBottomColor: c.line,
-  },
+  deck: { flex: 1, minHeight: DECK_MIN_HEIGHT, marginBottom: 12 },
+  details: { paddingHorizontal: layout.screenPad },
+  words: { fontSize: 16, lineHeight: 22 },
+  wide: { marginTop: 14, marginHorizontal: layout.dockPad - layout.screenPad },
+  moved: { width: 92, alignItems: 'flex-end' },
+  bar: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 8, paddingBottom: 10, paddingHorizontal: layout.dockPad, backgroundColor: c.bg },
+  deleteError: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.sm },
 }));

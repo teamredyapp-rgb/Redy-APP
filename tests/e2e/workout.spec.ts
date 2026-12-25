@@ -36,8 +36,8 @@ test('edit a set, leave, resume, finish once and undo or commit history deletion
   const session = button('Rail Press');
   await expect(session).toHaveCount(1);
   await session.click();
-  await expect(app.getByText('95 lbs × 9 reps')).toHaveCount(1);
-  await button('Delete session').click();
+  await expect(app.getByLabel(/^95 pounds for 9 reps/)).toHaveCount(1);
+  await button('Delete workout').click();
   await expect(session).toBeHidden();
   await app.getByRole('tab', { name: 'Food' }).click();
   await app.getByRole('tab', { name: 'Train' }).click();
@@ -47,12 +47,12 @@ test('edit a set, leave, resume, finish once and undo or commit history deletion
   await session.click();
   const deleted = page.waitForResponse(response =>
     response.request().method() === 'DELETE' && response.url().includes('/rest/v1/workout_logs'));
-  await button('Delete session').click();
+  await button('Delete workout').click();
   await expect(button('Undo')).toBeVisible();
   await expect(button('Undo')).toBeHidden({ timeout: 9_000 });
   expect((await deleted).ok()).toBe(true);
   await reload();
-  await expect(app.getByText('Your sessions show up here')).toBeVisible();
+  await expect(app.getByText(/^Finish your first workout/)).toBeVisible();
   await expect(resume).toBeHidden();
 });
 
@@ -127,7 +127,7 @@ test('empty workout can be kept or ended without saving', async ({ page }) => {
   await button('End workout').click();
   await app.getByRole('dialog').getByRole('button', { name: 'End workout' }).click();
   await expect(button('Leave workout')).toBeHidden();
-  await expect(app.getByText('Your sessions show up here')).toBeVisible();
+  await expect(app.getByText(/^Finish your first workout/)).toBeVisible();
   await expect(resume).toBeHidden();
 });
 
@@ -171,13 +171,13 @@ test('history shows last night and a short duration, then commits deletion acros
   }).throwOnError();
   await reload();
   const session = button('Late stretch');
-  await expect(session).toContainText('Yesterday · 11 sec');
+  await expect(session).toContainText('Yesterday, 11 sec');
   await session.click();
   await expect(app.getByRole('dialog')).toContainText('11 sec');
-  await button('Delete session').click();
+  await button('Delete workout').click();
   await expect(button('Undo')).toBeVisible();
   await reload();
-  await expect(app.getByText('Your sessions show up here')).toBeVisible({ timeout: 8_000 });
+  await expect(app.getByText(/^Finish your first workout/)).toBeVisible({ timeout: 8_000 });
   await reload();
   await expect(session).toHaveCount(0);
 });
@@ -188,7 +188,7 @@ test('a saved workout can be deleted, undone, then deleted for good', async ({ p
   await reload();
   const row = button(/^Leg day\. /);
   await row.click();
-  await button('Delete workout').click();
+  await button('Delete Leg day').click();
   await expect(row).toBeHidden();
   await button('Undo').click();
   await expect(row).toBeVisible();
@@ -196,11 +196,36 @@ test('a saved workout can be deleted, undone, then deleted for good', async ({ p
   await row.click();
   const deleted = page.waitForResponse(response =>
     response.request().method() === 'DELETE' && response.url().includes('/rest/v1/workout_templates'));
-  await button('Delete workout').click();
+  await button('Delete Leg day').click();
   await expect(button('Undo')).toBeHidden({ timeout: 9_000 });
   expect((await deleted).ok()).toBe(true);
   await reload();
   await expect(app.getByText('Leg day')).toHaveCount(0);
+});
+
+test('a pill brings its workout to the front, and an edit is saved', async ({ page }) => {
+  const { app, button, input, db, id, reload } = await openPhone(page);
+  const lift = (exercise_id: string, name: string, sort_order: number) =>
+    ({ exercise_id, name, muscle: 'Legs', sort_order, prev_weight: 100, prev_reps: 5 });
+  await db.from('workout_templates').insert([
+    { user_id: id, name: 'Leg day', exercises: [lift('back-squat', 'Back Squat', 0), lift('leg-press', 'Leg Press', 1), lift('leg-curl', 'Leg Curl', 2)] },
+    { user_id: id, name: 'Other day', exercises: [] },
+  ]).throwOnError();
+  await reload();
+  const pill = (name: string) => app.getByRole('tab', { name, exact: true });
+  await pill('Other day').click();
+  await expect(app.getByTestId('deck-front')).toContainText('Other day');
+  await pill('Leg day').click();
+  await expect(app.getByTestId('deck-front')).toContainText('Leg day');
+
+  await button('Edit Leg day').click();
+  await input('Workout name').fill('Heavy legs');
+  await button('Remove Leg Press').click();
+  await button('Move Leg Curl up').click();
+  await button('Save workout').click();
+  await expect(button('Start Heavy legs').last()).toBeVisible();
+  const { data } = await db.from('workout_templates').select('name, exercises').eq('name', 'Heavy legs').single().throwOnError();
+  expect(data?.exercises).toEqual([lift('leg-curl', 'Leg Curl', 0), lift('back-squat', 'Back Squat', 1)]);
 });
 
 test('an account with no profile can still save a workout', async ({ page }) => {

@@ -1,6 +1,7 @@
 /** Text formatting for the Train tab: durations, volume and dates. */
 
 import { EXERCISES } from '@/constants/exercises';
+import type { WorkoutLog } from '@/lib/database';
 
 /** Built-in exercises have a detail page; custom ones don't (yet). */
 const BUILT_IN_IDS = new Set(EXERCISES.map(e => e.id));
@@ -21,9 +22,14 @@ export function fmtClock(sec: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
 }
 
-export function fmtVolume(lbs: number): string {
-  if (lbs >= 1000) return `${(lbs / 1000).toFixed(1)}k lbs`;
-  return `${Math.round(lbs)} lbs`;
+/** "16.7k", or the whole number under a thousand. */
+export function shortVolume(lbs: number): string {
+  return lbs >= 1000 ? `${(lbs / 1000).toFixed(1)}k` : String(Math.round(lbs));
+}
+
+/** Lifts of a finished workout that have a new record in them. */
+export function liftsWithRecord(log: WorkoutLog): number {
+  return (Array.isArray(log.sets_detail) ? log.sets_detail : []).filter(ex => ex.sets.some(set => set.is_pr)).length;
 }
 
 export function relativeDate(iso: string): string {
@@ -37,8 +43,10 @@ export function relativeDate(iso: string): string {
   return logged.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
-export function fullDate(iso: string): string {
-  return new Date(iso).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+/** "Saturday Dec 19". */
+export function longDate(iso: string): string {
+  const d = new Date(iso);
+  return `${d.toLocaleDateString('en-US', { weekday: 'long' })} ${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
 }
 
 /** A playful way to picture a session's total volume, or null when it is small. */

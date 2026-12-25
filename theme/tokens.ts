@@ -54,8 +54,12 @@ export interface Palette {
   violetDeep: string;
   violetFill: string;
   violetFace: string;
+  /** Behind your own initial, in lime. */
+  accentFace: string;
   meterOn: string;
   meterOff: string;
+  /** An empty cell you can tap. */
+  cellOff: string;
   /** Orb dots: lit front/back, unlit front/back. */
   orbOn: string;
   orbOnBack: string;
@@ -100,8 +104,10 @@ export const palettes: Record<Scheme, Palette> = {
     violetDeep: '#1A1530',
     violetFill: '#241C45',
     violetFace: '#3A2A78',
+    accentFace: '#202B08',
     meterOn: '#C6FF3D',
     meterOff: '#26262B',
+    cellOff: '#1C1C20',
     orbOn: '#C6FF3D',
     orbOnBack: '#4E6518',
     orbOff: '#5A5A5A',
@@ -142,8 +148,10 @@ export const palettes: Record<Scheme, Palette> = {
     violetDeep: '#E6DFFF',
     violetFill: '#E6DFFF',
     violetFace: '#D5CAFF',
+    accentFace: '#E9F7C8',
     meterOn: '#0A0A0A',
     meterOff: '#DCDCD5',
+    cellOff: '#E4E4DE',
     orbOn: '#0A0A0A',
     orbOnBack: '#8C8C86',
     orbOff: '#B4B4AD',
@@ -247,4 +255,13 @@ export function tight(variant: TypeVariant): TextStyle {
   const t: TextStyle = type[variant];
   if (t.fontFamily !== font.display && t.fontFamily !== font.displayBlack) return { textTransform: 'none' };
   return { textTransform: 'uppercase', marginVertical: (0.9 * t.fontSize! - t.lineHeight!) / 2 };
+}
+
+/**
+ * Big Shoulders at a size of its own, for a screen's one big name or number.
+ * `line` is how far apart its lines sit, as a share of the size.
+ */
+export function bigType(fontSize: number, { black = false, line = 0.9 }: { black?: boolean; line?: number } = {}): TextStyle {
+  const t = big(black ? font.displayBlack : font.display, fontSize);
+  return { ...t, textTransform: 'uppercase', marginVertical: (line * fontSize - t.lineHeight) / 2 };
 }

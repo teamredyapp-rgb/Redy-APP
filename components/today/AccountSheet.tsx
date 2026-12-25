@@ -1,25 +1,59 @@
-/** Account sheet behind the avatar: friends, legal pages, sign out and account deletion. */
+/** Account sheet behind the level ring: who you are, friends, legal pages, your data, sign out and account deletion. */
 
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { Alert } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Alert, View } from 'react-native';
 
-import { ListRow, Txt } from '@/components/ui';
+import { PlayerAvatar } from '@/components/PlayerAvatar';
+import { Txt } from '@/components/ui';
+import { Bar, Row, RowIcon } from '@/components/ui/figures';
 import { CLOSE_MS, Sheet } from '@/components/ui/Sheet';
 import { deleteMyAccount, forgetAccountOnDevice } from '@/lib/accountDeletion';
 import { exportMyData } from '@/lib/dataExport';
 import { useAuth } from '@/lib/authContext';
 import { setActiveLinkUp } from '@/lib/linkUp';
-import { resetProgress } from '@/lib/progressData';
+import { resetProgress, useProgress } from '@/lib/progressData';
+import { fetchFriends, fetchMyIdentity } from '@/lib/social';
 import { supabase } from '@/lib/supabase';
 import { useWorkout } from '@/lib/workoutContext';
-import { space } from '@/theme';
+import { levelFromXP } from '@/lib/xp';
+import { useTheme } from '@/theme';
 
-export function AccountSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+/** Rows with one line of text. */
+const SHORT_ROW = 52;
+
+const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
+
+export function AccountSheet({ visible, onClose, totalXP }: { visible: boolean; onClose: () => void; totalXP: number }) {
+  const { c } = useTheme();
   const { session } = useAuth();
+  const { data: progress } = useProgress();
   const { endWorkout } = useWorkout();
   const [deleting, setDeleting] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [handle, setHandle] = useState<string | null>(null);
+  const [friends, setFriends] = useState<{ added: number; requests: number } | null>(null);
+
+  const uid = session?.user?.id;
+  useEffect(() => {
+    if (!visible || !uid) return;
+    let cancelled = false;
+    fetchMyIdentity(uid).then(me => { if (!cancelled) setHandle(me.handle); }).catch(() => {});
+    fetchFriends()
+      .then(list => {
+        if (cancelled) return;
+        setFriends({ added: list.filter(f => f.status === 'accepted').length, requests: list.filter(f => f.status === 'pending' && f.incoming).length });
+      })
+      .catch(() => {}); // the row keeps its general line
+    return () => { cancelled = true; };
+  }, [visible, uid]);
+
+  const name = progress?.profile?.username?.trim() || 'Account';
+  const level = levelFromXP(totalXP);
+  const friendsLine = !friends || friends.added + friends.requests === 0
+    ? "Add friends and see who's training"
+    : [count(friends.added, 'friend'), friends.requests > 0 && count(friends.requests, 'request')].filter(Boolean).join(', ');
+  const go = (route: '/friends' | '/terms' | '/privacy' | '/accessibility' | '/licences') => () => { onClose(); router.push(route); };
 
   const downloadData = async () => {
     if (exporting || !session?.user) return;
@@ -76,51 +110,40 @@ export function AccountSheet({ visible, onClose }: { visible: boolean; onClose: 
   };
 
   return (
-    <Sheet visible={visible} onClose={onClose} title="Account">
-      <Txt variant="sub" tone="muted" style={{ marginBottom: space.sm }}>
-        Signed in as {session?.user?.email ?? 'your account'}
-      </Txt>
-      <ListRow
-        icon="people-outline"
-        title="Friends"
-        sub="Add friends and see who's training"
-        onPress={() => { onClose(); router.push('/friends'); }}
-      />
-      <ListRow
-        icon="document-text-outline"
-        title="Terms of Service"
-        onPress={() => { onClose(); router.push('/terms'); }}
-      />
-      <ListRow
-        icon="shield-checkmark-outline"
-        title="Privacy Policy"
-        onPress={() => { onClose(); router.push('/privacy'); }}
-      />
-      <ListRow
-        icon="accessibility-outline"
-        title="Accessibility"
-        onPress={() => { onClose(); router.push('/accessibility'); }}
-      />
-      <ListRow
-        icon="information-circle-outline"
-        title="Licences"
-        onPress={() => { onClose(); router.push('/licences'); }}
-      />
-      <ListRow
-        icon="download-outline"
+    <Sheet visible={visible} onClose={onClose} title={name}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingTop: 2, paddingBottom: 14 }}>
+        <PlayerAvatar id="me" name={name} size={64} me />
+        <View style={{ flex: 1 }}>
+          <Txt variant="bodyStrong" numberOfLines={1}>{handle ? `@${handle}` : session?.user?.email ?? 'Your account'}</Txt>
+          <Txt variant="sub" tone="muted" style={{ marginTop: 2 }}>
+            Level {level.level}, {(level.xpNeeded - level.xpIn).toLocaleString()} XP to level {level.level + 1}
+          </Txt>
+          <View style={{ maxWidth: 210, marginTop: 9 }}>
+            <Bar height={7} value={level.progress} color={c.violet} label={`Progress to level ${level.level + 1}`} />
+          </View>
+        </View>
+      </View>
+      <Row chevron lead={<RowIcon name="people-outline" />} title="Friends" titleColor={c.violet} sub={friendsLine} onPress={go('/friends')} />
+      <Row chevron minHeight={SHORT_ROW} title="Terms of Service" onPress={go('/terms')} />
+      <Row chevron minHeight={SHORT_ROW} title="Privacy Policy" onPress={go('/privacy')} />
+      <Row chevron minHeight={SHORT_ROW} title="Accessibility" onPress={go('/accessibility')} />
+      <Row chevron minHeight={SHORT_ROW} title="Licences" onPress={go('/licences')} />
+      <Row
+        chevron
         title={exporting ? 'Preparing…' : 'Download my data'}
-        sub="Get a copy of your Redy data as a file"
-        onPress={exporting ? undefined : downloadData}
+        sub="A copy of everything, as a file"
+        disabled={exporting}
+        onPress={() => { void downloadData(); }}
       />
-      <ListRow icon="log-out-outline" title="Sign out" tone="danger" haptic="light" onPress={signOut} />
-      <ListRow
-        icon="trash-outline"
+      <Row chevron minHeight={SHORT_ROW} title="Sign out" haptic="light" onPress={() => { void signOut(); }} />
+      <Row
+        chevron
         title={deleting ? 'Deleting…' : 'Delete account'}
-        sub="Permanently remove your account and data"
-        tone="danger"
-        divider={false}
+        titleColor={c.danger}
+        sub="Removes your account and data for good"
         haptic="light"
-        onPress={deleting ? undefined : confirmDelete}
+        disabled={deleting}
+        onPress={confirmDelete}
       />
     </Sheet>
   );

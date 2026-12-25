@@ -65,13 +65,13 @@ export function previewMotionMode(): MotionMode {
  * repeating or trimming the real list, so a deck of 0, 1, 2 or 7 can be checked
  * without that many saved workouts. Every other case returns the list untouched.
  */
-export function previewDeck<T extends { id: string; title: string }>(list: T[]): T[] {
+export function previewDeck<T extends { id: string; name: string }>(list: T[]): T[] {
   const size = ADDRESS_DECK === null ? NaN : Number(ADDRESS_DECK);
   if (!Number.isInteger(size) || size < 0 || list.length === 0) return list;
   return Array.from({ length: size }, (_, i) => {
     const item = list[i % list.length];
     const copy = Math.floor(i / list.length);
-    return copy === 0 ? item : { ...item, id: `${item.id}-copy${copy}`, title: `${item.title} ${copy + 1}` };
+    return copy === 0 ? item : { ...item, id: `${item.id}-copy${copy}`, name: `${item.name} ${copy + 1}` };
   });
 }
 

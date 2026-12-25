@@ -11,7 +11,7 @@ export function phone(page: Page) {
   const check = (name: string) => app.getByRole('checkbox', { name, exact: true });
   const train = async () => {
     await app.getByRole('tab', { name: 'Train' }).click();
-    await expect(app.getByText('Recent sessions', { exact: true })).toBeVisible();
+    await expect(app.getByText('Done lately', { exact: true })).toBeVisible();
   };
   /** Wait for a signed-in app, on first load, after a reload or in a new tab. */
   const ready = async () => {

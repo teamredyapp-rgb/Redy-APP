@@ -23,7 +23,7 @@ export function cmToFtIn(cm: number): { ft: number; inches: number } {
 }
 
 export function weightLabel(system: UnitSystem): string {
-  return system === 'imperial' ? 'lbs' : 'kg';
+  return system === 'imperial' ? 'lb' : 'kg';
 }
 
 export function heightLabel(system: UnitSystem): string {

@@ -6,34 +6,28 @@
  *   → Disable for local dev / TestFlight to skip this screen entirely.
  *   → Re-enable before App Store submission so real users must confirm.
  *
- * The "Skip for now (dev only)" button is only rendered when __DEV__ is true,
+ * The "Skip (dev only)" link is only rendered when __DEV__ is true,
  * so it never appears in production builds.
  */
 
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import Animated from 'react-native-reanimated';
 
 import {
-  AuthHeading,
-  AuthScreen,
-  Brand,
+  AuthPage,
+  Field,
   FormNotice,
+  InboxPage,
   PasswordField,
   RESEND_COOLDOWN,
-  ResendRow,
-  TextLink,
   authErrorMessage,
-  fadeIn,
-  settle,
   useCountdown,
+  type AuthLink,
 } from '@/components/auth';
-import { Button, Txt } from '@/components/ui';
+import { Button } from '@/components/ui';
 import { goHome } from '@/lib/accountGate';
 import { homeRouteFor } from '@/lib/onboardingStatus';
 import { supabase } from '@/lib/supabase';
-import { space } from '@/theme';
 
 const RESENT_NOTICE_MS = 3500;
 
@@ -135,75 +129,48 @@ export default function VerifyEmailScreen() {
     setError('');
   }
 
-  const footer = (
-    <>
-      {error ? <FormNotice key="error" message={error} />
-        : resent ? <FormNotice key="resent" tone="accent" message="We sent the email again." />
-        : null}
-      <Animated.View key={step} entering={fadeIn}>
-        {step === 'check'
-          ? <Button label="I already verified it" icon="checkmark-done-outline" onPress={showPasswordStep} />
-          : <Button label="Continue" loading={checking} onPress={handleConfirm} />}
-      </Animated.View>
-    </>
-  );
+  const notice = error ? <FormNotice key="error" message={error} />
+    : resent ? <FormNotice key="resent" tone="accent" message="We sent the email again." />
+    : null;
+
+  if (step === 'password') {
+    return (
+      <AuthPage
+        pass={{ note: 'Member', name: 'Almost in', top: 37 }}
+        end={258}
+        title="Your password"
+        sub="Once more, to check that your email is confirmed."
+        footer={<>{notice}<Button label="Continue" loading={checking} onPress={handleConfirm} /></>}
+        links={[{ label: 'Back', onPress: showCheckStep, accessibilityLabel: 'Back to the email options' }]}
+      >
+        <Field>
+          <PasswordField
+            label="Password"
+            value={password}
+            onChangeText={t => { setPassword(t); setError(''); }}
+            placeholder="Your password"
+            textContentType="password"
+            autoComplete="current-password"
+            returnKeyType="go"
+            onSubmitEditing={handleConfirm}
+            autoFocus
+          />
+        </Field>
+      </AuthPage>
+    );
+  }
+
+  const links: AuthLink[] = [{ label: 'Use a different account', onPress: () => router.replace('/login') }];
+  if (__DEV__) links.push({ label: 'Skip (dev only)', onPress: () => { void navigateAfterAuth(); } });
 
   return (
-    <AuthScreen footer={footer}>
-      <Brand />
-
-      <View style={s.heading}>
-        <AuthHeading
-          title="Verify your email"
-          body={<>We sent a confirmation link to <Txt variant="bodyStrong">{displayEmail}</Txt>. Tap the link in the email to activate your account, then come back here.</>}
-        />
-      </View>
-
-      <Animated.View key={step} entering={fadeIn} layout={settle} style={s.step}>
-        {step === 'check' ? (
-          <ResendRow hint="Didn't get the email?" countdown={wait} busy={resending} onPress={handleResend} />
-        ) : (
-          <>
-            <PasswordField
-              label="Password"
-              value={password}
-              onChangeText={t => { setPassword(t); setError(''); }}
-              placeholder="Enter your password to continue"
-              textContentType="password"
-              autoComplete="current-password"
-              returnKeyType="go"
-              onSubmitEditing={handleConfirm}
-              autoFocus
-            />
-            <TextLink label="Back" onPress={showCheckStep} accessibilityLabel="Back to the resend options" style={s.start} />
-          </>
-        )}
-      </Animated.View>
-
-      <View style={s.spacer} />
-
-      <View style={s.more}>
-        {__DEV__ && (
-          <Button
-            label="Skip for now (dev only)"
-            icon="construct-outline"
-            variant="outline"
-            size="md"
-            haptic="select"
-            onPress={() => { void navigateAfterAuth(); }}
-            style={s.start}
-          />
-        )}
-        <TextLink label="Use a different account" tone="text" onPress={() => router.replace('/login')} style={s.start} />
-      </View>
-    </AuthScreen>
+    <InboxPage
+      email={displayEmail}
+      next="Tap it, then come back here."
+      notice={notice}
+      resend={{ countdown: wait, busy: resending, onPress: handleResend }}
+      action={{ label: 'Continue', onPress: showPasswordStep }}
+      links={links}
+    />
   );
 }
-
-const s = StyleSheet.create({
-  heading: { marginTop: space.xxxl },
-  step: { marginTop: space.xl, gap: space.sm },
-  spacer: { flex: 1, minHeight: space.xxl },
-  more: { gap: space.sm },
-  start: { alignSelf: 'flex-start' },
-});

@@ -1,17 +1,17 @@
 /**
  * Pieces shared by Friends, the Link Up lobby and the Link Up summary:
- * list motion, a person row, and a short failure notice for background
+ * list motion, a person's row, and a short failure notice for background
  * actions that can no longer show their error in place.
  */
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 
 import { PlayerAvatar } from '@/components/PlayerAvatar';
 import { SaveToast, type ToastStatus } from '@/components/SaveToast';
-import { PressableScale, Txt } from '@/components/ui';
-import { makeStyles, space, spring } from '@/theme';
+import { Row } from '@/components/ui/figures';
+import { space, spring } from '@/theme';
 
 // ─── List motion: rows fade in and out, neighbours slide into place ────────────
 
@@ -19,50 +19,30 @@ export const rowEnter = FadeIn.springify().duration(spring.smooth.duration).damp
 export const rowExit = FadeOut.springify().duration(spring.snappy.duration).dampingRatio(1);
 export const rowLayout = LinearTransition.springify().duration(spring.smooth.duration).dampingRatio(1);
 
-// ─── Person row ────────────────────────────────────────────────────────────────
+// ─── A person's row ────────────────────────────────────────────────────────────
 
-/** Avatar, name, one line of detail and an optional trailing control. Divided by hairlines. */
-export function PersonRow({
-  id, name, title, sub, trailing, onPress, accessibilityLabel, accessibilityHint, ring, badge, divider = true,
-}: {
+/** Face, name, one quiet line, and whatever goes on the right. With `chevron` the whole row is one button. */
+export function PersonRow({ id, name, title = name, me, ring, ...row }: {
   id: string;
-  /** Used for the avatar initial. */
+  /** Whose initials are on the face. */
   name: string;
-  title: string;
+  title?: string;
+  me?: boolean;
+  ring?: boolean | 'seen';
   sub?: string;
-  trailing?: ReactNode;
+  right?: ReactNode;
+  chevron?: boolean;
+  first?: boolean;
+  minHeight?: number;
   onPress?: () => void;
   accessibilityLabel?: string;
   accessibilityHint?: string;
-  ring?: string;
-  badge?: 'pr' | 'done' | 'host';
-  divider?: boolean;
 }) {
-  const s = useStyles();
-  const body = (
-    <>
-      <PlayerAvatar id={id} name={name} size={40} ring={ring} badge={badge} />
-      <View style={s.text}>
-        <Txt variant="bodyStrong" numberOfLines={1}>{title}</Txt>
-        {!!sub && <Txt variant="sub" tone="muted" numberOfLines={1}>{sub}</Txt>}
-      </View>
-      {trailing}
-    </>
-  );
-  const style = [s.row, divider && s.divider];
-  if (!onPress) return <View style={style}>{body}</View>;
-  return (
-    <PressableScale
-      onPress={onPress}
-      haptic="select"
-      accessibilityLabel={accessibilityLabel ?? title}
-      accessibilityHint={accessibilityHint}
-      style={style}
-    >
-      {body}
-    </PressableScale>
-  );
+  return <Row {...row} title={title} lead={<PlayerAvatar id={id} name={name} me={me} ring={ring} />} />;
 }
+
+/** "Sophie" from "Sophie Martin". */
+export const firstName = (name?: string) => name?.trim().split(/\s+/)[0];
 
 // ─── Failure notice ────────────────────────────────────────────────────────────
 
@@ -86,22 +66,16 @@ export function useFlash(): [Flash, (message: string) => void] {
 
 /** Shows the notice just under the screen header, clear of the undo toast at the bottom. */
 export function FlashDock({ flash }: { flash: Flash }) {
-  const s = useStyles();
   return (
-    <View style={s.dock} pointerEvents="none">
-      <View style={s.dockInner}>
+    <View style={styles.dock} pointerEvents="none">
+      <View style={styles.dockInner}>
         <SaveToast key={flash.id} status={flash.status} message={flash.message} />
       </View>
     </View>
   );
 }
 
-// ─── Styles ────────────────────────────────────────────────────────────────────
-
-const useStyles = makeStyles(c => ({
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 64, paddingVertical: space.md },
-  divider: { borderBottomWidth: 1, borderBottomColor: c.line },
-  text: { flex: 1, gap: 2 },
+const styles = StyleSheet.create({
   dock: { height: 0, zIndex: 10 },
   dockInner: { position: 'absolute', top: space.xs, left: 0, right: 0, alignItems: 'center', paddingHorizontal: space.lg },
-}));
+});

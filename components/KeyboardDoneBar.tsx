@@ -20,7 +20,7 @@ export function KeyboardDoneBar() {
         style={{
           flexDirection: 'row', justifyContent: 'flex-end',
           paddingHorizontal: space.sm,
-          backgroundColor: c.panel,
+          backgroundColor: c.sheet,
           borderTopWidth: 1, borderTopColor: c.line,
         }}
       >

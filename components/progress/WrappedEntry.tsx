@@ -1,16 +1,17 @@
 /**
- * Door into Redy Wrapped from Progress. Prominent in December and January
- * (in season); a single row the rest of the year. Opens /wrapped for the year.
+ * The way into Redy Wrapped from Progress: a violet card in December and January,
+ * one quiet row the rest of the year.
  */
 
-import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { View } from 'react-native';
 
-import { ListRow, Panel, PressableScale, Txt } from '@/components/ui';
-import { GlassFill } from '@/components/ui/Glass';
+import { Icon, PressableScale, Txt } from '@/components/ui';
+import { BigName, Row, RowIcon } from '@/components/ui/figures';
 import { wrappedSeason } from '@/lib/wrapped';
-import { makeStyles, radius, space, useTheme } from '@/theme';
+import { makeStyles, useTheme } from '@/theme';
+
+const PLAY = 60;
 
 export function WrappedEntry() {
   const { c } = useTheme();
@@ -20,45 +21,34 @@ export function WrappedEntry() {
 
   if (!inSeason) {
     return (
-      <Panel style={s.rowPanel}>
-        <ListRow
-          icon="play-circle-outline"
-          title={`Your ${year} so far`}
-          sub="A preview of your Redy Wrapped"
-          onPress={open}
-          haptic="light"
-          divider={false}
-        />
-      </Panel>
+      <Row
+        lead={<RowIcon name="play-circle-outline" color={c.violet} />}
+        title={`Your ${year} so far`}
+        sub="A first look at your Redy Wrapped"
+        chevron
+        haptic="light"
+        onPress={open}
+      />
     );
   }
 
   return (
-    <PressableScale
-      onPress={open}
-      haptic="light"
-      accessibilityLabel={`Watch your ${year} Redy Wrapped`}
-      style={s.card}
-    >
-      <GlassFill radius={radius.lg} />
-      <Txt variant="label" tone="accent">Redy Wrapped</Txt>
-      <Txt variant="title" style={s.title}>Your {year} is here</Txt>
-      <Txt variant="sub" tone="muted">Favorite lift, biggest progress, every PR and who you trained with.</Txt>
-      <View style={s.cta}>
-        <Ionicons name="play" size={18} color={c.onAccent} />
-        <Txt variant="bodyStrong" tone="onAccent">Watch</Txt>
+    <PressableScale onPress={open} haptic="light" accessibilityLabel={`Your ${year} is here`} accessibilityHint="Plays your Redy Wrapped" style={s.card}>
+      <View style={{ flex: 1 }}>
+        <BigName size={52} line={0.84} color={c.onAccent} end="is here">{`Your ${year}`}</BigName>
+        <Txt style={s.text}>Every record, and who you trained with.</Txt>
       </View>
+      <View style={s.play}><Icon name="play" size={24} color={c.accent} /></View>
     </PressableScale>
   );
 }
 
 const useStyles = makeStyles(c => ({
-  rowPanel: { paddingVertical: space.xs },
-  card: { borderRadius: radius.lg, padding: space.xl, gap: space.xs },
-  title: { marginTop: space.xs },
-  cta: {
-    alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: space.sm,
-    marginTop: space.md, height: 44, paddingHorizontal: space.xl, borderRadius: radius.pill,
-    backgroundColor: c.accent, borderWidth: 1, borderColor: c.accentBorder,
+  card: {
+    flexDirection: 'row', alignItems: 'flex-end', gap: 12, padding: 18, borderRadius: 26, backgroundColor: c.violet,
+    backgroundImage: 'linear-gradient(118deg, rgba(255,255,255,0.30) 0%, rgba(255,255,255,0.08) 34%, rgba(255,255,255,0) 34.4%)',
+    boxShadow: 'inset 0px 2px 0px rgba(255,255,255,0.5), inset 0px -3px 0px rgba(0,0,0,0.16)',
   },
+  text: { fontSize: 16, lineHeight: 22, marginTop: 10, maxWidth: 210, color: '#1D1240' },
+  play: { width: PLAY, height: PLAY, borderRadius: PLAY / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: c.onAccent },
 }));

@@ -39,6 +39,16 @@ export const EMPTY_FORM: OnboardingForm = {
   activityLevel: null,
 };
 
+/** What a number shows in grey until it is answered, and where its buttons start from. */
+export const SUGGESTED = {
+  age: '25',
+  weight: { imperial: '170', metric: '77' },
+  heightFt: '5',
+  heightIn: '8',
+  heightCm: '173',
+  bodyFat: '18',
+} as const;
+
 /** The youngest age Redy allows. Comes from the Terms and Privacy Policy so they always match. */
 export const AGE_MIN = LEGAL.minAge;
 export const AGE_MAX = 120;
@@ -66,6 +76,27 @@ export function withUnits(form: OnboardingForm, next: UnitSystem): OnboardingFor
     }
   }
   return out;
+}
+
+// ─── Minus and plus ────────────────────────────────────────────────────────────
+
+/** One up or down. An empty answer first takes the number it suggests. */
+export function stepNumber(value: string, suggested: string, by: -1 | 1, min: number, max: number): string {
+  const n = parseFloat(value);
+  if (isNaN(n)) return suggested;
+  return String(Math.min(max, Math.max(min, Math.round((n + by) * 10) / 10)));
+}
+
+const INCHES: [number, number] = [36, 95];
+const CENTIMETRES: [number, number] = [90, 240];
+
+/** Height goes up an inch, or a centimetre, at a time. */
+export function stepHeight(form: OnboardingForm, by: -1 | 1): Partial<OnboardingForm> {
+  if (form.unitSystem === 'metric') return { heightCm: stepNumber(form.heightCm, SUGGESTED.heightCm, by, ...CENTIMETRES) };
+  if (!form.heightFt && !form.heightIn) return { heightFt: SUGGESTED.heightFt, heightIn: SUGGESTED.heightIn };
+  const inches = (parseInt(form.heightFt, 10) || 0) * 12 + (parseInt(form.heightIn, 10) || 0) + by;
+  const total = Math.min(INCHES[1], Math.max(INCHES[0], inches));
+  return { heightFt: String(Math.floor(total / 12)), heightIn: String(total % 12) };
 }
 
 // ─── Validation ────────────────────────────────────────────────────────────────

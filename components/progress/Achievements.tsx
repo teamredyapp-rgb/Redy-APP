@@ -1,132 +1,48 @@
 /**
- * Achievements on the Progress screen: count, recently earned, category
- * filter and the badge grid, plus the badge detail sheet.
+ * Badges on the Progress screen: six at first, and all of them by kind once you
+ * ask. Tapping one tells you what it takes and how far along you are.
  */
 
-import { Ionicons } from '@expo/vector-icons';
 import { useMemo, useState } from 'react';
 import { ScrollView, View, useWindowDimensions } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
 
-import { ListRow, Meter, Panel, PressableScale, SectionLabel, Txt } from '@/components/ui';
-import { GlassFill } from '@/components/ui/Glass';
+import { Button, PressableScale, Txt } from '@/components/ui';
+import { Bar, SectionTitle } from '@/components/ui/figures';
 import { Sheet } from '@/components/ui/Sheet';
-import { recentBadges, type BadgeCategory, type BadgeState, type UserStats } from '@/lib/achievements';
-import { layout, makeStyles, minHit, radius, space, spring, useTheme } from '@/theme';
-import {
-  CATEGORIES,
-  badgeFamilies,
-  badgeProgress,
-  badgeProgressText,
-  categoryIcon,
-  longDate,
-  shortDate,
-  type BadgeFamily,
-} from './badges';
+import type { BadgeCategory, BadgeState, UserStats } from '@/lib/achievements';
+import { layout, makeStyles, minHit } from '@/theme';
+import { CATEGORIES, CATEGORY_LABEL, METAL, badgeShare, badgeTiles, longDate, progressText } from './badges';
+import { Plate, PlateGrid } from './Plate';
+import { Steps } from './Steps';
 
-const GRID_GAP = space.md;
-const MIN_CELL = 96;
+const FIRST = 6;
+/** Room one plate needs. A tablet gets more than three to a row. */
+const CELL = 150;
 
-// ─── Medal ─────────────────────────────────────────────────────────────────────
-
-function Medal({ badge, size }: { badge: BadgeState; size: number }) {
-  const { c } = useTheme();
-  return (
-    <View
-      style={{
-        width: size, height: size, borderRadius: size / 2,
-        alignItems: 'center', justifyContent: 'center',
-        backgroundColor: badge.unlocked ? c.accent : c.panelHi,
-        borderWidth: 1,
-        borderColor: badge.unlocked ? c.accentBorder : c.border,
-      }}
-    >
-      <Ionicons
-        name={categoryIcon(badge.category)}
-        size={Math.round(size * 0.46)}
-        color={badge.unlocked ? c.onAccent : c.textMuted}
-      />
-    </View>
-  );
-}
-
-// ─── Grid cell ─────────────────────────────────────────────────────────────────
-
-function BadgeCell({ family, width, stats, onOpen }: {
-  family: BadgeFamily; width: number; stats: UserStats; onOpen: (b: BadgeState) => void;
-}) {
-  const { c } = useTheme();
-  const s = useStyles();
-  const { badge, earned, tiers } = family;
-  const state = badge.unlocked ? 'earned' : 'locked';
-  return (
-    <PressableScale
-      haptic="light"
-      onPress={() => onOpen(badge)}
-      accessibilityLabel={`${badge.name}, ${badge.tier}, ${state}${tiers > 1 ? `, ${earned} of ${tiers} tiers earned` : ''}`}
-      accessibilityHint="Shows the badge details"
-      style={[s.cell, { width }]}
-    >
-      <GlassFill radius={radius.lg} />
-      <Medal badge={badge} size={52} />
-      <Txt variant="subStrong" tone={badge.unlocked ? 'text' : 'muted'} numberOfLines={2} style={s.center}>
-        {badge.name}
-      </Txt>
-      <View style={s.tierRow}>
-        {!badge.unlocked && <Ionicons name="lock-closed-outline" size={13} color={c.textMuted} />}
-        <Txt variant="label" tone={badge.unlocked ? 'accent' : 'muted'}>{badge.tier}</Txt>
-      </View>
-      {tiers > 1 && (
-        <View style={s.dots}>
-          {Array.from({ length: tiers }, (_, i) => (
-            <View key={i} style={[s.dot, { backgroundColor: i < earned ? c.meterOn : c.meterOff }]} />
-          ))}
-        </View>
-      )}
-      {badge.unlocked ? (
-        !!badge.unlockedAt && <Txt variant="caption" tone="muted">Earned {shortDate(badge.unlockedAt)}</Txt>
-      ) : (
-        <>
-          <Txt variant="caption" tone="muted" numberOfLines={3} style={s.center}>{badge.requirement}</Txt>
-          <View style={s.cellMeter}>
-            <Meter value={badgeProgress(badge, stats)} segments={6} height={4} label={`${badge.name} progress`} />
-          </View>
-        </>
-      )}
-    </PressableScale>
-  );
-}
-
-// ─── Category chips ────────────────────────────────────────────────────────────
-
-function CategoryChips({ value, onChange }: {
-  value: 'All' | BadgeCategory; onChange: (v: 'All' | BadgeCategory) => void;
-}) {
-  const { c } = useTheme();
+function Kinds({ value, onChange }: { value: 'All' | BadgeCategory; onChange: (v: 'All' | BadgeCategory) => void }) {
   const s = useStyles();
   return (
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
-      style={s.chipScroll}
-      contentContainerStyle={s.chipRow}
+      style={s.kinds}
+      contentContainerStyle={{ paddingHorizontal: layout.screenPad, gap: 6 }}
       accessibilityRole="tablist"
+      accessibilityLabel="Kind of badge"
     >
-      {CATEGORIES.map(cat => {
-        const selected = cat === value;
-        const fg = selected ? c.onAccent : c.text;
+      {CATEGORIES.map(kind => {
+        const on = kind === value;
         return (
           <PressableScale
-            key={cat}
+            key={kind}
+            haptic={on ? undefined : 'select'}
+            onPress={() => { if (!on) onChange(kind); }}
             accessibilityRole="tab"
-            accessibilityState={{ selected }}
-            accessibilityLabel={cat === 'All' ? 'All badges' : `${cat} badges`}
-            onPress={() => { if (!selected) onChange(cat); }}
-            haptic={selected ? undefined : 'select'}
-            style={[s.chip, selected ? s.chipOn : s.chipOff]}
+            accessibilityState={{ selected: on }}
+            accessibilityLabel={CATEGORY_LABEL[kind]}
+            style={[s.kind, on && s.kindOn]}
           >
-            {cat !== 'All' && <Ionicons name={categoryIcon(cat, selected)} size={16} color={fg} />}
-            <Txt variant={selected ? 'subStrong' : 'sub'} tone={selected ? 'onAccent' : 'text'}>{cat}</Txt>
+            <Txt variant="subStrong" tone={on ? 'onAccent' : 'soft'} maxFontSizeMultiplier={1.4}>{CATEGORY_LABEL[kind]}</Txt>
           </PressableScale>
         );
       })}
@@ -134,156 +50,72 @@ function CategoryChips({ value, onChange }: {
   );
 }
 
-// ─── Section ───────────────────────────────────────────────────────────────────
-
-export function AchievementsSection({ badges, stats, unlocked, total, onOpen }: {
+export function BadgesSection({ badges, stats, open, onOpenAll, onBadge }: {
   badges: BadgeState[];
   stats: UserStats;
-  unlocked: number;
-  total: number;
-  onOpen: (b: BadgeState) => void;
+  /** All of them, with the kinds to pick from. */
+  open: boolean;
+  onOpenAll: (open: boolean) => void;
+  onBadge: (b: BadgeState) => void;
 }) {
-  const s = useStyles();
   const { width } = useWindowDimensions();
-  const [category, setCategory] = useState<'All' | BadgeCategory>('All');
-
-  const recent = useMemo(() => recentBadges(badges), [badges]);
-  const families = useMemo(
-    () => badgeFamilies(category === 'All' ? badges : badges.filter(b => b.category === category)),
-    [badges, category],
-  );
-
-  // Columns follow the current window width (rotation, split screen, tablets).
-  const available = width - layout.screenPad * 2;
-  const columns = Math.max(2, Math.floor((available + GRID_GAP) / (MIN_CELL + GRID_GAP)));
-  const cellW = Math.floor((available - GRID_GAP * (columns - 1)) / columns);
-  const rows: BadgeFamily[][] = [];
-  for (let i = 0; i < families.length; i += columns) rows.push(families.slice(i, i + columns));
+  const [kind, setKind] = useState<'All' | BadgeCategory>('All');
+  const picked = open ? kind : 'All';
+  const tiles = useMemo(() => badgeTiles(picked === 'All' ? badges : badges.filter(b => b.category === picked)), [badges, picked]);
+  const columns = Math.max(3, Math.floor((width - layout.screenPad * 2) / CELL));
 
   return (
     <View>
-      <View style={s.headRow}>
-        <SectionLabel>Achievements</SectionLabel>
-        <Txt variant="numSm" tone="muted" accessibilityLabel={`${unlocked} of ${total} badges earned`}>
-          {unlocked} / {total}
-        </Txt>
-      </View>
-
-      {recent.length > 0 && (
-        <>
-          <Txt variant="subStrong" tone="muted" style={s.subhead}>Recently earned</Txt>
-          <Panel style={s.recentPanel}>
-            {recent.map((b, i) => (
-              <ListRow
-                key={b.id}
-                icon={categoryIcon(b.category)}
-                title={b.name}
-                sub={`${b.tier} · ${b.category}`}
-                value={b.unlockedAt ? shortDate(b.unlockedAt) : undefined}
-                onPress={() => onOpen(b)}
-                haptic="light"
-                divider={i < recent.length - 1}
-                accessibilityLabel={`${b.name}, ${b.tier}, earned${b.unlockedAt ? ` ${longDate(b.unlockedAt)}` : ''}`}
-              />
-            ))}
-          </Panel>
-        </>
-      )}
-
-      <CategoryChips value={category} onChange={setCategory} />
-
-      <Animated.View
-        key={category}
-        entering={FadeIn.springify().duration(spring.smooth.duration).dampingRatio(1)}
-        style={s.grid}
-      >
-        {rows.map((row, r) => (
-          <View key={r} style={s.gridRow}>
-            {row.map(f => <BadgeCell key={f.badge.id} family={f} width={cellW} stats={stats} onOpen={onOpen} />)}
-          </View>
-        ))}
-      </Animated.View>
+      <SectionTitle note={`${badges.filter(b => b.unlocked).length} of ${badges.length}`}>Badges</SectionTitle>
+      <View style={{ height: 8 }} />
+      {open && <Kinds value={kind} onChange={setKind} />}
+      <PlateGrid badges={open ? tiles : tiles.slice(0, Math.max(FIRST, columns))} stats={stats} columns={columns} onOpen={onBadge} />
+      <Button
+        label={open ? 'Show fewer' : 'See every badge'}
+        variant="outline"
+        haptic="select"
+        onPress={() => { setKind('All'); onOpenAll(!open); }}
+        style={{ marginTop: 22 }}
+      />
     </View>
   );
 }
 
-// ─── Detail sheet ──────────────────────────────────────────────────────────────
+// ─── One badge ─────────────────────────────────────────────────────────────────
 
-export function BadgeSheet({ badge, visible, stats, onClose }: {
-  badge: BadgeState | null; visible: boolean; stats: UserStats; onClose: () => void;
+export function BadgeSheet({ badge, badges, visible, stats, onClose }: {
+  badge: BadgeState | null; badges: readonly BadgeState[]; visible: boolean; stats: UserStats; onClose: () => void;
 }) {
-  const { c } = useTheme();
   const s = useStyles();
   if (!badge) return null;
-  const pct = Math.round(badgeProgress(badge, stats) * 100);
+  const share = badgeShare(badge, stats);
   return (
     <Sheet visible={visible} onClose={onClose} title={badge.name}>
-      <View style={s.sheetHero}>
-        <Medal badge={badge} size={76} />
-        <Txt variant="label" tone={badge.unlocked ? 'accent' : 'muted'}>
-          {badge.tier} · {badge.category}
-        </Txt>
+      <View style={s.hero}>
+        <Plate badge={badge} stats={stats} size={148} />
+        <Txt variant="label" style={{ color: METAL[badge.tier][1], marginTop: 14 }}>{badge.tier}</Txt>
       </View>
-
-      <Txt variant="body" style={s.sheetDesc}>{badge.description}</Txt>
-
-      <View style={s.sheetBlock}>
-        <SectionLabel>Requirement</SectionLabel>
-        <Txt variant="bodyStrong">{badge.requirement}</Txt>
-      </View>
-
+      <Txt variant="bodyStrong">{badge.requirement.replace(/\blbs\b/, 'lb')}</Txt>
+      <Txt tone="soft" style={{ marginTop: 4, marginBottom: 18 }}>{badge.description.replace(/ — /g, ', ').replace(/\blbs\b/g, 'lb')}</Txt>
       {badge.unlocked ? (
-        <View style={[s.sheetBlock, s.earnedRow]}>
-          <Ionicons name="checkmark-circle-outline" size={22} color={c.accentFg} />
-          <Txt variant="bodyStrong">
-            {badge.unlockedAt ? `Earned on ${longDate(badge.unlockedAt)}` : 'Earned'}
-          </Txt>
-        </View>
+        <Txt variant="numSm" tone="muted">{badge.unlockedAt ? `Earned on ${longDate(badge.unlockedAt)}` : 'Earned'}</Txt>
       ) : (
-        <View style={s.sheetBlock}>
-          <View style={s.headRow}>
-            <SectionLabel>Progress</SectionLabel>
-            <Txt variant="num">{pct}%</Txt>
-          </View>
-          <Meter value={pct / 100} label={`${badge.name} progress`} />
-          <Txt variant="sub" tone="muted" style={s.progressText}>{badgeProgressText(badge, stats)}</Txt>
+        <View style={{ gap: 8 }}>
+          <Bar value={share} label={`${badge.name} progress`} />
+          <Txt variant="numSm" tone="muted">{progressText(badge, stats)}</Txt>
         </View>
       )}
+      <View style={{ marginTop: 22, marginBottom: 8 }}><Steps badge={badge} badges={badges} /></View>
     </Sheet>
   );
 }
 
-// ─── Styles ────────────────────────────────────────────────────────────────────
-
 const useStyles = makeStyles(c => ({
-  headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: space.md },
-  subhead: { marginBottom: space.sm },
-  recentPanel: { paddingVertical: space.xs, marginBottom: space.xl },
-  center: { textAlign: 'center' },
-
-  chipScroll: { marginHorizontal: -layout.screenPad, marginBottom: space.lg },
-  chipRow: { paddingHorizontal: layout.screenPad, gap: space.sm },
-  chip: {
-    height: minHit, minWidth: minHit, paddingHorizontal: space.lg, borderRadius: radius.pill,
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xs + 2, borderWidth: 1,
+  kinds: { marginHorizontal: -layout.screenPad, marginBottom: 14, flexGrow: 0 },
+  kind: {
+    minHeight: minHit, paddingHorizontal: 13, borderRadius: minHit / 2, borderWidth: 1.5, borderColor: c.panelHiBorder,
+    alignItems: 'center', justifyContent: 'center',
   },
-  chipOn: { backgroundColor: c.accent, borderColor: c.accentBorder },
-  chipOff: { backgroundColor: 'transparent', borderColor: c.border },
-
-  grid: { gap: GRID_GAP },
-  gridRow: { flexDirection: 'row', gap: GRID_GAP },
-  cell: {
-    borderRadius: radius.lg, alignItems: 'center',
-    paddingVertical: space.lg, paddingHorizontal: space.sm, gap: space.xs + 2,
-  },
-  tierRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
-  dots: { flexDirection: 'row', gap: space.xs },
-  dot: { width: 6, height: 6, borderRadius: 3 },
-  cellMeter: { alignSelf: 'stretch', paddingHorizontal: space.xs, marginTop: 'auto', paddingTop: space.xs },
-
-  sheetHero: { alignItems: 'center', gap: space.md, paddingTop: space.sm, paddingBottom: space.lg },
-  sheetDesc: { marginBottom: space.lg },
-  sheetBlock: { borderTopWidth: 1, borderTopColor: c.line, paddingVertical: space.lg, gap: space.sm },
-  earnedRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  progressText: { marginTop: space.xs },
+  kindOn: { backgroundColor: c.selected, borderColor: c.selected },
+  hero: { alignItems: 'center', paddingTop: 10, paddingBottom: 18 },
 }));

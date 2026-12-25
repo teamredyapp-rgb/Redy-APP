@@ -4,63 +4,50 @@
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Ionicons } from '@expo/vector-icons';
 import { Pedometer } from 'expo-sensors';
 import { useEffect, useState } from 'react';
-import { Linking, Platform, View } from 'react-native';
+import { Linking, Platform } from 'react-native';
 
-import { Button, Meter, Txt } from '@/components/ui';
+import { Button } from '@/components/ui';
+import { Big, Row, RowIcon, statusColor } from '@/components/ui/figures';
 import { STEPS_GOAL, useStepsToday } from '@/lib/useSteps';
-import { space, useTheme } from '@/theme';
+import { useTheme } from '@/theme';
 
 const STEPS_ON_KEY = 'redy_steps_enabled';
 
-function StepsShell({ value, note, children }: { value: string; note: string; children?: React.ReactNode }) {
-  const { c } = useTheme();
-  return (
-    <View style={{ paddingVertical: space.md, gap: space.sm }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-        <Ionicons name="walk-outline" size={22} color={c.accentFg} style={{ width: 24 }} />
-        <View style={{ flex: 1 }}>
-          <Txt variant="bodyStrong">Steps</Txt>
-          <Txt variant="caption" tone="muted">{note}</Txt>
-        </View>
-        <Txt variant="num">{value}</Txt>
-      </View>
-      {children}
-    </View>
-  );
-}
-
 /** Mounted only once tracking is on, because the hook asks for motion access. */
 function LiveSteps() {
+  const { c } = useTheme();
   const { steps, available } = useStepsToday();
 
   if (!available) {
     return (
-      <StepsShell value="—" note="Steps aren't available. Check motion access for Redy.">
-        {Platform.OS !== 'web' && (
-          <Button label="Open settings" variant="secondary" size="md" onPress={() => { void Linking.openSettings(); }} />
+      <Row
+        lead={<RowIcon name="walk-outline" color={c.textMuted} />}
+        title="Steps"
+        sub="Redy can't read your steps. Check motion access."
+        right={Platform.OS !== 'web' && (
+          <Button label="Settings" variant="secondary" size="md" onPress={() => { void Linking.openSettings(); }} />
         )}
-      </StepsShell>
+      />
     );
   }
-  if (steps === null) return <StepsShell value="—" note="Reading today's steps…" />;
+  if (steps === null) return <Row lead={<RowIcon name="walk-outline" color={c.textMuted} />} title="Steps" sub="Reading today's steps" />;
 
   const left = STEPS_GOAL - steps;
+  const tone = statusColor(c, steps / STEPS_GOAL);
   return (
-    <StepsShell
-      value={steps.toLocaleString()}
-      note={left <= 0 ? 'Daily step goal reached' : `${left.toLocaleString()} to go of ${STEPS_GOAL.toLocaleString()}`}
-    >
-      <View style={{ marginLeft: 24 + space.md }}>
-        <Meter value={steps / STEPS_GOAL} label="Steps toward daily goal" />
-      </View>
-    </StepsShell>
+    <Row
+      lead={<RowIcon name="walk-outline" color={tone} />}
+      title="Steps"
+      sub={left <= 0 ? 'Daily goal reached' : `${left.toLocaleString()} to go of ${STEPS_GOAL.toLocaleString()}`}
+      right={<Big size={26} color={tone}>{steps.toLocaleString()}</Big>}
+    />
   );
 }
 
 export function StepsRow() {
+  const { c } = useTheme();
   const [enabled, setEnabled] = useState<boolean | null>(null);
 
   useEffect(() => {
@@ -80,21 +67,25 @@ export function StepsRow() {
     return () => { cancelled = true; };
   }, []);
 
-  if (enabled === null) return <StepsShell value="—" note="Checking step tracking…" />;
   if (enabled) return <LiveSteps />;
 
   return (
-    <StepsShell value="—" note="Count today's steps from your phone's motion sensor.">
-      <Button
-        label="Turn on step tracking"
-        variant="secondary"
-        size="md"
-        icon="walk-outline"
-        onPress={() => {
-          AsyncStorage.setItem(STEPS_ON_KEY, 'true').catch(() => {});
-          setEnabled(true);
-        }}
-      />
-    </StepsShell>
+    <Row
+      lead={<RowIcon name="walk-outline" color={c.textMuted} />}
+      title="Steps"
+      sub="Let Redy count your steps"
+      right={enabled === false && (
+        <Button
+          label="Turn on"
+          variant="violet"
+          size="md"
+          accessibilityLabel="Turn on step tracking"
+          onPress={() => {
+            AsyncStorage.setItem(STEPS_ON_KEY, 'true').catch(() => {});
+            setEnabled(true);
+          }}
+        />
+      )}
+    />
   );
 }

@@ -1,22 +1,22 @@
 /**
- * Exercise detail: what it works, how hard it is and coaching tips, with
- * "Add to workout" pinned at the bottom. Adding starts a workout first when
- * none is running, then offers to open it.
+ * About a lift: the muscles it works, your best with it and how to do it. "Add to
+ * workout" starts one when none is running, then offers to open it.
  */
 
-import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { AccessibilityInfo, ScrollView, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import { AccessibilityInfo, View } from 'react-native';
 
-import { Body3D } from '@/components/Body3D';
-import { ActionButton } from '@/components/train/ActionButton';
-import { Panel, SectionLabel, Txt } from '@/components/ui';
+import { Button, IconButton, Txt } from '@/components/ui';
+import { ArtPage, type PageArt } from '@/components/ui/ArtPage';
+import { Big, BigName, ColourKey, Three } from '@/components/ui/figures';
 import { EmptyState, Screen, ScreenHeader } from '@/components/ui/Screen';
+import { nameSize } from '@/components/WorkoutCard';
 import { EXERCISES } from '@/constants/exercises';
+import { pastOf, setsLikeLastTime, useLiftHistory } from '@/lib/liftHistory';
+import { gradedLook } from '@/lib/muscles';
 import { useWorkout } from '@/lib/workoutContext';
-import { haptic, layout, makeStyles, space, useTheme } from '@/theme';
+import { haptic, layout, makeStyles, useTheme } from '@/theme';
 
 const TIPS: Record<string, string[]> = {
   Chest:     ['Keep your shoulder blades pulled back throughout the movement.', 'Control the lowering: take 2 to 3 seconds on the way down.', 'Drive through your chest, not your shoulders.'],
@@ -27,14 +27,27 @@ const TIPS: Record<string, string[]> = {
   Core:      ['Breathe out as you work.', 'Don\'t pull on your neck. Keep the tension in your abs.', 'Quality over quantity: slow, controlled reps.'],
 };
 
+const FADE: PageArt['fade'] = [[0, 0.5], [0.12, 0], [0.36, 0], [0.47, 0.85], [0.52, 1]];
+/** Legs show their front and their back next to each other: half of what works is on the other side. */
+const TWO: Omit<PageArt, 'look'> = { width: 419, top: 22, fade: FADE, softTop: true };
+const ONE: Omit<PageArt, 'look'> = { width: 450, top: 6, fade: FADE, softTop: true };
+
 const goBack = () => (router.canGoBack() ? router.back() : router.navigate('/train'));
+
+/** "Dec 17", with the year when it was another one. */
+function shortDate(iso: string): string {
+  const d = new Date(iso);
+  const otherYear = d.getFullYear() !== new Date().getFullYear();
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(otherYear ? { year: '2-digit' } : {}) });
+}
 
 export default function ExerciseDetailScreen() {
   const { c } = useTheme();
   const s = useStyles();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { isActive, exercises, startWorkout, addExercise } = useWorkout();
-  const [justAdded, setJustAdded] = useState(false);
+  const history = useLiftHistory();
+  const [width, setWidth] = useState(0);
 
   const exercise = EXERCISES.find(e => e.id === id);
 
@@ -45,10 +58,9 @@ export default function ExerciseDetailScreen() {
         <View style={s.notFound}>
           <EmptyState
             icon="search-outline"
-            title="Exercise not found"
-            body="This exercise isn't in the built-in library. Custom exercises don't have a detail page yet."
+            title="No page for this lift"
+            body="Lifts you made yourself do not have a page yet."
             actionLabel="Go back"
-            actionIcon="chevron-back"
             onAction={goBack}
           />
         </View>
@@ -56,97 +68,65 @@ export default function ExerciseDetailScreen() {
     );
   }
 
-  const tips = TIPS[exercise.muscle] ?? [];
+  const past = pastOf(history, exercise.name);
+  const { key, ...look } = gradedLook(exercise);
+  const legs = exercise.muscle === 'Legs';
+  const art: PageArt = legs
+    ? { ...TWO, look: { ...look, view: 'pairFront' }, beside: { ...look, view: 'pairBack' } }
+    : { ...ONE, look };
+  const named = key.map((k, i) => (i === 0 && !k.label.includes(',') ? { ...k, label: `${k.label}, the main muscle` } : k));
   const inWorkout = isActive && exercises.some(e => e.exId === exercise.id);
 
-  const facts = [
-    { label: 'Primary muscle', value: exercise.muscle },
-    ...(exercise.secondary ? [{ label: 'Also works', value: exercise.secondary }] : []),
-    { label: 'Level', value: exercise.difficulty },
-  ];
-
   const add = () => {
-    if (!isActive) startWorkout(); // starts empty; the exercise goes straight in
-    addExercise({ id: exercise.id, name: exercise.name, muscle: exercise.muscle });
+    if (!isActive) startWorkout(); // starts empty; the lift goes straight in
+    addExercise({ id: exercise.id, name: exercise.name, muscle: exercise.muscle }, setsLikeLastTime(past));
     haptic('success');
-    setJustAdded(true);
     AccessibilityInfo.announceForAccessibility(`${exercise.name} added to your workout`);
   };
 
   return (
-    <Screen edges={['top', 'left', 'right', 'bottom']}>
-      <ScreenHeader />
-
-      <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
-        <View style={s.hero}>
-          <Txt variant="title" accessibilityRole="header">{exercise.name}</Txt>
-          <Body3D muscle={exercise.muscle} secondary={exercise.secondary} />
-        </View>
-
-        <Panel style={s.listPanel}>
-          {facts.map((f, i) => (
-            <View key={f.label} style={[s.fact, i > 0 && s.divider]} accessible accessibilityLabel={`${f.label}: ${f.value}`}>
-              <Txt variant="sub" tone="muted">{f.label}</Txt>
-              <Txt variant="bodyStrong" style={s.factValue}>{f.value}</Txt>
-            </View>
-          ))}
-        </Panel>
-
-        {tips.length > 0 && (
-          <View>
-            <SectionLabel style={s.label}>Coaching tips</SectionLabel>
-            <Panel style={s.listPanel}>
-              {tips.map((tip, i) => (
-                <View key={tip} style={[s.tip, i > 0 && s.divider]}>
-                  <Txt variant="numSm" tone="accent" style={s.tipNum}>{i + 1}</Txt>
-                  <Txt variant="body" style={s.flex}>{tip}</Txt>
-                </View>
-              ))}
-            </Panel>
-          </View>
-        )}
-      </ScrollView>
-
-      <View style={s.footer}>
-        {inWorkout ? (
-          <Animated.View entering={FadeIn} style={s.status} accessibilityLiveRegion="polite">
-            <Ionicons name="checkmark-circle-outline" size={22} color={c.accentFg} />
-            <Txt variant="bodyStrong" style={s.flex}>{justAdded ? 'Added to your workout' : 'In your current workout'}</Txt>
-          </Animated.View>
-        ) : (
-          <Txt variant="sub" tone="muted" style={s.hint}>
-            {isActive ? 'Adds it to the workout in progress.' : 'Starts a new workout with this exercise.'}
-          </Txt>
-        )}
-        {inWorkout
-          ? <ActionButton
-              label="Open workout"
-              icon="barbell-outline"
-              // Back to the workout already in the stack, or replace this screen with it
-              onPress={() => router.dismissTo('/workout')}
-            />
-          : <ActionButton label="Add to workout" icon="add" onPress={add} />}
+    <ArtPage
+      art={art}
+      fromTop={214}
+      toBottom
+      header={<View style={s.back}><IconButton icon="chevron-back" label="Go back" onPress={goBack} /></View>}
+      footer={inWorkout
+        // Back to the workout already in the stack, or replace this screen with it
+        ? <Button label="Open workout" haptic="select" onPress={() => router.dismissTo('/workout')} />
+        : <Button label="Add to workout" icon="add" haptic={null} onPress={add} />}
+    >
+      <View onLayout={e => setWidth(e.nativeEvent.layout.width)}>
+        <BigName size={nameSize(exercise.name, 80, width || 357)}>{exercise.name}</BigName>
       </View>
-    </Screen>
+      <View style={{ marginTop: 10, marginBottom: 16 }}><ColourKey items={named} /></View>
+      {past ? (
+        <Three
+          items={[
+            past.best.weight > 0
+              ? { value: past.best.weight, unit: 'lb', label: 'Your best', color: c.accent }
+              : { value: past.best.reps, unit: past.best.reps === 1 ? 'rep' : 'reps', label: 'Your best', color: c.accent },
+            past.best.weight > 0
+              ? { value: past.best.reps, label: past.best.reps === 1 ? 'Rep at that' : 'Reps at that' }
+              : { value: past.times, label: past.times === 1 ? 'Workout' : 'Workouts' },
+            { value: shortDate(past.lastAt), label: 'Last done' },
+          ]}
+        />
+      ) : (
+        <Txt variant="sub" tone="muted">New for you. {exercise.difficulty} level.</Txt>
+      )}
+      <View style={{ height: 14 }} />
+      {(TIPS[exercise.muscle] ?? []).map((tip, i) => (
+        <View key={tip} accessible accessibilityLabel={`Tip ${i + 1}: ${tip}`} style={s.tip}>
+          <Big size={30} black color={c.violet} style={{ width: 18 }}>{i + 1}</Big>
+          <Txt variant="sub" style={{ flex: 1, fontSize: 16, lineHeight: 22 }}>{tip}</Txt>
+        </View>
+      ))}
+    </ArtPage>
   );
 }
 
 const useStyles = makeStyles(c => ({
-  flex: { flex: 1 },
   notFound: { flex: 1, justifyContent: 'center', paddingHorizontal: layout.screenPad },
-  content: { paddingHorizontal: layout.screenPad, paddingTop: space.sm, paddingBottom: space.xxl, gap: space.xl },
-  hero: { gap: space.sm },
-  listPanel: { paddingVertical: space.xs },
-  label: { marginBottom: space.md },
-  divider: { borderTopWidth: 1, borderTopColor: c.line },
-  fact: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.lg, minHeight: layout.row, paddingVertical: space.sm },
-  factValue: { flexShrink: 1, textAlign: 'right' },
-  tip: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md, paddingVertical: space.md },
-  tipNum: { width: 20, paddingTop: 2 },
-  footer: {
-    paddingHorizontal: layout.screenPad, paddingTop: space.md, paddingBottom: space.sm, gap: space.sm,
-    borderTopWidth: 1, borderTopColor: c.line,
-  },
-  status: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  hint: { textAlign: 'center' },
+  back: { alignItems: 'flex-start', paddingHorizontal: 14, paddingTop: 4 },
+  tip: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 52, paddingVertical: 9, borderTopWidth: 1, borderTopColor: c.line },
 }));

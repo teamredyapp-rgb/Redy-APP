@@ -18,9 +18,20 @@ export function isUnilateralName(name: string): boolean {
 const num = (v: string | undefined) => parseFloat(v ?? '') || 0;
 const int = (v: string | undefined) => parseInt(v ?? '', 10) || 0;
 
-/** Heaviest weight used in the set (either side). */
-export function topWeight(weight: string, rWeight?: string): number {
-  return Math.max(num(weight), num(rWeight));
+/** The heaviest weight, and the most reps done with it. */
+export interface Best { weight: number; reps: number }
+
+/** More weight wins, then more reps with the same weight. */
+export const beats = (a: Best, b: Best) => a.weight > b.weight || (a.weight === b.weight && a.reps > b.reps);
+
+/**
+ * The better side of a set, with the reps of that side: 25 lb × 12 and 30 lb × 6 is
+ * never 30 lb × 12. Leave the right side out when both sides lift together.
+ */
+export function bestSide(weight: string, reps: string, rWeight?: string, rReps?: string): Best {
+  const left = { weight: num(weight), reps: int(reps) };
+  const right = { weight: num(rWeight), reps: int(rReps) };
+  return right.reps > 0 && (left.reps === 0 || beats(right, left)) ? right : left;
 }
 
 /** weight × reps, summing both sides when there is a right side. */

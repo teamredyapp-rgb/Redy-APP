@@ -1,78 +1,81 @@
 /**
- * The badge-unlocked moment: the orb fills to full and the badge name pops in
- * on the hero spring (the one bouncy animation in the app). Closes itself after
- * 2.8 s or on any tap. No particles. Under Reduce Motion everything is still
- * and simply appears.
+ * A badge, just earned: its plate over the whole screen, what you did for it and the
+ * steps still ahead. Tap anywhere to close.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
-import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from 'react-native-reanimated';
+import { useEffect } from 'react';
+import { Modal, Pressable, View, useWindowDimensions } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { VoltOrb } from '@/components/VoltOrb';
-import { Txt } from '@/components/ui';
+import { Icon, Txt } from '@/components/ui';
+import { Big, BigName } from '@/components/ui/figures';
 import type { BadgeState } from '@/lib/achievements';
-import { haptic, layout, makeStyles, space, spring } from '@/theme';
+import { fitName } from '@/lib/bigNumber';
+import { haptic, makeStyles, spring } from '@/theme';
+import { METAL, badgeIcon, earnedText, metalFill, plateNumber } from './badges';
+import { Steps } from './Steps';
 
-const SHOW_MS = 2800;
-const CLOSE_MS = 320;
+const DRAWN = { width: 393, height: 852 };
+const PLATE = 286;
+const DISH = 236;
+const INK = '#1E0E04';
+const glow = (hex: string) => `rgba(${[1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(',')},0.42)`;
 
-export function BadgeCelebration({ badge, onDone }: { badge: BadgeState; onDone: () => void }) {
+export function BadgeCelebration({ badge, badges, onDone }: { badge: BadgeState; badges: readonly BadgeState[]; onDone: () => void }) {
   const s = useStyles();
-  const reduceMotion = useReducedMotion();
-  const scrim = useSharedValue(0);
-  const pop = useSharedValue(0);
-  const [fill, setFill] = useState(0);
-  const closing = useRef(false);
+  const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const k = Math.min(width / DRAWN.width, height / DRAWN.height, 1.25);
+  const [, middle, dark] = METAL[badge.tier];
+  const number = plateNumber(badge);
+  const text = earnedText(badge, badges);
 
-  const close = useCallback(() => {
-    if (closing.current) return;
-    closing.current = true;
-    scrim.set(withSpring(0, spring.smooth));
-    pop.set(withSpring(0, spring.smooth));
-    setTimeout(onDone, CLOSE_MS);
-  }, [onDone, pop, scrim]);
-
-  useEffect(() => {
-    haptic('success');
-    scrim.set(withSpring(1, spring.smooth));
-    pop.set(withSpring(1, spring.hero));
-    const f = setTimeout(() => setFill(1), 180);
-    const t = setTimeout(close, SHOW_MS);
-    return () => { clearTimeout(f); clearTimeout(t); };
-  }, [close, pop, scrim]);
-
-  const scrimStyle = useAnimatedStyle(() => ({ opacity: 0.96 * scrim.get() }));
-  const popStyle = useAnimatedStyle(() => ({
-    opacity: Math.min(pop.get(), 1),
-    transform: [{ scale: 0.82 + 0.18 * pop.get() }],
-  }));
+  const pop = useSharedValue(0.82);
+  useEffect(() => { haptic('success'); pop.set(withSpring(1, spring.hero)); }, [pop]);
+  const popStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.get() }] }));
 
   return (
-    <Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={close}>
-      <Animated.View style={[StyleSheet.absoluteFill, s.scrim, scrimStyle]} />
-      <Pressable style={s.fill} onPress={close} accessibilityRole="button" accessibilityLabel={`Badge earned: ${badge.name}. Close`}>
-        <Animated.View style={[s.center, popStyle]}>
-          <VoltOrb size={200} progress={reduceMotion ? 1 : fill} active accessibilityLabel="Badge earned" />
-          <View style={s.text}>
-            <Txt variant="label" tone="accent">Badge earned</Txt>
-            <Txt variant="title" style={s.centerText}>{badge.name}</Txt>
-            <Txt variant="label" tone="muted">{badge.tier} · {badge.category}</Txt>
-            <Txt variant="sub" tone="muted" style={[s.centerText, s.desc]}>{badge.description.split('.')[0]}.</Txt>
+    <Modal visible animationType="fade" statusBarTranslucent onRequestClose={onDone}>
+      <Pressable
+        style={[s.page, { paddingTop: insets.top }]}
+        onPress={onDone}
+        accessibilityRole="button"
+        accessibilityLabel={`Badge earned: ${badge.name}, ${badge.tier}. ${text}`}
+        accessibilityHint="Closes this screen"
+      >
+        <View style={s.middle}>
+          <Animated.View
+            style={[s.round, {
+              width: PLATE * k, height: PLATE * k,
+              backgroundImage: metalFill(badge.tier),
+              boxShadow: `inset 0px 3px 1px rgba(255,255,255,0.75), inset 0px -5px 6px rgba(0,0,0,0.35), 0px 0px 0px 8px #000000, 0px 0px 0px 10px ${dark}, 0px 0px 110px ${glow(middle)}`,
+            }, popStyle]}
+          >
+            <View style={[s.round, s.dish, { width: DISH * k, height: DISH * k, paddingBottom: 10 * k }]}>
+              <Icon name={badgeIcon(badge)} size={42 * k} color={INK} />
+              <Big size={(number.length > 3 ? 84 : 104) * k} black color={INK} maxFontSizeMultiplier={1} style={{ letterSpacing: -1, marginTop: -11 * k }}>{number}</Big>
+            </View>
+          </Animated.View>
+          <View style={{ marginTop: 40 * k, alignSelf: 'stretch' }}>
+            <BigName size={fitName(badge.name, width - 40, 88 * k)} line={0.84} center maxFontSizeMultiplier={1}>{badge.name}</BigName>
           </View>
-          <Txt variant="caption" tone="muted" style={s.hint}>Tap anywhere to close</Txt>
-        </Animated.View>
+          <Txt variant="numSm" tone="soft" maxFontSizeMultiplier={1.2} style={s.text}>{text}</Txt>
+          <Steps badge={badge} badges={badges} />
+        </View>
+        <Txt tone="muted" maxFontSizeMultiplier={1.2} style={{ fontSize: 16, textAlign: 'center', paddingBottom: insets.bottom + 12 }}>Tap anywhere to close</Txt>
       </Pressable>
     </Modal>
   );
 }
 
 const useStyles = makeStyles(c => ({
-  scrim: { backgroundColor: c.bg, opacity: 0 },
-  fill: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: layout.screenPad },
-  center: { alignItems: 'center' },
-  text: { alignItems: 'center', gap: space.xs, marginTop: space.lg },
-  centerText: { textAlign: 'center' },
-  desc: { marginTop: space.sm, maxWidth: 320 },
-  hint: { marginTop: space.xxl },
+  page: { flex: 1, backgroundColor: c.bg },
+  middle: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
+  round: { borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
+  dish: {
+    backgroundImage: 'linear-gradient(330deg, rgba(255,226,198,0.35), rgba(120,66,32,0.22))',
+    boxShadow: 'inset 0px 0px 0px 2px rgba(60,28,8,0.45), 0px 0px 0px 1.5px rgba(255,235,215,0.55), inset 0px 10px 24px rgba(60,28,8,0.28)',
+  },
+  text: { fontSize: 18, lineHeight: 25, textAlign: 'center', marginTop: 14, marginBottom: 22 },
 }));

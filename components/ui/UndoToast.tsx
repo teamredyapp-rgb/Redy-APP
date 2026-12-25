@@ -84,10 +84,10 @@ export function UndoToastProvider({ children }: { children: ReactNode }) {
     <UndoContext.Provider value={show}>
       {children}
       {current && (
-        <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, styles.dock, { paddingBottom: insets.bottom + layout.tabRow + space.md }]}>
+        <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, styles.dock, { paddingBottom: insets.bottom + layout.tabBar + space.md }]}>
           <Animated.View
             accessibilityLiveRegion="polite"
-            style={[styles.toast, { backgroundColor: c.panelHi, borderColor: c.border }, anim]}
+            style={[styles.toast, { backgroundColor: c.panelHi, borderColor: c.panelHiBorder }, anim]}
           >
             <Txt variant="sub" numberOfLines={2} style={{ flex: 1 }}>{current.message}</Txt>
             <PressableScale onPress={undo} accessibilityLabel="Undo" style={styles.undo}>
@@ -105,7 +105,7 @@ const styles = StyleSheet.create({
   toast: {
     flexDirection: 'row', alignItems: 'center', gap: space.md,
     minHeight: 56, paddingLeft: space.lg, paddingRight: space.sm,
-    borderRadius: radius.md, borderWidth: 1,
+    borderRadius: radius.md, borderWidth: 1.5,
   },
   undo: { minHeight: minHit, minWidth: 64, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.md },
 });

@@ -8,10 +8,11 @@ export function phone(page: Page) {
   const app = page.frameLocator('iframe[title="Redy"]');
   const button = (name: string | RegExp) => app.getByRole('button', { name, exact: true });
   const input = (name: string) => app.getByRole('textbox', { name, exact: true });
-  const check = (name: string) => app.getByRole('checkbox', { name, exact: true });
+  /** The title of a sheet or page. Each word is drawn on its own, so its text alone is not found. */
+  const heading = (name: string) => app.getByRole('heading', { name, exact: true });
   const train = async () => {
     await app.getByRole('tab', { name: 'Train' }).click();
-    await expect(app.getByText('Recent sessions', { exact: true })).toBeVisible();
+    await expect(app.getByText('Done lately', { exact: true })).toBeVisible();
   };
   /** Wait for a signed-in app, on first load, after a reload or in a new tab. */
   const ready = async () => {
@@ -25,24 +26,46 @@ export function phone(page: Page) {
   };
   const resume = button(/^Resume workout\./);
   const start = button('Start empty workout').last(); // pinned Train bar
+  /** Types a number for the set on screen, on the app's own keypad. */
+  const type = async (field: 'weight' | 'reps', value: string) => {
+    await button(field === 'weight' ? /^Set \d+(, \w+ side)?, weight \S+ pounds$/ : /^Set \d+(, \w+ side)?, \d+ reps?$/).click();
+    for (const key of value) await button(key).click();
+  };
+  const addLift = async (name: string) => {
+    await button('Add a lift').click();
+    await input('Search lifts').fill(name);
+    await button(`Add ${name}`).click();
+    await button('Done, 1 added').click();
+  };
+  /** Bench Press with three sets to do, the first one done. */
   const addBench = async () => {
-    await button('Add exercise').click();
-    await input('Search exercises').fill('Bench');
-    await button('Add Bench Press').click();
-    await input('Set 1 weight in pounds').fill('95');
-    await input('Set 1 reps').fill('8');
-    await check('Log set 1').click();
-    await expect(app.getByText('760 lbs', { exact: true })).toBeVisible();
+    await addLift('Bench Press');
+    await type('weight', '95');
+    await type('reps', '8');
+    await button('Log set 1').click();
+    await expect(button('Log set 2')).toBeVisible();
   };
   const log = async () => {
     await start.click();
-    await input('Workout name').fill('Rail Press');
     await addBench();
+    await expect(app.getByText('760 lb moved so far', { exact: true })).toBeVisible();
+    await button(/ done\. All 1 lift$/).click();
+    await button('Rename this workout').click();
+    await input('Workout name').fill('Rail Press');
+    await button('Save name').click();
+    await expect(input('Workout name')).toBeHidden();
+    await button('Back to set 2').click();
   };
-  return { page, app, button, input, check, train, ready, reload, resume, start, addBench, log };
+  /** Saves the workout from the logger. */
+  const finish = async () => {
+    await button('Finish and save workout').click();
+    await button('Save and finish').click();
+  };
+  return { page, app, button, input, heading, type, train, ready, reload, resume, start, addLift, addBench, log, finish };
 }
 
-export async function openPhone(page: Page, { profile = true, name = 'Runner' } = {}) {
+/** `signIn: false` stops at the welcome screen, with an account ready in `credentials`. */
+export async function openPhone(page: Page, { profile = true, name = 'Runner', signIn = true } = {}) {
   const key = process.env.LOCAL_ANON_KEY;
   if (!key) throw new Error('Use npm run test:e2e to start disposable Supabase');
 
@@ -63,7 +86,8 @@ export async function openPhone(page: Page, { profile = true, name = 'Runner' } 
   // Keep the app's normal client and auth flow. Only Metro and local Supabase
   // can receive requests, even if the app's default deployment changes.
   // `offline` cuts Supabase only: like a phone with no signal, the app itself still opens.
-  const net = { offline: false, loseNextReply: false, subscriptions: 0 };
+  // `loseNextReply` names a table: the next row for it is saved, and the phone never hears so.
+  const net = { offline: false, loseNextReply: '', subscriptions: 0 };
   await page.context().route('**/*', async route => {
     const req = route.request();
     const url = new URL(req.url());
@@ -76,8 +100,8 @@ export async function openPhone(page: Page, { profile = true, name = 'Runner' } 
     if (headers.authorization === 'Bearer ' + headers.apikey) headers.authorization = 'Bearer ' + key;
     headers.apikey = key;
     const response = await route.fetch({ url: api + url.pathname + url.search, headers, maxRedirects: 0 });
-    if (net.loseNextReply && req.method() === 'POST' && url.pathname === '/rest/v1/workout_logs' && response.ok()) {
-      net.loseNextReply = false;
+    if (net.loseNextReply && req.method() === 'POST' && url.pathname === '/rest/v1/' + net.loseNextReply && response.ok()) {
+      net.loseNextReply = '';
       return route.abort('connectionreset');
     }
     await route.fulfill({ response, headers: { ...response.headers(), 'access-control-allow-origin': '*' } });
@@ -109,10 +133,14 @@ export async function openPhone(page: Page, { profile = true, name = 'Runner' } 
 
   const ui = phone(page);
   await page.goto('/phone.html');
-  await ui.app.getByLabel('Email', { exact: true }).fill(credentials.email, { timeout: 40_000 });
-  await ui.app.getByLabel('Password', { exact: true }).fill(credentials.password);
-  await ui.button('Sign in').click();
-  await ui.ready();
-  await ui.train();
-  return { ...ui, net, db, id, name };
+  await expect(ui.button('I have an account')).toBeVisible({ timeout: 40_000 });
+  if (signIn) {
+    await ui.button('I have an account').click();
+    await ui.input('Email').fill(credentials.email);
+    await ui.input('Password').fill(credentials.password);
+    await ui.button('Sign in').click();
+    await ui.ready();
+    await ui.train();
+  }
+  return { ...ui, net, db, id, name, credentials };
 }

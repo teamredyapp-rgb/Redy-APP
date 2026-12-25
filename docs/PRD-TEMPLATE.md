@@ -52,7 +52,7 @@ Redy: Expo SDK 58 and React Native with TypeScript, Expo Router, Reanimated 4, S
 - `P1` Haptics match the action and do nothing on web.
 - `P1` Decide big visual changes on side-by-side review pages (before and after), not on description alone.
 - Look and feel: [fill this in: name, accent colour, font, one sentence on the mood]
-  Redy: "Volt", black and graphite with a lime accent, Red Hat Display and Red Hat Mono.
+  Redy: "Walkout", black with lime for the next thing to do and violet for people, Big Shoulders Display and Figtree.
 
 ## 5. Data and security
 

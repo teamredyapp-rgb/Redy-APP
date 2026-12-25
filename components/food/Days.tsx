@@ -1,47 +1,58 @@
 /**
- * Picking a day: the strip of recent days under the header, and the sheet with
- * a year of days by month (used for history and for copying a meal).
+ * Picking a day: the week under the header, and the sheet with a year of days by month
+ * (used for history and for copying a meal). The line under a day says how close it came
+ * to its calorie target.
  */
 
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
-import { Button, PressableScale, SectionLabel, Txt, type Tone } from '@/components/ui';
-import { GlassFill } from '@/components/ui/Glass';
+import { Button, PressableScale, Txt, type Tone } from '@/components/ui';
+import { Big, SectionTitle, statusColor } from '@/components/ui/figures';
 import { Sheet } from '@/components/ui/Sheet';
-import { layout, makeStyles, minHit, radius, space, useTheme } from '@/theme';
+import { makeStyles, radius, space, useTheme, type Palette } from '@/theme';
 import { addDays, dateKey, dayLabel, longDate, sameDay } from './types';
 
-const STRIP_GAP = space.xs;
+export const STRIP_DAYS = 7;
 const HISTORY_DAYS = 365;
 const MONTHS_FIRST = 2;
 const MONTHS_MORE = 3;
+/** This far past the target still counts as hitting it. */
+const OVER = 1.05;
 
-function weekdayShort(d: Date, today: Date): string {
-  return sameDay(d, today) ? 'Today' : d.toLocaleDateString('en-US', { weekday: 'short' });
-}
+/** Calories eaten as a share of the target, or null for a day with nothing logged. */
+export type DayShare = (d: Date) => number | null;
 
-function a11yDay(d: Date, today: Date): string {
+function a11yDay(d: Date, today: Date, share: number | null): string {
   const rel = dayLabel(d, today);
-  return rel === 'Today' || rel === 'Yesterday' ? `${rel}, ${longDate(d)}` : longDate(d);
+  const name = rel === 'Today' || rel === 'Yesterday' ? `${rel}, ${longDate(d)}` : longDate(d);
+  return share === null ? name : `${name}, ${Math.round(share * 100)}% of your calories`;
 }
 
-// ─── Strip ─────────────────────────────────────────────────────────────────────
+const lineColor = (c: Palette, share: number | null) =>
+  share === null ? c.meterOff : share > OVER ? c.danger : statusColor(c, share);
 
-/** The last few days ending today; as many as fit at full touch size (5 to 7). */
-export function DayStrip({ today, selected, onSelect }: {
-  today: Date; selected: Date; onSelect: (d: Date) => void;
+/** The number of a day and the line under it. The day on screen is violet. */
+function DayFace({ d, on, share, size }: { d: Date; on: boolean; share: number | null; size: number }) {
+  const { c } = useTheme();
+  return (
+    <>
+      <Big size={size} color={on ? c.onAccent : c.textSoft} maxFontSizeMultiplier={1.2}>{d.getDate()}</Big>
+      <View style={{ width: 24, height: 5, borderRadius: 3, marginTop: 3, backgroundColor: on ? c.onAccent : lineColor(c, share) }} />
+    </>
+  );
+}
+
+// ─── The last seven days ───────────────────────────────────────────────────────
+
+export function DayStrip({ today, selected, share, onSelect }: {
+  today: Date; selected: Date; share: DayShare; onSelect: (d: Date) => void;
 }) {
   const s = useStyles();
-  const { width } = useWindowDimensions();
-  const fit = Math.floor((width - layout.screenPad * 2 + STRIP_GAP) / (minHit + STRIP_GAP));
-  const count = Math.max(5, Math.min(7, fit));
-  const days = Array.from({ length: count }, (_, i) => addDays(today, i - (count - 1)));
-
   return (
     <View style={s.strip}>
-      {days.map(d => {
+      {Array.from({ length: STRIP_DAYS }, (_, i) => addDays(today, i + 1 - STRIP_DAYS)).map(d => {
         const on = sameDay(d, selected);
         return (
           <PressableScale
@@ -49,16 +60,13 @@ export function DayStrip({ today, selected, onSelect }: {
             onPress={() => { if (!on) onSelect(d); }}
             haptic={on ? undefined : 'select'}
             accessibilityState={{ selected: on }}
-            accessibilityLabel={a11yDay(d, today)}
-            style={[s.stripDay, on && s.stripDayOn]}
+            accessibilityLabel={a11yDay(d, today, share(d))}
+            style={[s.stripDay, on && s.on]}
           >
-            {!on && <GlassFill radius={radius.md} />}
-            <Txt variant="caption" tone={on ? 'onAccent' : 'muted'} numberOfLines={1} maxFontSizeMultiplier={1.2}>
-              {weekdayShort(d, today)}
+            <Txt variant="caption" tone={on ? 'onAccent' : 'soft'} numberOfLines={1} maxFontSizeMultiplier={1.2}>
+              {d.toLocaleDateString('en-US', { weekday: 'short' })}
             </Txt>
-            <Txt variant={on ? 'num' : 'numSm'} tone={on ? 'onAccent' : 'text'} maxFontSizeMultiplier={1.2}>
-              {d.getDate()}
-            </Txt>
+            <DayFace d={d} on={on} share={share(d)} size={23} />
           </PressableScale>
         );
       })}
@@ -68,17 +76,21 @@ export function DayStrip({ today, selected, onSelect }: {
 
 // ─── A year of days, by month ──────────────────────────────────────────────────
 
+const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
 interface Month { key: string; label: string; days: Date[] }
 
+/** Newest month first, its days in calendar order. */
 function monthsBack(today: Date): Month[] {
   const months: Month[] = [];
   for (let i = 0; i < HISTORY_DAYS; i++) {
     const d = addDays(today, -i);
     const key = `${d.getFullYear()}-${d.getMonth()}`;
     if (months[months.length - 1]?.key !== key) {
-      months.push({ key, label: d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }), days: [] });
+      const year = d.getFullYear() === today.getFullYear() ? undefined : 'numeric';
+      months.push({ key, label: d.toLocaleDateString('en-US', { month: 'long', year }), days: [] });
     }
-    months[months.length - 1].days.push(d);
+    months[months.length - 1].days.unshift(d);
   }
   return months;
 }
@@ -86,11 +98,11 @@ function monthsBack(today: Date): Month[] {
 export interface PickerNotice { tone: Tone; text: string }
 
 /**
- * Sheet with the past year of days, newest first, grouped by month. Shows two
- * months at first and more on request, so it opens quickly.
+ * Sheet with the past year as a calendar, newest month first. Shows two months at
+ * first and more on request, so it opens quickly.
  */
 export function DayPickerSheet({
-  visible, onClose, title, intro, today, current, disabled, busy, notice, onPick,
+  visible, onClose, title, intro, today, current, disabled, busy, notice, share, onPick,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -104,64 +116,48 @@ export function DayPickerSheet({
   /** A day being loaded after it was picked. */
   busy?: Date | null;
   notice?: PickerNotice | null;
+  share: DayShare;
   onPick: (d: Date) => void;
 }) {
   const s = useStyles();
   const { c } = useTheme();
   const [shown, setShown] = useState(MONTHS_FIRST);
   const months = monthsBack(today);
-  const visibleMonths = months.slice(0, shown);
 
   return (
-    <Sheet visible={visible} onClose={onClose} title={title}>
-      {!!intro && <Txt variant="sub" tone="muted" style={s.intro}>{intro}</Txt>}
+    <Sheet visible={visible} onClose={onClose} title={title} sub={intro}>
       {!!notice && (
         <Animated.View entering={FadeIn} style={s.notice} accessibilityLiveRegion="polite">
           <Txt variant="sub" tone={notice.tone}>{notice.text}</Txt>
         </Animated.View>
       )}
-      {visibleMonths.map(m => (
-        <View key={m.key} style={s.month}>
-          <SectionLabel style={s.monthLabel}>{m.label}</SectionLabel>
+      <View style={s.week}>
+        {WEEKDAYS.map(w => <Txt key={w} variant="caption" tone="muted" maxFontSizeMultiplier={1.2} style={s.weekday}>{w}</Txt>)}
+      </View>
+      {months.slice(0, shown).map((m, i) => (
+        <View key={m.key}>
+          <SectionTitle first={i === 0}>{m.label}</SectionTitle>
           <View style={s.grid}>
+            {Array.from({ length: (m.days[0].getDay() + 6) % 7 }, (_, k) => <View key={k} style={s.slot} />)}
             {m.days.map(d => {
-              const isCurrent = !!current && sameDay(d, current);
-              const isOff = !!disabled && sameDay(d, disabled);
-              const isBusy = !!busy && sameDay(d, busy);
-              const isToday = sameDay(d, today);
+              const on = !!current && sameDay(d, current);
+              const off = !!disabled && sameDay(d, disabled);
+              const loading = !!busy && sameDay(d, busy);
               return (
-                <Pressable
-                  key={dateKey(d)}
-                  onPress={() => onPick(d)}
-                  disabled={isOff || !!busy}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: isCurrent, disabled: isOff, busy: isBusy }}
-                  accessibilityLabel={a11yDay(d, today)}
-                  style={({ pressed }) => [
-                    s.cell,
-                    isCurrent && s.cellOn,
-                    isOff && s.cellOff,
-                    pressed && s.cellPressed,
-                  ]}
-                >
-                  {isBusy ? (
-                    <ActivityIndicator size="small" color={isCurrent ? c.onAccent : c.accentFg} />
-                  ) : (
-                    <>
-                      <Txt
-                        variant="caption"
-                        tone={isCurrent ? 'onAccent' : isToday ? 'accent' : 'muted'}
-                        numberOfLines={1}
-                        maxFontSizeMultiplier={1.2}
-                      >
-                        {weekdayShort(d, today)}
-                      </Txt>
-                      <Txt variant="numSm" tone={isCurrent ? 'onAccent' : 'text'} maxFontSizeMultiplier={1.2}>
-                        {d.getDate()}
-                      </Txt>
-                    </>
-                  )}
-                </Pressable>
+                <View key={dateKey(d)} style={s.slot}>
+                  <PressableScale
+                    onPress={() => onPick(d)}
+                    haptic="select"
+                    disabled={off || !!busy}
+                    accessibilityState={{ selected: on, disabled: off, busy: loading }}
+                    accessibilityLabel={a11yDay(d, today, share(d))}
+                    style={[s.cell, on && s.on, off && s.off]}
+                  >
+                    {loading
+                      ? <ActivityIndicator size="small" color={on ? c.onAccent : c.text} />
+                      : <DayFace d={d} on={on} share={share(d)} size={22} />}
+                  </PressableScale>
+                </View>
               );
             })}
           </View>
@@ -170,11 +166,11 @@ export function DayPickerSheet({
       {shown < months.length && (
         <Button
           label="Show earlier months"
-          variant="outline"
+          variant="secondary"
           size="md"
           haptic="select"
           onPress={() => setShown(n => n + MONTHS_MORE)}
-          style={s.more}
+          style={{ alignSelf: 'center', marginTop: space.xl }}
         />
       )}
     </Sheet>
@@ -182,29 +178,16 @@ export function DayPickerSheet({
 }
 
 const useStyles = makeStyles(c => ({
-  strip: { flexDirection: 'row', gap: STRIP_GAP },
-  stripDay: {
-    flex: 1, minWidth: minHit, height: 58, borderRadius: radius.md,
-    alignItems: 'center', justifyContent: 'center', gap: 1,
-    borderWidth: 1, borderColor: 'transparent',
-  },
-  stripDayOn: { backgroundColor: c.accent, borderColor: c.accentBorder },
+  // A little wider than the text under it
+  strip: { flexDirection: 'row', gap: 5, marginHorizontal: -4 },
+  stripDay: { flex: 1, minHeight: 66, borderRadius: 14, alignItems: 'center', justifyContent: 'center', gap: 3, backgroundColor: c.panel },
+  on: { backgroundColor: c.violet },
+  off: { opacity: 0.4 },
 
-  intro: { marginBottom: space.md },
-  notice: {
-    padding: space.md, marginBottom: space.md, borderRadius: radius.md,
-    backgroundColor: c.panelHi,
-  },
-  month: { marginBottom: space.lg },
-  monthLabel: { marginBottom: space.sm },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  cell: {
-    width: minHit + 4, height: 56, borderRadius: radius.sm,
-    alignItems: 'center', justifyContent: 'center',
-    backgroundColor: c.panelHi, borderWidth: 1, borderColor: c.panelHi,
-  },
-  cellOn: { backgroundColor: c.accent, borderColor: c.accentBorder },
-  cellOff: { opacity: 0.4 },
-  cellPressed: { opacity: 0.6, transform: [{ scale: 0.97 }] },
-  more: { alignSelf: 'center', marginTop: space.xs },
+  notice: { padding: space.md, marginBottom: space.md, borderRadius: radius.md, backgroundColor: c.panelHi },
+  week: { flexDirection: 'row', marginHorizontal: -2.5, marginTop: space.xs, marginBottom: space.sm },
+  weekday: { flex: 1, textAlign: 'center' },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', margin: -2.5, marginTop: 4 },
+  slot: { width: `${100 / 7}%`, padding: 2.5 },
+  cell: { minHeight: 52, borderRadius: 14, alignItems: 'center', justifyContent: 'center', gap: 3, backgroundColor: c.panelHi },
 }));

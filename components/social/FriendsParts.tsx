@@ -1,21 +1,26 @@
 /**
- * The parts of the Friends screen: claiming an @username, your card with the
- * friend code, the add-a-friend search and the actions sheet for one friend.
+ * The parts of the Friends screen: picking an @username, your card with the
+ * friend code, the search, the page before you have friends and the sheet for one friend.
  */
 
-import { Ionicons } from '@expo/vector-icons';
-import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Share, TextInput, View } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
+import { router } from 'expo-router';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { AccessibilityInfo, ActivityIndicator, Share, TextInput, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
-import { Button, ListRow, Panel, PressableScale, SectionLabel, Txt, type IconName } from '@/components/ui';
-import { Sheet } from '@/components/ui/Sheet';
+import { Button, Icon, IconButton, Panel, PressableScale, Txt } from '@/components/ui';
+import { Big, PageName, Row, RowIcon } from '@/components/ui/figures';
+import { CLOSE_MS, Sheet } from '@/components/ui/Sheet';
+import { StagePage } from '@/components/ui/StagePage';
 import { LINKUP_NAME } from '@/constants/social';
+import { requireAccount } from '@/lib/accountGate';
 import {
   findPlayer, inviteLink, lastTrainedLabel, levelOf, saveHandle, sendFriendRequest,
   type FriendRow, type MyIdentity, type PlayerCard,
 } from '@/lib/social';
-import { haptic, makeStyles, minHit, radius, space, type, useTheme } from '@/theme';
+import { haptic, layout, makeStyles, minHit, radius, space, type, useTheme } from '@/theme';
+import { Rings } from './Rings';
 import { PersonRow, rowEnter, rowExit, rowLayout } from './shared';
 
 /** Opens the system share sheet with your @username, friend code and invite link. */
@@ -26,7 +31,75 @@ export function shareMyCode(me: MyIdentity) {
   });
 }
 
-// ─── Claim @username ───────────────────────────────────────────────────────────
+/** "E E 8 F" so a screen reader says every letter. */
+const spelled = (code: string) => code.split('').join(' ');
+
+// ─── Before you have friends ───────────────────────────────────────────────────
+
+/** Your ring, and one still open for somebody. */
+function OpenRings({ title, words, children, footer }: { title: string; words: string; children?: ReactNode; footer: ReactNode }) {
+  return (
+    <StagePage title="Friends" art={{ drawing: <Rings top={43} r={70} thick={22} open />, end: 220 }} footer={footer}>
+      <PageName size={92} line={0.84}>{title}</PageName>
+      <Txt tone="soft" style={{ lineHeight: 24, marginTop: 12, marginBottom: 18 }}>{words}</Txt>
+      {children}
+    </StagePage>
+  );
+}
+
+export function GuestFriends() {
+  return (
+    <OpenRings
+      title="Bring your gym partner"
+      words="Add friends, see who is training, and train together live for bonus XP."
+      footer={<Button label="Make an account" onPress={() => requireAccount(null, 'social')} />}
+    />
+  );
+}
+
+/** How long the copy button says it worked. */
+const COPIED_MS = 1600;
+
+function CopyButton({ code }: { code: string }) {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  const copy = async () => {
+    await Clipboard.setStringAsync(code);
+    haptic('success');
+    AccessibilityInfo.announceForAccessibility('Friend code copied');
+    setCopied(true);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setCopied(false), COPIED_MS);
+  };
+  return <IconButton icon={copied ? 'checkmark' : 'copy-outline'} label={copied ? 'Copied' : 'Copy your friend code'} onPress={() => { void copy(); }} />;
+}
+
+export function NoFriends({ me, search }: { me: MyIdentity; search: ReactNode }) {
+  const { c } = useTheme();
+  const s = useStyles();
+  const code = me.friend_code;
+  return (
+    <OpenRings
+      title="Bring your gym partner"
+      words="Send them your code. Once they are in, you can train together live for bonus XP."
+      footer={<Button label="Send my code" icon="share-outline" onPress={() => shareMyCode(me)} />}
+    >
+      {!!code && (
+        <View style={s.codeRow}>
+          <View accessible accessibilityLabel={`Your friend code ${spelled(code)}`}>
+            <Txt variant="numSm" tone="muted">Your friend code</Txt>
+            <Big size={40} black color={c.violet} style={{ letterSpacing: 1 }}>{code}</Big>
+          </View>
+          <CopyButton code={code} />
+        </View>
+      )}
+      {search}
+    </OpenRings>
+  );
+}
+
+// ─── Pick your @username ───────────────────────────────────────────────────────
 
 export function ClaimHandle({ userId, suggestion, onSaved }: {
   userId: string; suggestion: string; onSaved: () => void;
@@ -55,65 +128,54 @@ export function ClaimHandle({ userId, suggestion, onSaved }: {
   };
 
   return (
-    <Panel style={s.gapMd}>
-      <View style={s.gapXs}>
-        <Txt variant="heading" accessibilityRole="header">Pick your @username</Txt>
-        <Txt variant="sub" tone="muted">This is how friends find you.</Txt>
-      </View>
-      <View style={[s.field, { borderColor: error ? c.danger : focused ? c.accentFg : c.border }]}>
-        <Txt variant="bodyStrong" tone="accent">@</Txt>
+    <OpenRings
+      title="Pick your username"
+      words="This is how friends find you."
+      footer={<Button label="Take this one" onPress={() => { void save(); }} loading={saving} disabled={value.length < 3} haptic="medium" />}
+    >
+      <View style={[s.field, { borderColor: error ? c.danger : focused ? c.text : c.panelHiBorder }]}>
+        <Txt variant="bodyStrong" tone="violet">@</Txt>
         <TextInput
           style={s.input}
           value={value}
           onChangeText={t => { setValue(t.toLowerCase().replace(/[^a-z0-9_.]/g, '')); setError(''); }}
           placeholder="username"
-          placeholderTextColor={c.textMuted}
+          placeholderTextColor={c.placeholder}
           selectionColor={c.accentFg}
           autoCapitalize="none"
           autoCorrect={false}
           maxLength={20}
           returnKeyType="done"
-          onSubmitEditing={save}
+          onSubmitEditing={() => { void save(); }}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           accessibilityLabel="Username"
         />
       </View>
-      {!!error && (
-        <Txt variant="caption" tone="danger" accessibilityLiveRegion="polite">{error}</Txt>
-      )}
-      <Button
-        label={`Claim @${value || 'username'}`}
-        onPress={save}
-        loading={saving}
-        disabled={value.length < 3}
-        haptic="medium"
-      />
-    </Panel>
+      {!!error && <Txt variant="caption" tone="danger" accessibilityLiveRegion="polite" style={{ marginTop: 6 }}>{error}</Txt>}
+    </OpenRings>
   );
 }
 
 // ─── Your card ─────────────────────────────────────────────────────────────────
 
 export function MyCard({ me }: { me: MyIdentity }) {
+  const { c } = useTheme();
   const s = useStyles();
   const code = me.friend_code;
   return (
     <Panel style={s.myCard}>
-      <View style={s.flex}>
-        <Txt variant="heading" numberOfLines={1}>@{me.handle}</Txt>
-        <SectionLabel style={s.codeLabel}>Friend code</SectionLabel>
-        <Txt
-          variant="numLg"
-          accessibilityLabel={code ? `Friend code ${code.split('').join(' ')}` : 'No friend code yet'}
-        >
-          {code ?? '—'}
-        </Txt>
+      <View style={{ flex: 1 }}>
+        <Big size={28} black numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>@{me.handle}</Big>
+        <Txt variant="numSm" tone="muted" style={{ marginTop: 8, marginBottom: 2 }}>Friend code</Txt>
+        <Big size={30} color={c.violet} style={{ letterSpacing: 1 }} accessibilityLabel={code ? `Friend code ${spelled(code)}` : 'No friend code yet'}>
+          {code ?? 'None yet'}
+        </Big>
       </View>
       <Button
         label="Invite"
         icon="share-outline"
-        variant="secondary"
+        variant="violet"
         size="md"
         onPress={() => shareMyCode(me)}
         accessibilityLabel="Invite a friend: share your code"
@@ -190,16 +252,15 @@ export function AddFriend({ myId, initialQuery, onAdded, onShareCode }: {
     : '';
 
   return (
-    <View style={s.gapSm}>
-      <SectionLabel>Add a friend</SectionLabel>
-      <View style={[s.field, { borderColor: focused ? c.accentFg : c.border }]}>
-        <Ionicons name="search-outline" size={20} color={c.textMuted} />
+    <View>
+      <View style={[s.field, { borderColor: focused ? c.text : c.panelHiBorder }]}>
+        <Icon name="search-outline" size={22} color={c.placeholder} />
         <TextInput
           style={s.input}
           value={query}
           onChangeText={t => { setQuery(t); if (status === 'none' || status === 'error' || status === 'self') setStatus(''); }}
           placeholder="@username or friend code"
-          placeholderTextColor={c.textMuted}
+          placeholderTextColor={c.placeholder}
           selectionColor={c.accentFg}
           autoCapitalize="none"
           autoCorrect={false}
@@ -210,111 +271,118 @@ export function AddFriend({ myId, initialQuery, onAdded, onShareCode }: {
           accessibilityLabel="Username or friend code"
         />
         {status === 'searching' ? (
-          <View style={s.findBtn} accessibilityLabel="Searching" accessibilityRole="progressbar">
-            <ActivityIndicator color={c.accentFg} />
+          <View style={s.find} accessibilityLabel="Searching" accessibilityRole="progressbar">
+            <ActivityIndicator color={c.violet} />
           </View>
         ) : canFind && (
-          <PressableScale onPress={() => search(query)} haptic="select" accessibilityLabel="Find" style={s.findBtn}>
-            <Txt variant="subStrong" tone="accent">Find</Txt>
+          <PressableScale onPress={() => search(query)} haptic="select" accessibilityLabel="Find" style={s.find}>
+            <Txt variant="button" tone="violet">Find</Txt>
           </PressableScale>
         )}
       </View>
 
       {!!message && (
-        <Animated.View entering={rowEnter} exiting={rowExit} style={s.gapXs}>
-          <Txt variant="sub" tone={status === 'error' ? 'danger' : 'muted'} accessibilityLiveRegion="polite">{message}</Txt>
+        <Animated.View entering={rowEnter} exiting={rowExit} style={{ marginTop: 10 }}>
+          <Txt variant="sub" tone={status === 'error' ? 'danger' : 'soft'} accessibilityLiveRegion="polite">{message}</Txt>
           {status === 'none' && (
-            <PressableScale onPress={onShareCode} haptic="select" style={s.textBtn} accessibilityLabel="Share your code instead">
-              <Txt variant="subStrong" tone="accent">Share your code instead</Txt>
+            <PressableScale onPress={onShareCode} haptic="select" style={s.textButton} accessibilityLabel="Send them your code instead">
+              <Txt variant="subStrong" tone="violet">Send them your code instead</Txt>
             </PressableScale>
           )}
         </Animated.View>
       )}
 
       {result && (
-        <Animated.View entering={rowEnter} exiting={rowExit} layout={rowLayout}>
-          <Panel style={s.resultPanel}>
-            <PersonRow
-              id={result.id}
-              name={result.display_name}
-              title={result.display_name}
-              sub={`@${result.handle} · Level ${levelOf(result.total_xp)}`}
-              divider={false}
-              trailing={
-                status === 'sent' ? <StatusTag icon="time-outline" label="Requested" />
-                : status === 'friends' ? <StatusTag icon="checkmark-circle-outline" label="Friends" />
-                : (
-                  <Button
-                    label="Add"
-                    icon="person-add-outline"
-                    size="md"
-                    onPress={add}
-                    loading={status === 'sending'}
-                    haptic="medium"
-                    accessibilityLabel={`Add ${result.display_name} as a friend`}
-                  />
-                )
-              }
-            />
-            {status === 'sendError' && (
-              <Txt variant="caption" tone="danger" accessibilityLiveRegion="polite" style={s.sendError}>
-                Couldn’t send the request. Check your connection, then try again.
-              </Txt>
-            )}
-          </Panel>
+        <Animated.View entering={rowEnter} exiting={rowExit} layout={rowLayout} style={{ marginTop: 6 }}>
+          <PersonRow
+            first
+            id={result.id}
+            name={result.display_name}
+            sub={`@${result.handle}, level ${levelOf(result.total_xp)}`}
+            right={
+              status === 'sent' ? <Txt variant="numSm" tone="muted">Asked</Txt>
+              : status === 'friends' ? <Txt variant="numSm" tone="muted">Friends</Txt>
+              : (
+                <Button
+                  label="Add"
+                  variant="people"
+                  size="md"
+                  onPress={() => { void add(); }}
+                  loading={status === 'sending'}
+                  haptic="medium"
+                  accessibilityLabel={`Add ${result.display_name} as a friend`}
+                />
+              )
+            }
+          />
+          {status === 'sendError' && (
+            <Txt variant="sub" tone="danger" accessibilityLiveRegion="polite">
+              Couldn’t send the request. Check your connection, then try again.
+            </Txt>
+          )}
         </Animated.View>
       )}
     </View>
   );
 }
 
-/** A quiet state label with an icon, in place of a button that has done its job. */
-export function StatusTag({ icon, label }: { icon: IconName; label: string }) {
-  const { c } = useTheme();
-  const s = useStyles();
-  return (
-    <View style={s.tag} accessible accessibilityLabel={label}>
-      <Ionicons name={icon} size={20} color={c.accentFg} />
-      <Txt variant="subStrong" tone="muted">{label}</Txt>
-    </View>
-  );
-}
+// ─── One friend ────────────────────────────────────────────────────────────────
 
-// ─── One friend's actions ──────────────────────────────────────────────────────
-
-export function FriendSheet({ friend, visible, onClose, onLinkUp, onRemove, onSafety }: {
+export function FriendSheet({ friend, hasStory, visible, onClose, onRemove, onSafety }: {
   friend: FriendRow | null;
+  /** They have a workout up now. */
+  hasStory: boolean;
   visible: boolean;
   onClose: () => void;
-  onLinkUp: () => void;
   onRemove: (f: FriendRow) => void;
   onSafety: (f: FriendRow) => void;
 }) {
-  const s = useStyles();
+  const { c } = useTheme();
   if (!friend) return null;
   return (
-    <Sheet visible={visible} onClose={onClose} title={friend.display_name}>
-      <Txt variant="sub" tone="muted" style={s.sheetSub}>
-        @{friend.handle} · Level {levelOf(friend.total_xp)} · {lastTrainedLabel(friend.last_workout_at)}
-      </Txt>
-      <ListRow
-        icon="people-outline"
+    <Sheet
+      visible={visible}
+      onClose={onClose}
+      title={friend.display_name}
+      sub={`@${friend.handle}, level ${levelOf(friend.total_xp)}, ${lastTrainedLabel(friend.last_workout_at)}`}
+    >
+      {hasStory && (
+        <Row
+          first chevron minHeight={SHEET_ROW}
+          lead={<RowIcon name="play" color={c.violet} />}
+          title="See their story"
+          titleColor={c.violet}
+          sub="The workout they put up"
+          onPress={() => {
+            onClose();
+            // The story opens as a modal, which can't happen while this one is still closing
+            setTimeout(() => router.push({ pathname: '/story', params: { who: friend.id } }), CLOSE_MS + 40);
+          }}
+        />
+      )}
+      <Row
+        first={!hasStory} chevron minHeight={SHEET_ROW}
+        lead={<RowIcon name="people-outline" color={c.violet} />}
         title={`${LINKUP_NAME} now`}
-        sub="Start a live session and invite them from the lobby"
-        onPress={onLinkUp}
+        titleColor={c.violet}
+        sub="Start a live workout and invite them"
+        onPress={() => { onClose(); router.push('/partner'); }}
       />
-      <ListRow
-        icon="person-remove-outline"
+      <Row
+        chevron minHeight={SHEET_ROW}
+        lead={<RowIcon name="person-remove-outline" />}
         title="Remove friend"
-        tone="danger"
+        titleColor={c.danger}
+        sub="They are not told"
         onPress={() => onRemove(friend)}
         accessibilityLabel={`Remove ${friend.display_name} from your friends`}
       />
-      <ListRow
-        icon="flag-outline"
+      <Row
+        chevron minHeight={SHEET_ROW}
+        lead={<RowIcon name="flag-outline" />}
         title="Report or block"
-        tone="danger"
-        divider={false}
+        titleColor={c.danger}
+        sub="Abuse, a fake account, or no more contact"
         onPress={() => onSafety(friend)}
         accessibilityLabel={`Report or block ${friend.display_name}`}
       />
@@ -322,25 +390,22 @@ export function FriendSheet({ friend, visible, onClose, onLinkUp, onRemove, onSa
   );
 }
 
+/** A row in a person's sheet. */
+export const SHEET_ROW = 72;
+
 // ─── Styles ────────────────────────────────────────────────────────────────────
 
 const useStyles = makeStyles(c => ({
-  flex: { flex: 1 },
-  gapXs: { gap: space.xs },
-  gapSm: { gap: space.sm },
-  gapMd: { gap: space.md },
   field: {
-    flexDirection: 'row', alignItems: 'center', gap: space.sm,
-    minHeight: 52, paddingLeft: space.lg, paddingRight: space.xs,
-    borderRadius: radius.md, borderWidth: 1, backgroundColor: c.panelHi,
+    flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: layout.field, paddingLeft: space.lg, paddingRight: space.xs,
+    borderRadius: radius.md, borderWidth: 1.5, backgroundColor: c.field,
   },
-  input: { ...type.body, flex: 1, minHeight: 50, color: c.text, paddingVertical: 0 },
-  findBtn: { minHeight: minHit, minWidth: minHit + space.lg, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.md },
-  textBtn: { minHeight: minHit, justifyContent: 'center', alignSelf: 'flex-start' },
-  myCard: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  codeLabel: { marginTop: space.sm },
-  resultPanel: { paddingVertical: 0 },
-  sendError: { paddingBottom: space.md },
-  tag: { flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: minHit },
-  sheetSub: { marginBottom: space.sm },
+  input: { ...type.body, flex: 1, minWidth: 0, minHeight: 50, color: c.text, paddingVertical: 0 },
+  find: { minHeight: minHit, minWidth: minHit + space.lg, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.md },
+  textButton: { minHeight: minHit, justifyContent: 'center', alignSelf: 'flex-start' },
+  myCard: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginBottom: 12 },
+  codeRow: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md,
+    borderTopWidth: 1, borderTopColor: c.meterOff, paddingTop: 14, paddingBottom: 18,
+  },
 }));

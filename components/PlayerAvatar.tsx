@@ -1,37 +1,39 @@
 /**
- * A person's initial on a neutral disc. Everyone looks the same by default;
- * `ring` marks a meaningful state (you, the host) and the corner badge shows
- * done / PR / host with an icon big enough to read.
+ * A person's initials on a violet disc; yours is lime. A ring says they are here with
+ * you, or have a story up, and the corner badge shows a record or a finished workout.
  */
 
-import { Ionicons } from '@expo/vector-icons';
 import { View } from 'react-native';
 
-import { Txt, type IconName } from '@/components/ui';
-import { font, useTheme } from '@/theme';
+import { Icon } from '@/components/ui/Icon';
+import { Big } from '@/components/ui/figures';
+import { initials } from '@/lib/social';
+import { useTheme } from '@/theme';
 
-const BADGE_ICON: Record<'pr' | 'done' | 'host', IconName> = {
-  pr: 'trending-up',
-  done: 'checkmark',
-  host: 'star-outline',
-};
+/** Three violets, so faces next to each other can be told apart. */
+const FACES = ['#3A2A78', '#2C2462', '#45307E'] as const;
+/** Everybody keeps their own. */
+const faceOf = (id: string) => FACES[[...id].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) >>> 0, 7) % FACES.length];
 
-export function PlayerAvatar({
-  id, name, size = 40, ring, badge,
-}: {
+/** The ring stands this far off the face, and is this thick. */
+const RING_GAP = 3;
+const RING = 2.5;
+/** The ring of a story you have seen. */
+export const SEEN_RING = '#4A4560';
+
+export function PlayerAvatar({ id, name, size = 46, me, ring, badge, on }: {
   id: string;
   name: string;
   size?: number;
-  /** Optional ring colour (e.g. you, the host). */
-  ring?: string;
-  /** Small corner badge. */
-  badge?: 'pr' | 'done' | 'host';
+  me?: boolean;
+  ring?: boolean | 'seen';
+  badge?: 'pr' | 'done';
+  /** The colour behind it, which the ring's gap and the badge's edge are drawn in. */
+  on?: string;
 }) {
   const { c } = useTheme();
-  const initial = (name.trim()[0] ?? '?').toUpperCase();
-  const fontSize = Math.max(13, Math.round(size * 0.42));
-  const badgeSize = Math.max(20, Math.round(size * 0.5));
-
+  const colour = me ? c.accent : c.violet;
+  const behind = on ?? c.bg;
   return (
     // The name and state are always written next to the avatar, so it is hidden from screen readers.
     <View
@@ -44,34 +46,20 @@ export function PlayerAvatar({
         style={{
           width: size, height: size, borderRadius: size / 2,
           alignItems: 'center', justifyContent: 'center',
-          backgroundColor: c.panelHi,
-          borderWidth: ring ? 2 : 1,
-          borderColor: ring ?? c.line,
+          backgroundColor: me ? c.accentFace : faceOf(id),
+          ...(ring && { boxShadow: `0px 0px 0px ${RING_GAP}px ${behind}, 0px 0px 0px ${RING_GAP + RING}px ${ring === 'seen' ? SEEN_RING : colour}` }),
         }}
       >
-        <Txt
-          variant="subStrong"
-          maxFontSizeMultiplier={1}
-          style={{ fontFamily: font.semibold, fontSize, lineHeight: Math.round(fontSize * 1.2) }}
-        >
-          {initial}
-        </Txt>
+        <Big size={Math.max(12, Math.round(size * 0.41))} color={me ? c.accent : c.violetText} maxFontSizeMultiplier={1}>{initials(name)}</Big>
       </View>
       {badge && (
         <View
           style={{
-            position: 'absolute', right: -4, bottom: -4,
-            width: badgeSize, height: badgeSize, borderRadius: badgeSize / 2,
-            alignItems: 'center', justifyContent: 'center',
-            backgroundColor: badge === 'host' ? c.panelHi : c.accent,
-            borderWidth: 2, borderColor: c.panel,
+            position: 'absolute', right: -7, bottom: -5, width: 23, height: 23, borderRadius: 12,
+            alignItems: 'center', justifyContent: 'center', backgroundColor: colour, borderWidth: 2.5, borderColor: behind,
           }}
         >
-          <Ionicons
-            name={BADGE_ICON[badge]}
-            size={Math.round(badgeSize * 0.62)}
-            color={badge === 'host' ? c.accentFg : c.onAccent}
-          />
+          <Icon name={badge === 'pr' ? 'trending-up-outline' : 'checkmark'} size={14} color="#000000" />
         </View>
       )}
     </View>

@@ -22,7 +22,7 @@ export function authErrorMessage(err: unknown): string {
   const msg = raw.toLowerCase();
   // A sign-in link for an email with no account (magic links never create accounts)
   if (code === 'otp_disabled' || msg.includes('signups not allowed for otp')) {
-    return 'No Redy account uses that email yet. Tap Sign up to create one.';
+    return 'No Redy account uses that email yet. Tap Make an account to create one.';
   }
   if (status === 429 || msg.includes('rate limit') || msg.includes('too many') || msg.includes('for security purposes')) {
     return 'Too many tries. Wait a minute, then try again.';
@@ -34,7 +34,7 @@ export function authErrorMessage(err: unknown): string {
 }
 
 /**
- * A once-a-second countdown for "Resend in 42 s". `start()` restarts it at the
+ * A once-a-second countdown for "Send again in 0:42". `start()` restarts it at the
  * cooldown, `start(0)` clears it. The timer only runs while the count is above 0.
  */
 export function useCountdown(initial = 0): readonly [number, (seconds?: number) => void] {

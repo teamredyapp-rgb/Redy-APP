@@ -6,43 +6,35 @@
  * - Log menu: the + button. The same list on every tab.
  * - Daily check-in: sleep, energy, soreness and mood (this is where sleep is logged).
  * - Weight.
- * - Create a custom exercise (a second page of the log menu).
+ * - New lift, opened from the menu.
  */
 
 import { router } from 'expo-router';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import { TextInput, View } from 'react-native';
 
+import { BodyThumb } from '@/components/BodyArt';
 import { DONE_BAR_ID } from '@/components/KeyboardDoneBar';
 import { SaveToast, type ToastStatus } from '@/components/SaveToast';
-import { Button, ListRow, SectionLabel, Txt } from '@/components/ui';
-import { BigNumberField, Chip, ChipWrap, StepSlider, TextField } from '@/components/ui/forms';
+import { sleepColor } from '@/components/today/TodayDetails';
+import { Button, Icon, PressableScale, Txt, type IconName } from '@/components/ui';
+import { Big, RoundPlay, Row, RowIcon, SectionTitle, statusColor } from '@/components/ui/figures';
+import { CellPicker } from '@/components/ui/forms';
+import { Ruler } from '@/components/ui/Ruler';
 import { Sheet } from '@/components/ui/Sheet';
-import { MUSCLE_GROUPS, type MuscleGroup } from '@/constants/exercises';
+import { liftCount } from '@/components/WorkoutCard';
 import { LINKUP_NAME } from '@/constants/social';
 import { requireAccount } from '@/lib/accountGate';
 import { useAuth } from '@/lib/authContext';
-import {
-  fetchProfile,
-  fetchRecentWorkoutLogs,
-  fetchWorkoutTemplates,
-  insertCustomExercise,
-  insertRecoveryLog,
-  logWeight,
-  type WorkoutTemplateWithExercises,
-} from '@/lib/database';
+import { typedWidth } from '@/lib/bigNumber';
+import { fetchWorkoutTemplates, insertRecoveryLog, logWeight, type WeightLog, type WorkoutTemplateWithExercises } from '@/lib/database';
+import { buildPlans } from '@/lib/plans';
 import { refreshProgress, useProgress } from '@/lib/progressData';
-import { QUICK_START_TEMPLATES } from '@/lib/quickStartTemplates';
 import { emitUIEvent } from '@/lib/uiEvents';
 import { kgToLbs, lbsToKg, weightLabel, type UnitSystem } from '@/lib/unitSystem';
-import { haptic, space } from '@/theme';
+import { font, haptic, layout, space, useTheme } from '@/theme';
+import { NewLiftSheet } from './NewLiftSheet';
 import { useWorkoutLauncher } from './useWorkoutLauncher';
-
-const EQUIPMENT_TYPES = [
-  'Barbell', 'Dumbbell', 'Cable', 'Machine',
-  'Bodyweight', 'Kettlebell', 'Resistance Band', 'Other',
-] as const;
 
 /** Time for one sheet to slide away before the next one opens. */
 const SWAP_MS = 360;
@@ -62,7 +54,7 @@ export function useLogSheets(): LogSheetsApi {
   return useContext(LogSheetsContext);
 }
 
-type SheetName = 'menu' | 'checkin' | 'weight' | null;
+type SheetName = 'menu' | 'checkin' | 'weight' | 'lift' | null;
 
 export function LogSheetsProvider({ children }: { children: ReactNode }) {
   const [sheet, setSheet] = useState<SheetName>(null);
@@ -96,9 +88,11 @@ export function LogSheetsProvider({ children }: { children: ReactNode }) {
         onFood={logFood}
         onCheckIn={() => swapTo('checkin')}
         onWeight={() => swapTo('weight')}
+        onNewLift={() => swapTo('lift')}
       />
       <CheckInSheet visible={sheet === 'checkin'} onClose={close} />
       <WeightSheet visible={sheet === 'weight'} onClose={close} />
+      <NewLiftSheet visible={sheet === 'lift'} onClose={close} />
     </LogSheetsContext.Provider>
   );
 }
@@ -106,6 +100,7 @@ export function LogSheetsProvider({ children }: { children: ReactNode }) {
 // ─── Daily check-in (sleep, energy, soreness, mood) ────────────────────────────
 
 function CheckInSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+  const { c } = useTheme();
   const { userId } = useAuth();
   const [sleep, setSleep] = useState(7);
   const [energy, setEnergy] = useState(7);
@@ -144,7 +139,7 @@ function CheckInSheet({ visible, onClose }: { visible: boolean; onClose: () => v
     <Sheet
       visible={visible}
       onClose={onClose}
-      title="Daily check-in"
+      title="Check-in"
       footer={
         <View style={{ gap: space.md }}>
           <SaveToast status={saveStatus} />
@@ -152,19 +147,39 @@ function CheckInSheet({ visible, onClose }: { visible: boolean; onClose: () => v
         </View>
       }
     >
-      <View style={{ gap: space.xl, paddingTop: space.sm }}>
-        <StepSlider label="Sleep" value={sleep} min={0} max={12} onChange={setSleep} unit=" h" />
-        <StepSlider label="Energy" value={energy} min={1} max={10} onChange={setEnergy} unit=" / 10" />
-        <StepSlider label="Soreness" value={soreness} min={1} max={10} onChange={setSoreness} unit=" / 10" />
-        <StepSlider label="Mood" value={mood} min={1} max={10} onChange={setMood} unit=" / 10" />
-      </View>
+      <CellPicker label="Sleep" value={sleep} min={0} cells={12} onChange={setSleep} unit={sleep === 1 ? 'hour' : 'hours'} color={sleepColor(c, sleep)} />
+      <CellPicker label="Energy" value={energy} min={1} cells={10} onChange={setEnergy} unit="of 10" color={statusColor(c, energy / 10)} />
+      <CellPicker label="Soreness" value={soreness} min={1} cells={10} onChange={setSoreness} unit="of 10" color={statusColor(c, (11 - soreness) / 10)} />
+      <CellPicker label="Mood" value={mood} min={1} cells={10} onChange={setMood} unit="of 10" color={statusColor(c, mood / 10)} />
     </Sheet>
   );
 }
 
 // ─── Weight ────────────────────────────────────────────────────────────────────
 
+const oneDecimal = (n: number) => Math.round(n * 10) / 10;
+
+/** The weigh-in to compare with: the latest one that is about a week old or older. */
+const WEEK_AGO_MS = 6 * 86_400_000;
+function lastWeeksWeight(weights: readonly WeightLog[]): number | null {
+  const before = Date.now() - WEEK_AGO_MS;
+  const older = weights.filter(w => w.logged_at && Date.parse(w.logged_at) <= before);
+  return older.length ? Number(older[older.length - 1].weight_lbs) : null;
+}
+
+const NUMBER_SIZE = 138;
+/** The font needs a line this tall. What its digits don't fill is taken back from the space around it. */
+const NUMBER_BOX = Math.ceil(NUMBER_SIZE * 1.2);
+const NUMBER_TRIM = (NUMBER_SIZE * 0.8 - NUMBER_BOX) / 2;
+
+/** In tenths. `start` is where the ruler stands for somebody who has never weighed in. */
+const SCALE = {
+  imperial: { min: 500, max: 7000, start: 1600 },
+  metric: { min: 200, max: 3200, start: 725 },
+} as const;
+
 function WeightSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+  const { c } = useTheme();
   const { userId } = useAuth();
   const { data } = useProgress();
   const [weight, setWeight] = useState('');
@@ -172,21 +187,30 @@ function WeightSheet({ visible, onClose }: { visible: boolean; onClose: () => vo
   const [saveStatus, setSaveStatus] = useState<ToastStatus>(null);
 
   const units = (data?.profile?.unit_system ?? 'imperial') as UnitSystem;
-  const lastLbs = data?.profile?.current_weight;
+  const unit = weightLabel(units);
+  const inUnit = (lbs: number | null | undefined) => (lbs ? oneDecimal(units === 'metric' ? lbsToKg(Number(lbs)) : Number(lbs)) : null);
+  const last = inUnit(data?.profile?.current_weight);
+  const goal = inUnit(data?.profile?.goal_weight);
+  const weekAgoLbs = useMemo(() => lastWeeksWeight(data?.weights ?? []), [data?.weights]);
+  const weekAgo = inUnit(weekAgoLbs);
 
   // Start from the last saved weight each time the sheet opens
   const [wasVisible, setWasVisible] = useState(false);
   if (visible !== wasVisible) {
     setWasVisible(visible);
-    if (visible) {
-      setWeight(lastLbs ? String(units === 'metric' ? lbsToKg(lastLbs) : lastLbs) : '');
-      setError('');
-    }
+    if (visible) { setWeight(last === null ? '' : String(last)); setError(''); }
   }
+
+  const { min, max, start } = SCALE[units];
+  const entered = parseFloat(weight.replace(',', '.'));
+  const onRuler = Math.min(max, Math.max(min, entered > 0 ? Math.round(entered * 10) : start));
+  const change = weekAgo === null || !(entered > 0) ? null : oneDecimal(entered - weekAgo);
+  const closer = goal !== null && weekAgo !== null && Math.abs(goal - entered) < Math.abs(goal - weekAgo);
+
+  const edit = (text: string) => { setWeight(text); if (error) setError(''); };
 
   const handleSave = async () => {
     if (!userId) { onClose(); requireAccount(userId, 'weight', { afterModal: true }); return; }
-    const entered = parseFloat(weight);
     if (isNaN(entered) || entered <= 0) { setError('Enter your weight first.'); haptic('warning'); return; }
     haptic('success');
 
@@ -206,7 +230,7 @@ function WeightSheet({ visible, onClose }: { visible: boolean; onClose: () => vo
     <Sheet
       visible={visible}
       onClose={onClose}
-      title="Log weight"
+      title="Weight"
       footer={
         <View style={{ gap: space.md }}>
           <SaveToast status={saveStatus} />
@@ -214,15 +238,47 @@ function WeightSheet({ visible, onClose }: { visible: boolean; onClose: () => vo
         </View>
       }
     >
-      <View style={{ alignItems: 'center', gap: space.sm, paddingVertical: space.xl }}>
-        <BigNumberField
-          label="Body weight"
-          unit={weightLabel(units)}
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', paddingTop: 16, paddingBottom: 4 }}>
+        <TextInput
+          accessibilityLabel={`Body weight in ${units === 'metric' ? 'kilograms' : 'pounds'}`}
           value={weight}
-          onChangeText={(t) => { setWeight(t); if (error) setError(''); }}
+          onChangeText={edit}
+          placeholder="0"
+          placeholderTextColor={c.textMuted}
+          selectionColor={c.accentFg}
+          keyboardType="decimal-pad"
+          selectTextOnFocus
+          maxLength={5}
+          maxFontSizeMultiplier={1}
           inputAccessoryViewID={DONE_BAR_ID}
+          style={{
+            fontFamily: font.displayBlack, fontSize: NUMBER_SIZE, letterSpacing: -1, color: c.text, textAlign: 'center', padding: 0,
+            height: NUMBER_BOX, marginVertical: NUMBER_TRIM, width: typedWidth(weight || '0', NUMBER_SIZE),
+          }}
         />
-        <Txt variant="sub" tone={error ? 'danger' : 'muted'}>{error || 'Your current body weight'}</Txt>
+        <Txt variant="bodyStrong" tone="soft" maxFontSizeMultiplier={1.2} style={{ fontSize: 20, lineHeight: 24, marginBottom: -4 }}>{unit}</Txt>
+      </View>
+      <Txt variant="sub" tone={error ? 'danger' : 'muted'} style={{ fontSize: 16, lineHeight: 22, textAlign: 'center', marginTop: 12, marginBottom: 14 }}>
+        {error || (
+          <>
+            {change === null ? 'Slide the ruler, or tap the number to type.'
+              : change === 0 ? 'Same as last week.'
+              : (
+                <>
+                  <Txt variant="bodyStrong" tone={closer ? 'accent' : 'soft'} style={{ fontSize: 16, lineHeight: 22 }}>
+                    {change > 0 ? 'Up' : 'Down'} {Math.abs(change)} {unit}
+                  </Txt> since last week.
+                </>
+              )}
+            {goal !== null && ` Goal ${goal}.`}
+          </>
+        )}
+      </Txt>
+      <View style={{ marginHorizontal: -layout.screenPad }}>
+        <Ruler
+          value={onRuler} min={min} max={max} label="Body weight" valueText={`${onRuler / 10} ${unit}`}
+          onChange={tenths => edit(String(tenths / 10))}
+        />
       </View>
     </Sheet>
   );
@@ -230,201 +286,115 @@ function WeightSheet({ visible, onClose }: { visible: boolean; onClose: () => vo
 
 // ─── Log menu (the + button) ───────────────────────────────────────────────────
 
+/** What you log most: three square buttons at the top of the menu. */
+function LogTile({ icon, title, sub, color, fill, onPress }: {
+  icon: IconName; title: string; sub: string; color: string; fill: string; onPress: () => void;
+}) {
+  return (
+    <PressableScale
+      onPress={onPress}
+      haptic="select"
+      accessibilityLabel={title}
+      accessibilityHint={sub}
+      style={{
+        flex: 1, minHeight: 128, justifyContent: 'space-between', gap: space.md, borderRadius: 20,
+        paddingTop: 13, paddingHorizontal: 12, paddingBottom: 12, backgroundColor: fill,
+        boxShadow: `inset 0px 1.5px 0px ${color}55, inset 0px 0px 0px 1px ${color}26`,
+      }}
+    >
+      <Icon name={icon} size={22} color={color} />
+      <View>
+        <Big size={25} black color={color} numberOfLines={1} adjustsFontSizeToFit>{title}</Big>
+        <Txt variant="sub" tone="soft" maxFontSizeMultiplier={1.3} style={{ fontSize: 14, lineHeight: 17.5, marginTop: 3 }}>{sub}</Txt>
+      </View>
+    </PressableScale>
+  );
+}
+
+/** How many of your workouts the menu offers. All of them are on Train. */
+const MENU_WORKOUTS = 3;
+
 function LogMenuSheet({
-  visible, onClose, onFood, onCheckIn, onWeight,
+  visible, onClose, onFood, onCheckIn, onWeight, onNewLift,
 }: {
   visible: boolean;
   onClose: () => void;
   onFood: () => void;
   onCheckIn: () => void;
   onWeight: () => void;
+  onNewLift: () => void;
 }) {
-  const { userId, session } = useAuth();
+  const { c } = useTheme();
+  const { userId } = useAuth();
   const uid = userId ?? '';
+  const { data } = useProgress();
   const launcher = useWorkoutLauncher(onClose);
-  const [page, setPage] = useState<'menu' | 'create'>('menu');
-  const [greeting, setGreeting] = useState('');
   const [templates, setTemplates] = useState<WorkoutTemplateWithExercises[]>([]);
 
-  const email = session?.user?.email;
   useEffect(() => {
     if (!visible || !uid) return;
     let cancelled = false;
-    (async () => {
-      try {
-        const [profile, saved, recent] = await Promise.all([
-          fetchProfile(uid),
-          fetchWorkoutTemplates(uid),
-          fetchRecentWorkoutLogs(uid, 1),
-        ]);
-        if (cancelled) return;
-        setTemplates(saved.slice(0, 4));
-
-        const rawName = profile?.username ?? email?.split('@')[0] ?? '';
-        const name = rawName ? `, ${rawName}` : '';
-        const hour = new Date().getHours();
-        const timeWord = hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening';
-        const last = recent[0];
-        const daysAgo = last?.logged_at
-          ? Math.floor((Date.now() - new Date(last.logged_at).getTime()) / 86_400_000)
-          : null;
-
-        if (daysAgo === 0) setGreeting(`You already trained today${name}. Nice work.`);
-        else if (daysAgo === 1) setGreeting(`Rest day or back at it? Your call${name}.`);
-        else if (daysAgo !== null && daysAgo >= 3) setGreeting(`It's been ${daysAgo} days${name}. Your ${QUICK_START_TEMPLATES[0].name} kit is ready.`);
-        else setGreeting(`Good ${timeWord}${name}. Ready to train?`);
-      } catch { /* the greeting and saved workouts are optional */ }
-    })();
+    fetchWorkoutTemplates(uid)
+      .then(list => { if (!cancelled) setTemplates(list); })
+      .catch(() => {}); // the starter kits show instead
     return () => { cancelled = true; };
-  }, [visible, uid, email]);
+  }, [visible, uid]);
 
-  const close = () => { setPage('menu'); onClose(); };
+  // Yours, the one you have gone longest without first. The starter kits until you have your own.
+  const plans = useMemo(() => {
+    const { mine, kits } = buildPlans(templates, data?.workouts ?? []);
+    if (mine.length === 0) return kits;
+    return [...mine].sort((a, b) => (a.lastDone ?? '').localeCompare(b.lastDone ?? '')).slice(0, MENU_WORKOUTS);
+  }, [templates, data?.workouts]);
+
+  const units = (data?.profile?.unit_system ?? 'imperial') as UnitSystem;
+  const lbs = Number(data?.profile?.current_weight ?? 0);
+  const lastWeight = lbs ? `${oneDecimal(units === 'metric' ? lbsToKg(lbs) : lbs)} ${weightLabel(units)}\nlast time` : 'Your first weigh-in';
 
   return (
-    <Sheet
-      visible={visible}
-      onClose={close}
-      onBack={page === 'create' ? () => setPage('menu') : undefined}
-      title={page === 'create' ? 'Create exercise' : 'Log'}
-    >
-      {page === 'create' ? (
-        <Animated.View key="create" entering={FadeIn.duration(180)}>
-          <CreateExerciseForm onSaved={close} />
-        </Animated.View>
-      ) : (
-        <Animated.View key="menu" entering={FadeIn.duration(180)}>
-      {!!greeting && <Txt variant="sub" tone="muted" style={{ marginBottom: space.md }}>{greeting}</Txt>}
+    <Sheet visible={visible} onClose={onClose} title="Log">
+      <View style={{ flexDirection: 'row', gap: space.sm, marginBottom: 6 }}>
+        <LogTile icon="restaurant-outline" title="Food" sub="Search, scan or photo" color={c.orange} fill="#24170A" onPress={onFood} />
+        <LogTile icon="moon-outline" title="Check-in" sub="How you feel today" color={c.warn} fill="#221D0B" onPress={onCheckIn} />
+        <LogTile icon="scale-outline" title="Weight" sub={lastWeight} color={c.sky} fill="#0C1D22" onPress={onWeight} />
+      </View>
 
-      <SectionLabel>Quick log</SectionLabel>
-      <ListRow icon="restaurant-outline" title="Food" sub="Search, scan a barcode or snap a photo" onPress={onFood} />
-      <ListRow icon="moon-outline" title="Daily check-in" sub="Sleep, energy, soreness and mood" onPress={onCheckIn} />
-      <ListRow icon="scale-outline" title="Weight" onPress={onWeight} divider={false} />
-
-      <SectionLabel style={{ marginTop: space.xl }}>Train</SectionLabel>
       {launcher.isActive && (
-        <ListRow icon="barbell-outline" title="Resume workout" sub="Continue your session in progress" onPress={launcher.resume} />
+        <Row
+          first chevron title="Resume workout" titleColor={c.accent} sub="Carry on with the one in progress"
+          lead={<RowIcon name="barbell-outline" color={c.accent} />} onPress={launcher.resume}
+        />
       )}
-      <ListRow icon="add-circle-outline" title="Start empty workout" sub="Blank session, add exercises as you go" onPress={launcher.startBlank} />
-      <ListRow
-        icon="people-outline"
-        title={`${LINKUP_NAME} with a partner`}
-        sub="Train together live for bonus XP"
+      <Row
+        first={!launcher.isActive} chevron title="Start empty workout" sub="Add lifts as you go"
+        lead={<RowIcon name="add" color={c.accent} />} onPress={launcher.startBlank}
+      />
+      <Row
+        chevron title={`${LINKUP_NAME} with a partner`} titleColor={c.violet} sub="Train together live for bonus XP"
+        lead={<RowIcon name="people-outline" />}
         onPress={() => {
-          close();
+          onClose();
           if (!requireAccount(userId, 'social', { afterModal: true })) return;
           haptic('medium');
           setTimeout(() => router.push('/partner'), 250);
         }}
       />
-      <ListRow
-        icon="create-outline"
-        title="Create custom exercise"
-        sub="Add it to your personal library"
-        divider={false}
+      <Row
+        chevron title="Create your own lift" sub="Add it to your library" lead={<RowIcon name="create-outline" />}
         onPress={() => {
-          if (!userId) { close(); requireAccount(userId, 'exercise', { afterModal: true }); return; }
-          setPage('create');
+          if (!userId) { onClose(); requireAccount(userId, 'exercise', { afterModal: true }); return; }
+          onNewLift();
         }}
       />
 
-      {templates.length > 0 && (
-        <>
-          <SectionLabel style={{ marginTop: space.xl }}>Your workouts</SectionLabel>
-          {templates.map((tpl, i) => (
-            <ListRow
-              key={tpl.id}
-              title={tpl.name}
-              sub={`${tpl.exercises.length} exercises`}
-              trailing="play-circle-outline"
-              divider={i < templates.length - 1}
-              accessibilityLabel={`Start ${tpl.name}`}
-              onPress={() => launcher.startTemplate(tpl)}
-            />
-          ))}
-        </>
-      )}
-
-      <SectionLabel style={{ marginTop: space.xl }}>Free kits</SectionLabel>
-      {QUICK_START_TEMPLATES.map((kit, i) => (
-        <ListRow
-          key={kit.id}
-          title={kit.name}
-          sub={`${kit.exercises.length} exercises · ${kit.duration.replace('~', '')}`}
-          trailing="play-circle-outline"
-          divider={i < QUICK_START_TEMPLATES.length - 1}
-          accessibilityLabel={`Start ${kit.name}`}
-          onPress={() => launcher.startKit(kit)}
+      <SectionTitle>{templates.length > 0 ? 'Your workouts' : 'Starter kits'}</SectionTitle>
+      {plans.map((p, i) => (
+        <Row
+          key={p.id} first={i === 0} big whole lead={<BodyThumb look={p.look} />} title={p.name} sub={liftCount(p.lifts.length)}
+          right={<RoundPlay />} accessibilityLabel={`Start ${p.name}`}
+          onPress={() => (p.source.kind === 'mine' ? launcher.startTemplate(p.source.template) : launcher.startKit(p.source.kit))}
         />
       ))}
-        </Animated.View>
-      )}
     </Sheet>
-  );
-}
-
-// ─── Create a custom exercise ──────────────────────────────────────────────────
-
-function CreateExerciseForm({ onSaved }: { onSaved: () => void }) {
-  const { userId } = useAuth();
-  const [name, setName] = useState('');
-  const [muscle, setMuscle] = useState<MuscleGroup | ''>('');
-  const [equipment, setEquipment] = useState('');
-  const [notes, setNotes] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-
-  const save = async () => {
-    if (!name.trim()) { setError('Give the exercise a name.'); return; }
-    if (!muscle) { setError('Pick a muscle group.'); return; }
-    if (!equipment) { setError('Pick the equipment.'); return; }
-    if (!userId) { setError('Sign in to save exercises.'); return; }
-    setError('');
-    setSaving(true);
-    try {
-      await insertCustomExercise({
-        user_id: userId,
-        name: name.trim(),
-        primary_muscle_group: muscle,
-        equipment_type: equipment,
-        notes: notes.trim(),
-      });
-      haptic('success');
-      onSaved();
-    } catch (e: unknown) {
-      setError((e as Error)?.message ?? "Couldn't save. Try again.");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <View style={{ gap: space.xl, paddingTop: space.sm }}>
-      <TextField label="Name" value={name} onChangeText={setName} placeholder="Cable fly" returnKeyType="done" />
-      <View style={{ gap: space.sm }}>
-        <Txt variant="subStrong">Muscle group</Txt>
-        <ChipWrap>
-          {MUSCLE_GROUPS.filter(mg => mg !== 'All').map(mg => (
-            <Chip key={mg} label={mg} selected={muscle === mg} onPress={() => setMuscle(mg)} />
-          ))}
-        </ChipWrap>
-      </View>
-      <View style={{ gap: space.sm }}>
-        <Txt variant="subStrong">Equipment</Txt>
-        <ChipWrap>
-          {EQUIPMENT_TYPES.map(eq => (
-            <Chip key={eq} label={eq} selected={equipment === eq} onPress={() => setEquipment(eq)} />
-          ))}
-        </ChipWrap>
-      </View>
-      <TextField
-        label="Notes" optional value={notes} onChangeText={setNotes}
-        placeholder="Elbows soft, squeeze at the top" multiline numberOfLines={3}
-        style={{ minHeight: 84, textAlignVertical: 'top' }}
-      />
-      <View style={{ gap: space.sm }}>
-        {!!error && <Txt variant="sub" tone="danger">{error}</Txt>}
-        <Button label="Save exercise" onPress={save} loading={saving} />
-      </View>
-    </View>
   );
 }

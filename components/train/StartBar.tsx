@@ -1,74 +1,49 @@
 /**
- * The Train tab's one primary action, a glass pill floating above the tab bar
- * where the thumb already is: start an empty workout, or resume the one in
- * progress (with its name and running clock, so you know what you are going
- * back to). The whole pill is the button; the lime circle marks it.
+ * The Train tab's one fixed button, just above the tab bar where the thumb
+ * already is: start an empty workout, or go back to the one in progress (with
+ * its name and running clock). The whole bar is the button.
  */
 
-import { Ionicons } from '@expo/vector-icons';
-import type { ReactNode } from 'react';
-import { View } from 'react-native';
+import { Text, View } from 'react-native';
 
-import { PressableScale, Txt } from '@/components/ui';
-import { GlassFill } from '@/components/ui/Glass';
-import { TAB_BAR_SIDE } from '@/components/ui/useTabBarSpace';
+import { Button, PressableScale, Txt } from '@/components/ui';
 import { useWorkout, useWorkoutSeconds } from '@/lib/workoutContext';
-import { layout, makeStyles, radius, space, useTheme } from '@/theme';
+import { font, makeStyles, radius, space } from '@/theme';
 import { fmtClock, plural } from './format';
 
-function Pill({ title, sub, label, hint, onPress }: {
-  title: string; sub: ReactNode; label: string; hint?: string; onPress: () => void;
-}) {
-  const { c } = useTheme();
+/** The workout in progress, with its running clock. Its own component so only this re-renders every second. */
+function Resume({ onPress }: { onPress: () => void }) {
   const s = useStyles();
+  const { workoutName, exercises } = useWorkout();
+  const clock = fmtClock(useWorkoutSeconds());
   return (
-    <PressableScale onPress={onPress} accessibilityLabel={label} accessibilityHint={hint} style={s.bar}>
-      <GlassFill kind="bar" radius={radius.pill} />
+    <PressableScale
+      onPress={onPress}
+      accessibilityLabel={`Resume workout. ${workoutName || 'Workout'} in progress, ${clock} elapsed`}
+      style={s.bar}
+    >
       <View style={s.text}>
-        <Txt variant="bodyStrong" numberOfLines={1}>{title}</Txt>
-        <Txt variant="sub" tone="muted" numberOfLines={1}>{sub}</Txt>
+        <Txt variant="heading" numberOfLines={1}>{workoutName || 'Your workout'}</Txt>
+        <Txt variant="sub" tone="muted" numberOfLines={1} style={{ marginTop: 4 }}>
+          <Txt variant="numSm" tone="accent">{clock}</Txt> in, {plural(exercises.length, 'lift')}
+        </Txt>
       </View>
-      <View style={s.play}><Ionicons name="play" size={22} color={c.onAccent} /></View>
+      <View style={s.resume}><Text maxFontSizeMultiplier={1.3} style={s.resumeText}>Resume</Text></View>
     </PressableScale>
   );
 }
 
-/** Its own component so only this pill re-renders every second. */
-function ResumePill({ onResume }: { onResume: () => void }) {
-  const { workoutName, exercises } = useWorkout();
-  const clock = fmtClock(useWorkoutSeconds());
-  return (
-    <Pill
-      title={workoutName ? `Resume ${workoutName}` : 'Resume workout'}
-      sub={<><Txt variant="numSm" tone="accent">{clock}</Txt> · {plural(exercises.length, 'exercise')}</>}
-      label={`Resume workout. ${workoutName || 'Workout'} in progress, ${clock} elapsed`}
-      onPress={onResume}
-    />
-  );
-}
-
 export function StartBar({ isActive, onStart, onResume }: { isActive: boolean; onStart: () => void; onResume: () => void }) {
-  if (isActive) return <ResumePill onResume={onResume} />;
-  return (
-    <Pill
-      title="Start empty workout"
-      sub="Add exercises as you go"
-      label="Start empty workout"
-      hint="Opens a blank workout. Add exercises as you go."
-      onPress={onStart}
-    />
-  );
+  if (isActive) return <Resume onPress={onResume} />;
+  return <Button label="Start empty workout" icon="add" variant="secondary" haptic={null} onPress={onStart} />;
 }
 
 const useStyles = makeStyles(c => ({
   bar: {
-    flexDirection: 'row', alignItems: 'center', gap: space.md, marginHorizontal: TAB_BAR_SIDE,
-    minHeight: layout.tabRow, padding: space.sm, paddingLeft: space.xl, borderRadius: radius.pill,
+    flexDirection: 'row', alignItems: 'center', gap: space.md, padding: 10, paddingLeft: space.lg, borderRadius: radius.buttonLg,
+    backgroundColor: c.panelHi, borderWidth: 1.5, borderColor: c.panelHiBorder,
   },
   text: { flex: 1 },
-  play: {
-    width: layout.buttonMd, height: layout.buttonMd, borderRadius: radius.pill,
-    backgroundColor: c.accent, borderWidth: 1, borderColor: c.accentBorder,
-    alignItems: 'center', justifyContent: 'center',
-  },
+  resume: { minHeight: 44, borderRadius: 22, paddingHorizontal: 18, justifyContent: 'center', backgroundColor: c.accent },
+  resumeText: { fontFamily: font.bold, fontSize: 16, lineHeight: 20, color: c.onAccent },
 }));

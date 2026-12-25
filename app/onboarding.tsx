@@ -1,19 +1,19 @@
 /**
- * Onboarding: welcome, then four short question steps and a summary of the
- * daily targets. Only required answers block Next; optional fields say so.
+ * Setup, right after making an account: four short questions and a summary of
+ * the daily targets. Only required answers block Next.
  *
- *   0  Welcome     the Redy mark and one line on what it does
  *   1  About you   first name*, age* (13 to 120), gender
  *   2  Your body   units, current weight*, goal weight, height, body fat
  *   3  Goal        main goal*
  *   4  Activity    activity level*
- *   5  Summary     targets, then Launch: saves the profile and first weight
+ *   5  Summary     targets, then Let's train: saves the profile and first weight
  *                  in the background, marks onboarding done, goes home
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { deleteMyAccount, forgetAccountOnDevice } from '@/lib/accountDeletion';
-import { useEffect, useState, type ReactNode } from 'react';
+import { router } from 'expo-router';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Alert, BackHandler, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, {
   useReducedMotion,
@@ -32,18 +32,19 @@ import {
   type OnboardingForm,
 } from '@/components/onboarding/form';
 import { saveProfileInBackground } from '@/components/onboarding/saveProfile';
-import { ActivityStep, AboutStep, BodyStep, GoalStep, WelcomeStep, type StepProps } from '@/components/onboarding/steps';
+import { ActivityStep, AboutStep, BodyStep, GoalStep, type StepProps } from '@/components/onboarding/steps';
 import { SummaryStep } from '@/components/onboarding/SummaryStep';
-import { Button, IconButton, Meter, SectionLabel, Txt } from '@/components/ui';
+import { Button, IconButton, Meter, Txt } from '@/components/ui';
 import { Screen } from '@/components/ui/Screen';
+import { useReveal } from '@/components/ui/useReveal';
 import { goHome } from '@/lib/accountGate';
 import { useAuth } from '@/lib/authContext';
 import { obKeyFor } from '@/lib/onboardingStatus';
+import { supabase } from '@/lib/supabase';
 import { layout, space, spring } from '@/theme';
 
+const FIRST = 1;
 const SUMMARY = 5;
-/** Steps counted in "Step n of N" (everything after the welcome). */
-const TOTAL = SUMMARY;
 
 /** Where each answer the targets need is asked. */
 const STEP_FOR: Record<MissingForTargets, number> = { age: 1, weight: 2, height: 2, goal: 3, activity: 4 };
@@ -88,12 +89,31 @@ function blocker(step: number, form: OnboardingForm): string | null {
   }
 }
 
+/** What is asked in one step. It scrolls when the phone is short or the keyboard is up. */
+function StepPage({ atBottom, children }: { atBottom: boolean; children: ReactNode }) {
+  const scrolledTo = useRef(0);
+  const reveal = useReveal(() => scrolledTo.current);
+  return (
+    <ScrollView
+      {...reveal}
+      onScroll={e => { scrolledTo.current = e.nativeEvent.contentOffset.y; }}
+      scrollEventThrottle={32}
+      contentContainerStyle={[styles.content, atBottom && styles.atBottom]}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+      showsVerticalScrollIndicator={false}
+    >
+      {children}
+    </ScrollView>
+  );
+}
+
 // ─── Screen ────────────────────────────────────────────────────────────────────
 
 export default function OnboardingScreen() {
   const { userId } = useAuth();
   const reduceMotion = useReducedMotion();
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(FIRST);
   const [dir, setDir] = useState<1 | -1>(1);
   const [form, setForm] = useState<OnboardingForm>(EMPTY_FORM);
   const [launching, setLaunching] = useState(false);
@@ -101,23 +121,28 @@ export default function OnboardingScreen() {
   const update = (patch: Partial<OnboardingForm>) => setForm(prev => ({ ...prev, ...patch }));
   const stepProps: StepProps = { form, update, setForm };
 
-  function goTo(next: number) {
+  const goTo = useCallback((next: number) => {
     Keyboard.dismiss();
     setDir(next > step ? 1 : -1);
     setStep(next);
-  }
-
-  // Android's back button walks back through the steps before leaving
-  useEffect(() => {
-    if (step === 0) return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      Keyboard.dismiss();
-      setDir(-1);
-      setStep(step - 1);
-      return true;
-    });
-    return () => sub.remove();
   }, [step]);
+
+  /** One step back. Before the first question there is only signing out. */
+  const goBack = useCallback(() => {
+    if (step > FIRST) { goTo(step - 1); return; }
+    if (!userId) { router.replace('/welcome'); return; }
+    Alert.alert('Finish this later?', 'You will be signed out. Your account is saved, so sign in again to pick up here.', [
+      { text: 'Stay', style: 'cancel' },
+      // app/_layout.tsx then goes to the welcome screen
+      { text: 'Sign out', style: 'destructive', onPress: () => { void supabase.auth.signOut({ scope: 'local' }); } },
+    ]);
+  }, [step, goTo, userId]);
+
+  // Android's back button does the same as the arrow
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { goBack(); return true; });
+    return () => sub.remove();
+  }, [goBack]);
 
   async function launch() {
     if (launching) return;
@@ -149,13 +174,11 @@ export default function OnboardingScreen() {
     ]);
   }
   const primary =
-    step === 0 ? { label: 'Get started', onPress: () => goTo(1) }
-    : step === SUMMARY ? { label: 'Launch Redy', onPress: () => { void launch(); } }
+    step === SUMMARY ? { label: "Let's train", onPress: () => { void launch(); } }
     : { label: 'Next', onPress: () => goTo(step + 1) };
 
   let body: ReactNode;
   switch (step) {
-    case 0: body = <WelcomeStep />; break;
     case 1: body = <AboutStep {...stepProps} />; break;
     case 2: body = <BodyStep {...stepProps} />; break;
     case 3: body = <GoalStep {...stepProps} />; break;
@@ -167,15 +190,12 @@ export default function OnboardingScreen() {
     <Screen edges={['top', 'bottom', 'left', 'right']}>
       <KeyboardDoneBar />
       <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        {step > 0 && (
-          <View style={styles.header}>
-            <IconButton icon="chevron-back" label="Back to the previous step" onPress={() => goTo(step - 1)} />
-            <View style={styles.progress}>
-              <SectionLabel>Step {step} of {TOTAL}</SectionLabel>
-              <Meter value={step / TOTAL} segments={TOTAL} label={`Step ${step} of ${TOTAL}`} />
-            </View>
+        <View style={styles.header}>
+          <IconButton icon="chevron-back" label={step > FIRST ? 'Back to the previous step' : 'Leave setup'} onPress={goBack} />
+          <View style={styles.fill}>
+            <Meter value={step / SUMMARY} segments={SUMMARY} height={7} gap={5} label={`Step ${step} of ${SUMMARY}`} />
           </View>
-        )}
+        </View>
 
         <View style={styles.fill}>
           <Animated.View
@@ -184,14 +204,7 @@ export default function OnboardingScreen() {
             exiting={reduceMotion ? undefined : LEAVE}
             style={StyleSheet.absoluteFill}
           >
-            <ScrollView
-              contentContainerStyle={[styles.content, step === 0 && styles.contentCentered]}
-              keyboardShouldPersistTaps="handled"
-              keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
-              showsVerticalScrollIndicator={false}
-            >
-              {body}
-            </ScrollView>
+            <StepPage atBottom={step === SUMMARY}>{body}</StepPage>
           </Animated.View>
         </View>
 
@@ -220,13 +233,9 @@ export default function OnboardingScreen() {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  header: {
-    flexDirection: 'row', alignItems: 'center', gap: space.md,
-    paddingLeft: layout.screenPad - space.sm, paddingRight: layout.screenPad, paddingVertical: space.sm,
-  },
-  progress: { flex: 1, gap: space.sm },
-  content: { paddingHorizontal: layout.screenPad, paddingTop: space.lg, paddingBottom: space.xxl },
-  contentCentered: { flexGrow: 1 },
-  footer: { paddingHorizontal: layout.screenPad, paddingTop: space.sm, paddingBottom: space.md, gap: space.sm },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingTop: 2, paddingRight: layout.screenPad, paddingBottom: 16, paddingLeft: 14 },
+  content: { flexGrow: 1, paddingHorizontal: layout.screenPad, paddingBottom: space.sm },
+  atBottom: { justifyContent: 'flex-end' },
+  footer: { paddingHorizontal: layout.dockPad, paddingTop: 10, paddingBottom: space.sm, gap: space.sm },
   blocked: { textAlign: 'center' },
 });

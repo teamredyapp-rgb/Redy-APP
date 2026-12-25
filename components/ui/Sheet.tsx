@@ -1,7 +1,7 @@
 /**
  * Bottom sheet for a sub-task that should not pull the user off their screen.
- * Title at the top, close (or back) on the left, drag the header down or tap
- * outside to dismiss. Opens and closes on a spring and carries the finger's
+ * Title on the left, close on the right (or back, before the title). Drag the
+ * header down or tap outside to dismiss. Opens and closes on a spring and carries the finger's
  * speed when a drag ends.
  */
 
@@ -13,20 +13,29 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { KeyboardDoneBar } from '@/components/KeyboardDoneBar';
-import { radius, space, spring, useTheme } from '@/theme';
+import { layout, radius, space, spring, type, useTheme } from '@/theme';
+import { BigName } from './figures';
 import { IconButton, Txt } from './index';
 
 export const CLOSE_MS = 320;
+/** The grab bar is lighter than any line inside the sheet, so it reads as something to hold. */
+const HANDLE = '#45454D';
+/** A name this long could need a third line, so it is cut off instead. */
+const LONG_TITLE = 32;
 
 export function Sheet({
-  visible, onClose, title, titleLines = 1, onBack, children, footer,
+  visible, onClose, title, titleLines = 2, sub, onBack, action, children, footer,
 }: {
   visible: boolean;
   onClose: () => void;
   title: string;
   titleLines?: number;
-  /** When set, the left button is a back arrow that calls this instead of closing. */
+  /** A line or two right under the title. */
+  sub?: string;
+  /** When set, a back arrow before the title calls this, in place of the close button. */
   onBack?: () => void;
+  /** A round button before the close button. */
+  action?: ReactNode;
   children: ReactNode;
   /** Pinned under the scrolling content (usually the sheet's main button). */
   footer?: ReactNode;
@@ -81,29 +90,32 @@ export function Sheet({
         >
           <Animated.View
             style={[styles.sheet, {
-              backgroundColor: c.panel,
-              borderColor: c.line,
-              maxHeight: height - insets.top - space.xxl,
+              backgroundColor: c.sheet,
+              boxShadow: c.sheetEdge,
+              maxHeight: height - insets.top - space.md,
               paddingBottom: Math.max(insets.bottom, space.lg),
             }, sheetStyle]}
           >
             <GestureDetector gesture={drag}>
               <View>
-                <View style={[styles.handle, { backgroundColor: c.border }]} />
-                <View style={styles.header}>
-                  <IconButton
-                    icon={onBack ? 'chevron-back' : 'close'}
-                    label={onBack ? 'Go back' : 'Close'}
-                    onPress={onBack ?? onClose}
-                  />
-                  <Txt variant="heading" numberOfLines={titleLines} style={styles.title} accessibilityRole="header">{title}</Txt>
-                  <View style={styles.headerSpacer} />
+                <View style={[styles.handle, { backgroundColor: HANDLE }]} />
+                <View style={[styles.header, !!sub && { paddingBottom: 0 }]}>
+                  {onBack && <IconButton icon="chevron-back" label="Go back" onPress={onBack} />}
+                  <View style={styles.title}>
+                    {title.length > LONG_TITLE || titleLines === 1
+                      ? <Txt variant="sheet" numberOfLines={titleLines} accessibilityRole="header">{title}</Txt>
+                      : <BigName size={type.sheet.fontSize}>{title}</BigName>}
+                  </View>
+                  {!!action && <View style={styles.action}>{action}</View>}
+                  {!onBack && <IconButton icon="close" label="Close" onPress={onClose} />}
                 </View>
+                {!!sub && <Txt tone="muted" numberOfLines={2} style={styles.sub}>{sub}</Txt>}
               </View>
             </GestureDetector>
             <ScrollView
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
+              style={styles.list}
               contentContainerStyle={styles.body}
             >
               {children}
@@ -120,15 +132,17 @@ const styles = StyleSheet.create({
   fill: { ...StyleSheet.absoluteFill },
   dock: { flex: 1, justifyContent: 'flex-end' },
   sheet: {
-    borderTopLeftRadius: radius.lg + 6,
-    borderTopRightRadius: radius.lg + 6,
-    borderTopWidth: 1,
-    paddingHorizontal: space.xl,
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
+    paddingHorizontal: layout.screenPad,
   },
-  handle: { width: 40, height: 4, borderRadius: 2, alignSelf: 'center', marginTop: space.sm },
-  header: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md },
-  title: { flex: 1, textAlign: 'center' },
-  headerSpacer: { width: 44 },
-  body: { paddingBottom: space.md },
-  footer: { paddingTop: space.md },
+  handle: { width: 40, height: 5, borderRadius: 3, alignSelf: 'center', marginTop: 10, marginBottom: 10 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44, paddingBottom: space.sm },
+  title: { flex: 1 },
+  action: { marginRight: space.sm - space.md },
+  sub: { fontSize: 16, lineHeight: 20, marginTop: 4, marginBottom: 8 },
+  // As wide as the sheet, so a ruler can reach its edges
+  list: { marginHorizontal: -layout.screenPad },
+  body: { paddingHorizontal: layout.screenPad },
+  footer: { paddingTop: 14, marginHorizontal: layout.dockPad - layout.screenPad },
 });

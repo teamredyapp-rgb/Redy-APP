@@ -2,8 +2,8 @@ import 'react-native-url-polyfill/auto';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
-import { RedHatDisplay_400Regular, RedHatDisplay_500Medium, RedHatDisplay_600SemiBold, RedHatDisplay_700Bold } from '@expo-google-fonts/red-hat-display';
-import { RedHatMono_400Regular, RedHatMono_500Medium } from '@expo-google-fonts/red-hat-mono';
+import { BigShouldersDisplay_800ExtraBold, BigShouldersDisplay_900Black } from '@expo-google-fonts/big-shoulders-display';
+import { Figtree_400Regular, Figtree_600SemiBold, Figtree_700Bold } from '@expo-google-fonts/figtree';
 import * as Linking from 'expo-linking';
 import { ReduceMotion, ReducedMotionConfig } from 'react-native-reanimated';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -57,19 +57,19 @@ export default function RootLayout() {
       colors: { ...base.colors, primary: c.accentFg, background: c.bg, card: c.bg, text: c.text, border: c.line, notification: c.danger },
       fonts: {
         regular: { fontFamily: font.regular, fontWeight: '400' as const },
-        medium: { fontFamily: font.medium, fontWeight: '500' as const },
-        bold: { fontFamily: font.semibold, fontWeight: '600' as const },
+        medium: { fontFamily: font.semibold, fontWeight: '600' as const },
+        bold: { fontFamily: font.bold, fontWeight: '700' as const },
         heavy: { fontFamily: font.bold, fontWeight: '700' as const },
       },
     };
   }, [scheme, c]);
   const [splashDone, setSplashDone] = useState(false);
 
-  // Volt typefaces. Nothing is drawn until they are ready: on a phone, text sized with the
+  // Walkout's typefaces. Nothing is drawn until they are ready: on a phone, text sized with the
   // system font keeps that width after the real font arrives, which cuts words off.
   const [fontsLoaded, fontError] = useFonts({
-    RedHatDisplay_400Regular, RedHatDisplay_500Medium, RedHatDisplay_600SemiBold, RedHatDisplay_700Bold,
-    RedHatMono_400Regular, RedHatMono_500Medium,
+    BigShouldersDisplay_800ExtraBold, BigShouldersDisplay_900Black,
+    Figtree_400Regular, Figtree_600SemiBold, Figtree_700Bold,
   });
   // A failed font load still opens the app, in the system font
   const fontsReady = fontsLoaded || !!fontError;
@@ -150,7 +150,7 @@ export default function RootLayout() {
       }
 
       if (event === 'SIGNED_OUT' && splashDoneRef.current) {
-        router.replace('/login');
+        router.replace('/welcome');
       }
 
       // SIGNED_IN is deliberately NOT handled here: Supabase re-sends it for existing
@@ -175,10 +175,10 @@ export default function RootLayout() {
       const { data: { session } } = await supabase.auth.getSession();
       if (!isMounted.current) return;
       if (!session) {
-        // No account yet: returning guests go straight in, everyone else sees sign-in
-        // (which has an "Explore without an account" option).
+        // No account yet: returning guests go straight in, everyone else starts at the
+        // welcome screen (sign-in, one tap further, has a "Look around first" link).
         const guest = await isGuestBrowsing();
-        router.replace(guest ? '/(tabs)' : '/login');
+        router.replace(guest ? '/(tabs)' : '/welcome');
         // A guest opening an invite still lands on it (it explains how to join)
         const invite = guest ? await inviteFromInitialUrl() : null;
         if (invite && isMounted.current) router.push(invite);
@@ -192,7 +192,7 @@ export default function RootLayout() {
       const invite = route === '/(tabs)' ? await inviteFromInitialUrl() : null;
       if (invite && isMounted.current) router.push(invite);
     } catch {
-      if (isMounted.current) router.replace('/login');
+      if (isMounted.current) router.replace('/welcome');
     }
   }, []);
 
@@ -208,6 +208,7 @@ export default function RootLayout() {
           <Stack screenOptions={{ contentStyle: { backgroundColor: c.bg } }}>
             <Stack.Screen name="(tabs)"          options={{ headerShown: false }} />
             <Stack.Screen name="onboarding"      options={{ headerShown: false, animation: 'fade' }} />
+            <Stack.Screen name="welcome"         options={{ headerShown: false, animation: 'fade' }} />
             <Stack.Screen name="login"           options={{ headerShown: false, animation: 'fade' }} />
             <Stack.Screen name="signup"          options={{ headerShown: false, animation: 'fade' }} />
             <Stack.Screen name="verify-email"    options={{ headerShown: false, animation: 'fade' }} />
@@ -219,7 +220,10 @@ export default function RootLayout() {
             <Stack.Screen name="licences"        options={{ headerShown: false, animation: 'slide_from_right' }} />
             <Stack.Screen name="exercise/[id]"   options={{ headerShown: false, gestureEnabled: true, animation: 'slide_from_right' }} />
             <Stack.Screen name="workout"         options={{ headerShown: false, gestureEnabled: true, animation: 'slide_from_right' }} />
+            <Stack.Screen name="add-lift"        options={{ headerShown: false, gestureEnabled: true, animation: 'slide_from_right' }} />
             <Stack.Screen name="friends"         options={{ headerShown: false, animation: 'slide_from_right' }} />
+            <Stack.Screen name="board"           options={{ headerShown: false, animation: 'slide_from_right' }} />
+            <Stack.Screen name="story"           options={{ headerShown: false, animation: 'fade_from_bottom', presentation: 'fullScreenModal' }} />
             <Stack.Screen name="partner/index"   options={{ headerShown: false, animation: 'slide_from_right' }} />
             <Stack.Screen name="partner/summary" options={{ headerShown: false, animation: 'fade', gestureEnabled: false }} />
             <Stack.Screen name="wrapped"         options={{ headerShown: false, animation: 'fade_from_bottom', presentation: 'fullScreenModal' }} />

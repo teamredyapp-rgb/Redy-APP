@@ -14,7 +14,7 @@ export const LEGAL = {
   country: '[fill this in: country whose law applies, e.g. the state or country you are based in]',
   /** The youngest age allowed to make an account. The onboarding age check must match it. */
   minAge: 13,
-  updated: 'December 15, 2026',
+  updated: 'December 24, 2026',
 } as const;
 
 export interface LegalSection {
@@ -129,9 +129,9 @@ export const PRIVACY: LegalDocument = {
         'Account: your email address and password. We never see your password in plain text; it is stored securely by our provider.',
         'Profile: first name or username, age, gender, height, weight, goal weight, body fat (if you add it), activity level, goal, your unit preference, and a handle and friend code.',
         'Health and fitness data you log: workouts and sets, meals and nutrition, weight history, daily check-ins (sleep, energy, soreness, mood), your recovery score, favorite exercises, XP and badges. Some of this is health-related data.',
-        'Social: friend requests, friendships, and the Link Up sessions you host or join, with the sets, volume and records shown to the people in them. If you report or block someone, we store that too.',
+        'Social: friend requests, friendships, and the Link Up sessions you host or join, with the sets, volume and records shown to the people in them. Which workouts you put on your story, and when. If you report or block someone, we store that too.',
         'Photos: if you scan food with the camera, the photo you take. We do not keep the photo after the result is sent back to you.',
-        'On your phone only: your step count (read from the motion sensor if you turn it on), your settings, favorite and recent foods, a workout in progress, and the last email you used to sign in. These stay on your device.',
+        'On your phone only: your step count (read from the motion sensor if you turn it on), your settings, favorite and recent foods, a workout in progress, which stories you have seen, and the last email you used to sign in. These stay on your device.',
         'We do not use advertising or analytics tools, do not track you across other apps or websites, and do not use cookies in the mobile app.',
       ],
     },
@@ -152,7 +152,7 @@ export const PRIVACY: LegalDocument = {
         '• Supabase hosts our database, sign-in and server functions. Your account and logged data are stored there.',
         '• Anthropic provides the AI that reads food photos. When you scan food, the photo is sent from our server to Anthropic to get the estimate. We send the image only, not your name or email.',
         '• Open Food Facts answers food searches and barcode scans. The search text or barcode you enter is sent to it; it is not linked to your account.',
-        '• Other users: friends and people in a shared workout can see your handle, display name, level and XP, how many workouts you did this week and when you last trained. Nothing else from your profile is shown to them.',
+        '• Other users: friends and people in a shared workout can see your handle, display name, level and XP, how many workouts you did this week and when you last trained. Friends also see your XP, time trained and Link Ups this week on the weekly board. If you put a workout on your story, your friends can see it (its name, time, weight, lifts, sets and records) for 24 hours or until you take it down. Nothing else from your profile is shown to them.',
         'We may also disclose data if the law requires it, or to protect people’s safety or our rights.',
       ],
     },
@@ -250,7 +250,7 @@ export const LICENCES: LegalDocument = {
     },
     {
       heading: 'Fonts',
-      body: ['Red Hat Display and Red Hat Mono, copyright Red Hat, Inc., are used under the SIL Open Font Licence 1.1.'],
+      body: ['Big Shoulders Display, copyright The Big Shoulders Project Authors, and Figtree, copyright The Figtree Project Authors, are used under the SIL Open Font Licence 1.1.'],
     },
     {
       heading: 'Software',

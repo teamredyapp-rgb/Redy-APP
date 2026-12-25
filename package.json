@@ -13,8 +13,8 @@
     "test:e2e": "node scripts/backend/run.mjs --web"
   },
   "dependencies": {
-    "@expo-google-fonts/red-hat-display": "0.4.1",
-    "@expo-google-fonts/red-hat-mono": "0.4.1",
+    "@expo-google-fonts/big-shoulders-display": "0.2.3",
+    "@expo-google-fonts/figtree": "0.4.1",
     "@expo/vector-icons": "^15.0.3",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-navigation/bottom-tabs": "^7.4.0",
@@ -25,6 +25,7 @@
     "expo": "~58.1.1",
     "expo-blur": "~58.0.6",
     "expo-camera": "~58.0.14",
+    "expo-clipboard": "~58.0.4",
     "expo-constants": "~58.0.16",
     "expo-file-system": "~58.0.16",
     "expo-font": "~58.0.12",

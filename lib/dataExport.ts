@@ -42,6 +42,7 @@ export async function exportMyData(userId: string, email: string | undefined): P
     ['profiles', own('id'), ['id']],
     ['food_logs', own('user_id'), ['id']],
     ['workout_logs', own('user_id'), ['id']],
+    ['workout_stories', own('user_id'), ['workout_log_id']],
     ['workout_templates', own('user_id'), ['id']],
     ['recovery_logs', own('user_id'), ['id']],
     ['xp_logs', own('user_id'), ['id']],

@@ -4,43 +4,47 @@ import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Txt } from '@/components/ui';
-import { Screen, ScreenHeader } from '@/components/ui/Screen';
+import { SectionTitle } from '@/components/ui/figures';
+import { BottomShade, Screen, ScreenHeader } from '@/components/ui/Screen';
 import { LEGAL, type LegalDocument } from '@/constants/legal';
-import { layout, space } from '@/theme';
+import { layout, useTheme } from '@/theme';
+
+const TEXT = { lineHeight: 25.5 } as const;
+const PARA_GAP = 12;
+
+/** "Account: your email address" is a name and what belongs to it. A longer start, or one with a bracket, is a plain sentence. */
+const NAMED = /^([A-Z][^:.()]{2,34}): (\S)([\s\S]*)$/;
+const BULLET = '• ';
+
+function Paragraph({ children, first }: { children: string; first: boolean }) {
+  const { c } = useTheme();
+  const named = NAMED.exec(children);
+  // Named facts and bullets are a list between hairlines
+  if (!named && !children.startsWith(BULLET)) return <Txt tone="soft" style={[TEXT, { marginTop: first ? 0 : PARA_GAP }]}>{children}</Txt>;
+  return (
+    <View style={{ paddingVertical: PARA_GAP, ...(!first && { borderTopWidth: 1, borderTopColor: c.line }) }}>
+      {named && <Txt variant="bodyStrong" tone="violet" style={{ marginBottom: 3 }}>{named[1]}</Txt>}
+      <Txt tone="soft" style={TEXT}>{named ? named[2].toUpperCase() + named[3] : children.slice(BULLET.length)}</Txt>
+    </View>
+  );
+}
 
 export function LegalScreen({ doc }: { doc: LegalDocument }) {
   const insets = useSafeAreaInsets();
   return (
     <Screen>
       <ScreenHeader title={doc.title} />
-      <ScrollView
-        contentContainerStyle={{
-          paddingHorizontal: layout.screenPad,
-          paddingTop: space.md,
-          paddingBottom: insets.bottom + space.xxl,
-          gap: space.xl,
-        }}
-      >
-        <View style={{ gap: space.sm }}>
-          <Txt variant="caption" tone="muted">Last updated {LEGAL.updated}</Txt>
-          <Txt variant="body">{doc.intro}</Txt>
-        </View>
-
-        {doc.sections.map((section) => (
-          <View key={section.heading} style={{ gap: space.sm }}>
-            <Txt variant="heading" accessibilityRole="header">{section.heading}</Txt>
-            {section.body.map((para, i) => {
-              const bullet = para.startsWith('• ');
-              return (
-                <View key={i} style={bullet ? { flexDirection: 'row', gap: space.sm, paddingLeft: space.sm } : undefined}>
-                  {bullet && <Txt variant="body" tone="muted" importantForAccessibility="no">{'•'}</Txt>}
-                  <Txt variant="body" style={bullet ? { flex: 1 } : undefined}>{bullet ? para.slice(2) : para}</Txt>
-                </View>
-              );
-            })}
+      <ScrollView contentContainerStyle={{ paddingHorizontal: layout.screenPad, paddingBottom: insets.bottom + 56 }}>
+        <Txt variant="sub" tone="muted" style={{ marginBottom: 14 }}>Last updated {LEGAL.updated}</Txt>
+        <Txt tone="soft" style={TEXT}>{doc.intro}</Txt>
+        {doc.sections.map(section => (
+          <View key={section.heading}>
+            <SectionTitle>{section.heading}</SectionTitle>
+            {section.body.map((para, i) => <Paragraph key={i} first={i === 0}>{para}</Paragraph>)}
           </View>
         ))}
       </ScrollView>
+      <BottomShade />
     </Screen>
   );
 }

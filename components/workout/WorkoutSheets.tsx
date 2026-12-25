@@ -1,88 +1,74 @@
 /**
- * The logger's bottom sheets: a set's type and delete, an exercise's options
- * (its info page, left / right, remove) and what reps in reserve means. Destructive actions
- * are last, red, and undoable from the toast once the sheet has closed.
+ * The logger's bottom sheets: a set's type and delete, a lift's options (one more set,
+ * its details, left and right, remove), the workout's name, and what the reps you had left mean.
+ * Destructive actions are last, coral, and undoable from the toast once the sheet has closed.
  */
 
-import { Ionicons } from '@expo/vector-icons';
+import { useState } from 'react';
 import { Switch, View } from 'react-native';
 
-import { ListRow, PressableScale, SectionLabel, Txt, type IconName } from '@/components/ui';
+import { Button, Icon, PressableScale, Txt } from '@/components/ui';
+import { Big, Row, RowIcon } from '@/components/ui/figures';
+import { TextField } from '@/components/ui/forms';
 import { Sheet } from '@/components/ui/Sheet';
 import type { SetType } from '@/lib/workoutContext';
-import { layout, makeStyles, minHit, radius, space, useTheme } from '@/theme';
-import { SET_TYPE_ORDER, SET_TYPES } from './format';
-
-/** A row in a sheet that does one thing (no chevron: it does not lead anywhere). */
-function ActionRow({
-  icon, title, sub, onPress, danger, divider = true,
-}: { icon: IconName; title: string; sub?: string; onPress: () => void; danger?: boolean; divider?: boolean }) {
-  const { c } = useTheme();
-  const s = useStyles();
-  return (
-    <PressableScale onPress={onPress} accessibilityLabel={title} accessibilityHint={sub} style={[s.row, divider && s.rowDivider]}>
-      <Ionicons name={icon} size={24} color={danger ? c.danger : c.accentFg} style={s.rowIcon} />
-      <View style={s.rowText}>
-        <Txt variant="bodyStrong" tone={danger ? 'danger' : 'text'}>{title}</Txt>
-        {!!sub && <Txt variant="sub" tone="muted">{sub}</Txt>}
-      </View>
-    </PressableScale>
-  );
-}
+import { makeStyles, useTheme } from '@/theme';
+import { RIR, SET_TYPE_ORDER, SET_TYPES } from './format';
 
 // ─── Set: type and delete ──────────────────────────────────────────────────────
 
 export function SetSheet({
-  visible, onClose, setNumber, exerciseName, current, onlySet, onSelectType, onDelete,
+  visible, onClose, setNumber, exerciseName, current, done, onlySet, onSelectType, onEdit, onDelete,
 }: {
   visible: boolean;
   onClose: () => void;
   setNumber: number;
   exerciseName: string;
   current: SetType;
+  done: boolean;
   /** Deleting the only set removes the exercise too (the workout keeps no empty exercises). */
   onlySet: boolean;
   onSelectType: (t: SetType) => void;
+  /** Opens a finished set again. */
+  onEdit: () => void;
   onDelete: () => void;
 }) {
   const { c } = useTheme();
   const s = useStyles();
+  const at = SET_TYPE_ORDER.indexOf(current);
   return (
-    <Sheet visible={visible} onClose={onClose} title={`Set ${setNumber}`}>
-      <Txt variant="sub" tone="muted" style={s.lead} numberOfLines={1}>{exerciseName}</Txt>
-      <SectionLabel>Set type</SectionLabel>
+    <Sheet visible={visible} onClose={onClose} title={`Set ${setNumber}`} sub={exerciseName}>
       {SET_TYPE_ORDER.map((t, i) => {
-        const selected = t === current;
+        const { label, desc, color } = SET_TYPES[t];
+        const picked = t === current;
         return (
           <PressableScale
             key={t}
             onPress={() => onSelectType(t)}
+            haptic="select"
             accessibilityRole="radio"
-            accessibilityState={{ selected, checked: selected }}
-            accessibilityLabel={`${SET_TYPES[t].label}. ${SET_TYPES[t].desc}`}
-            style={[s.row, i < SET_TYPE_ORDER.length - 1 && s.rowDivider]}
+            accessibilityState={{ selected: picked, checked: picked }}
+            accessibilityLabel={`${label}. ${desc}`}
+            style={picked ? s.picked : [s.type, i > 0 && i !== at + 1 && s.line]}
           >
-            <View style={[s.code, selected && s.codeOn]}>
-              <Txt variant="numSm" tone={selected ? 'onAccent' : 'text'}>{t}</Txt>
+            {!picked && <View style={[s.stripe, { backgroundColor: color(c) }]} />}
+            <View style={{ flex: 1 }}>
+              <Big size={picked ? 26 : 22} black={picked} color={picked ? '#000000' : undefined}>{label}</Big>
+              <Txt variant="sub" tone="muted" style={[{ marginTop: 4 }, picked && { color: '#3A3A40' }]}>{desc}</Txt>
             </View>
-            <View style={s.rowText}>
-              <Txt variant={selected ? 'bodyStrong' : 'body'}>{SET_TYPES[t].label}</Txt>
-              <Txt variant="sub" tone="muted">{SET_TYPES[t].desc}</Txt>
-            </View>
-            {selected && <Ionicons name="checkmark-circle" size={24} color={c.accentFg} />}
+            {picked && <Icon name="checkmark" size={22} color="#000000" />}
           </PressableScale>
         );
       })}
 
-      <View style={s.dangerZone}>
-        <ActionRow
-          icon="trash-outline"
-          danger
-          divider={false}
-          title={onlySet ? 'Delete set and remove exercise' : 'Delete set'}
-          sub={onlySet
-            ? `This is the only set, so ${exerciseName} leaves the workout too. You can undo.`
-            : 'You can undo this for a few seconds.'}
+      <View style={s.end}>
+        {done && <Row first lead={<RowIcon name="create-outline" />} title="Change weight or reps" sub="Opens the set again" onPress={onEdit} />}
+        <Row
+          first={!done}
+          lead={<RowIcon name="trash-outline" />}
+          title={onlySet ? 'Delete set and remove lift' : 'Delete set'}
+          titleColor={c.danger}
+          sub={onlySet ? `The only set, so ${exerciseName} goes too. You can undo it` : 'You can undo it'}
           onPress={onDelete}
         />
       </View>
@@ -90,108 +76,109 @@ export function SetSheet({
   );
 }
 
-// ─── Exercise options ──────────────────────────────────────────────────────────
+// ─── Lift options ──────────────────────────────────────────────────────────────
 
 export function ExerciseSheet({
-  visible, onClose, name, setCount, unilateral, onInfo, onToggleUnilateral, onRemove,
+  visible, onClose, name, setCount, unilateral, onAddSet, onInfo, onToggleUnilateral, onRemove,
 }: {
   visible: boolean;
   onClose: () => void;
   name: string;
   setCount: number;
   unilateral: boolean;
-  /** Missing for custom exercises: they have no detail page. */
+  onAddSet: () => void;
+  /** Missing for lifts you made yourself: they have no detail page. */
   onInfo?: () => void;
   onToggleUnilateral: () => void;
   onRemove: () => void;
 }) {
   const { c } = useTheme();
-  const s = useStyles();
   return (
     <Sheet visible={visible} onClose={onClose} title={name}>
-      {onInfo && (
-        <ListRow
-          icon="information-circle-outline"
-          title="Muscles and tips"
-          sub="What it works, its level and coaching tips"
-          onPress={onInfo}
-        />
-      )}
+      <Row first lead={<RowIcon name="add" />} title="One more set" sub={`${setCount} ${setCount === 1 ? 'set' : 'sets'} now`} onPress={onAddSet} />
+      {onInfo && <Row lead={<RowIcon name="information-circle-outline" />} title="About this lift" sub="Muscles, your best and tips" chevron onPress={onInfo} />}
       <PressableScale
         onPress={onToggleUnilateral}
+        haptic="select"
         accessibilityRole="switch"
         accessibilityState={{ checked: unilateral }}
         accessibilityLabel="Log left and right separately"
-        style={[s.row, s.rowDivider]}
       >
-        <Ionicons name="swap-horizontal-outline" size={24} color={c.accentFg} style={s.rowIcon} />
-        <View style={s.rowText}>
-          <Txt variant="bodyStrong">Log left and right separately</Txt>
-          <Txt variant="sub" tone="muted">For one-arm and one-leg moves</Txt>
-        </View>
-        <View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-          <Switch
-            value={unilateral}
-            trackColor={{ false: c.meterOff, true: c.accent }}
-            thumbColor={unilateral ? c.onAccent : c.textMuted}
-            ios_backgroundColor={c.meterOff}
-          />
-        </View>
+        <Row
+          lead={<RowIcon name="swap-horizontal-outline" />}
+          title="Log left and right separately"
+          sub="For one-arm and one-leg lifts"
+          right={(
+            <View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+              <Switch
+                value={unilateral}
+                trackColor={{ false: c.meterOff, true: c.accent }}
+                thumbColor={unilateral ? c.onAccent : c.textMuted}
+                ios_backgroundColor={c.meterOff}
+              />
+            </View>
+          )}
+        />
       </PressableScale>
-      <ActionRow
-        icon="trash-outline"
-        danger
-        divider={false}
-        title="Remove exercise"
-        sub={`Removes it and its ${setCount} set${setCount === 1 ? '' : 's'}. You can undo.`}
+      <Row
+        lead={<RowIcon name="trash-outline" />}
+        title="Remove lift"
+        titleColor={c.danger}
+        sub={`With its ${setCount === 1 ? 'set' : `${setCount} sets`}. You can undo it`}
         onPress={onRemove}
       />
     </Sheet>
   );
 }
 
-// ─── Reps in reserve explainer ─────────────────────────────────────────────────
+// ─── Name ──────────────────────────────────────────────────────────────────────
+
+export function NameSheet({ visible, onClose, initial, onSave }: { visible: boolean; onClose: () => void; initial: string; onSave: (name: string) => void }) {
+  const [name, setName] = useState(initial);
+  const save = () => onSave(name.trim());
+  return (
+    <Sheet visible={visible} onClose={onClose} title="Rename" footer={<Button label="Save name" onPress={save} />}>
+      <TextField
+        label="Workout name" value={name} onChangeText={setName} placeholder="Evening lifts" autoCapitalize="words"
+        autoFocus maxLength={60} returnKeyType="done" onSubmitEditing={save}
+      />
+    </Sheet>
+  );
+}
+
+// ─── Reps you had left ─────────────────────────────────────────────────────────
 
 const RIR_LINES = [
-  { value: '0', text: 'Could not do another rep: true failure' },
-  { value: '1', text: 'Had 1 rep left in the tank' },
-  { value: '2', text: 'Could have done 2 more. A good target when you are starting out' },
-  { value: '3+', text: 'Plenty left. Add weight next time' },
+  { value: 0, text: 'You could not do another rep' },
+  { value: 1, text: 'One more was in you' },
+  { value: 2, text: 'Two more. A good target when you are starting out' },
+  { value: 3, text: 'Plenty left. Add weight next time' },
 ];
 
 export function RirSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const { c } = useTheme();
   const s = useStyles();
   return (
-    <Sheet visible={visible} onClose={onClose} title="Reps in reserve">
-      <Txt variant="body" style={s.lead}>How many more reps could you have done before failure?</Txt>
+    <Sheet visible={visible} onClose={onClose} title="Reps you had left">
+      <Txt tone="soft" style={{ marginBottom: 8 }}>How many more could you have done before you had to stop?</Txt>
       {RIR_LINES.map((l, i) => (
-        <View key={l.value} style={[s.row, i < RIR_LINES.length - 1 && s.rowDivider]} accessible accessibilityLabel={`${l.value}: ${l.text}`}>
-          <View style={s.code}><Txt variant="numSm">{l.value}</Txt></View>
-          <Txt variant="body" style={s.rowText}>{l.text}</Txt>
+        <View key={l.value} style={[s.type, i > 0 && s.line]} accessible accessibilityLabel={`${l.value}: ${l.text}`}>
+          <Big size={30} black color={RIR[l.value].color(c)} style={{ width: 36 }}>{l.value === 3 ? '3+' : l.value}</Big>
+          <Txt style={{ flex: 1 }}>{l.text}</Txt>
         </View>
       ))}
-      <View style={s.tip}>
-        <Ionicons name="bulb-outline" size={20} color={c.accentFg} />
-        <Txt variant="sub" tone="muted" style={s.rowText}>
-          New to lifting? Aim for 2 to 3 reps in reserve on working sets to build good habits safely.
-        </Txt>
-      </View>
+      <Txt variant="sub" tone="muted" style={{ marginTop: 12 }}>New to lifting? Stop with 2 or 3 left on your working sets while you learn the moves.</Txt>
     </Sheet>
   );
 }
 
 const useStyles = makeStyles(c => ({
-  lead: { marginBottom: space.md },
-  row: { minHeight: layout.row, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm },
-  rowDivider: { borderBottomWidth: 1, borderBottomColor: c.line },
-  rowIcon: { width: 24 },
-  rowText: { flex: 1 },
-  code: {
-    minWidth: minHit, height: 36, borderRadius: radius.sm, paddingHorizontal: space.xs,
-    backgroundColor: c.panelHi, alignItems: 'center', justifyContent: 'center',
+  type: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 7 },
+  line: { borderTopWidth: 1, borderTopColor: c.line },
+  stripe: { width: 6, height: 36, borderRadius: 3, marginLeft: 2 },
+  picked: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, marginVertical: 4, marginHorizontal: -8, paddingVertical: 12, paddingLeft: 16, paddingRight: 16,
+    borderRadius: 18, backgroundColor: c.accent,
   },
-  codeOn: { backgroundColor: c.accent },
-  dangerZone: { marginTop: space.lg, borderTopWidth: 1, borderTopColor: c.line },
-  tip: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm, marginTop: space.lg },
+  end: { borderTopWidth: 1, borderTopColor: c.meterOff, marginTop: 10, paddingTop: 6 },
 }));

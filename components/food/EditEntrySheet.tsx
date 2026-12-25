@@ -1,24 +1,17 @@
 /**
- * Edit a logged food: calories and macros, Save, and Delete (undone from the
- * toast that follows, rather than confirmed up front).
+ * Something you ate: change its calories and macros, or delete it (undone from the toast
+ * that follows, rather than confirmed up front).
  */
 
 import { useState } from 'react';
-import { View } from 'react-native';
+import { TextInput, View } from 'react-native';
 
 import { DONE_BAR_ID } from '@/components/KeyboardDoneBar';
 import { Button, Txt } from '@/components/ui';
-import { TextField } from '@/components/ui/forms';
 import { Sheet } from '@/components/ui/Sheet';
-import { makeStyles, space, type } from '@/theme';
-import type { LoggedFood, Macros } from './types';
-
-const FIELDS = [
-  { key: 'kcal', label: 'Calories', unit: 'cal' },
-  { key: 'protein', label: 'Protein', unit: 'g' },
-  { key: 'carbs', label: 'Carbs', unit: 'g' },
-  { key: 'fat', label: 'Fat', unit: 'g' },
-] as const;
+import { font, layout, makeStyles, radius, useTheme } from '@/theme';
+import { macroList } from './Macros';
+import { round1, type LoggedFood, type Macros } from './types';
 
 type Texts = Record<keyof Macros, string>;
 
@@ -31,6 +24,37 @@ const parse = (t: string) => {
   return Number.isFinite(n) && n >= 0 ? n : 0;
 };
 
+function NumberRow({ label, unit, color, first, value, onChange }: {
+  label: string; unit: string; color: string; first?: boolean; value: string; onChange: (t: string) => void;
+}) {
+  const { c } = useTheme();
+  const s = useStyles();
+  const [focused, setFocused] = useState(false);
+  return (
+    <View style={[s.row, first && { borderTopWidth: 0 }]}>
+      <View style={[s.tick, { backgroundColor: color }]} />
+      <Txt variant="bodyStrong" style={{ flex: 1 }}>{label}</Txt>
+      <View style={[s.field, focused && { borderColor: c.text }]}>
+        <TextInput
+          value={value}
+          onChangeText={onChange}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          keyboardType="decimal-pad"
+          inputAccessoryViewID={DONE_BAR_ID}
+          selectTextOnFocus
+          selectionColor={c.accentFg}
+          maxLength={6}
+          maxFontSizeMultiplier={1.2}
+          accessibilityLabel={`${label} in ${unit === 'g' ? 'grams' : 'calories'}`}
+          style={s.input}
+        />
+        <Txt variant="numSm" tone="muted" maxFontSizeMultiplier={1.2} style={{ width: 27 }}>{unit}</Txt>
+      </View>
+    </View>
+  );
+}
+
 export function EditEntrySheet({ entry, visible, onClose, onSave, onDelete }: {
   entry: LoggedFood | null;
   visible: boolean;
@@ -38,7 +62,7 @@ export function EditEntrySheet({ entry, visible, onClose, onSave, onDelete }: {
   onSave: (entry: LoggedFood, values: Macros) => void;
   onDelete: (entry: LoggedFood) => void;
 }) {
-  const s = useStyles();
+  const { c } = useTheme();
   const [texts, setTexts] = useState<Texts>({ kcal: '', protein: '', carbs: '', fat: '' });
 
   // Fill the fields from the entry each time the sheet opens
@@ -51,20 +75,20 @@ export function EditEntrySheet({ entry, visible, onClose, onSave, onDelete }: {
 
   if (!entry) return null;
 
+  const change = (key: keyof Macros) => (t: string) => setTexts(prev => ({ ...prev, [key]: t }));
   const save = () => onSave(entry, {
     kcal: Math.round(parse(texts.kcal)),
-    protein: Math.round(parse(texts.protein) * 10) / 10,
-    carbs: Math.round(parse(texts.carbs) * 10) / 10,
-    fat: Math.round(parse(texts.fat) * 10) / 10,
+    protein: round1(parse(texts.protein)),
+    carbs: round1(parse(texts.carbs)),
+    fat: round1(parse(texts.fat)),
   });
 
   const footer = (
-    <View style={s.footer}>
-      <Button label="Save changes" icon="checkmark" haptic="success" onPress={save} />
+    <View style={{ gap: 10 }}>
+      <Button label="Save" haptic="success" onPress={save} />
       <Button
-        label="Delete entry"
-        variant="danger"
-        size="md"
+        label="Delete it"
+        variant="remove"
         icon="trash-outline"
         haptic="warning"
         onPress={() => onDelete(entry)}
@@ -74,32 +98,30 @@ export function EditEntrySheet({ entry, visible, onClose, onSave, onDelete }: {
   );
 
   return (
-    <Sheet visible={visible} onClose={onClose} title="Edit entry" footer={footer}>
-      <Txt variant="bodyStrong" numberOfLines={2}>{entry.name}</Txt>
-      <Txt variant="sub" tone="muted" style={s.meta}>{[entry.meal, entry.time].filter(Boolean).join(' · ')}</Txt>
-      <View style={s.grid}>
-        {FIELDS.map(f => (
-          <View key={f.key} style={s.cell}>
-            <TextField
-              label={`${f.label} (${f.unit})`}
-              value={texts[f.key]}
-              onChangeText={(t) => setTexts(prev => ({ ...prev, [f.key]: t }))}
-              keyboardType="decimal-pad"
-              inputAccessoryViewID={DONE_BAR_ID}
-              selectTextOnFocus
-              style={s.num}
-            />
-          </View>
-        ))}
-      </View>
+    <Sheet
+      visible={visible}
+      onClose={onClose}
+      title={entry.name}
+      sub={`In ${[entry.meal.toLowerCase(), entry.time].filter(Boolean).join(', ')}`}
+      footer={footer}
+    >
+      <NumberRow first label="Calories" unit="cal" color={c.accent} value={texts.kcal} onChange={change('kcal')} />
+      {macroList(c).map(m => (
+        <NumberRow key={m.key} label={m.label} unit="g" color={m.color} value={texts[m.key]} onChange={change(m.key)} />
+      ))}
     </Sheet>
   );
 }
 
-const useStyles = makeStyles(() => ({
-  meta: { marginTop: 2 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md, marginTop: space.xl },
-  cell: { flexBasis: '46%', flexGrow: 1 },
-  num: { ...type.num },
-  footer: { gap: space.sm },
+const useStyles = makeStyles(c => ({
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 72, borderTopWidth: 1, borderTopColor: c.line },
+  tick: { width: 6, height: 36, borderRadius: 3 },
+  field: {
+    width: 150, minHeight: layout.field, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14,
+    borderRadius: radius.md, borderWidth: 1.5, borderColor: c.panelHiBorder, backgroundColor: c.field,
+  },
+  input: {
+    flex: 1, minWidth: 0, minHeight: 50, padding: 0, textAlign: 'right', fontFamily: font.display, fontSize: 30, color: c.text,
+    outlineStyle: 'solid', outlineWidth: 0,
+  },
 }));

@@ -74,14 +74,6 @@ export interface RecoveryLog {
   logged_at?:   string;
 }
 
-export interface XPLog {
-  id?:        string;
-  user_id:    string;
-  amount:     number;
-  source:     string;
-  created_at?: string;
-}
-
 // ─── Insert helpers ───────────────────────────────────────────────────────────
 
 export async function insertFoodLog(
@@ -150,23 +142,26 @@ export async function ensureProfile(userId: string): Promise<void> {
   if (error) throw error;
 }
 
-export async function insertWorkoutLog(
-  log: Omit<WorkoutLog, 'logged_at'>,
-): Promise<void> {
-  const row = { ...log, logged_at: new Date().toISOString() };
+export async function insertWorkoutLog(log: WorkoutLog & { logged_at: string }): Promise<void> {
   const logs = supabase.from('workout_logs');
   // A retry after a lost response updates the same draft's row, including any edits.
-  const { error } = await (log.id ? logs.upsert(row) : logs.insert(row));
+  const { error } = await (log.id ? logs.upsert(log) : logs.insert(log));
   if (error) throw error;
 }
 
-export async function insertXPLog(
-  log: Omit<XPLog, 'id' | 'created_at'>,
-): Promise<void> {
-  const { error } = await supabase
-    .from('xp_logs')
-    .insert({ ...log, created_at: new Date().toISOString() });
+/** Your clock's minutes ahead of UTC, so the database knows which day it is where you are. */
+export const utcOffset = () => -new Date().getTimezoneOffset();
+
+export type DailyGoal = 'recovery' | 'nutrition' | 'training';
+
+/**
+ * Claims a goal's 100 XP. The database pays each goal once a day, and only when
+ * something was logged for it today. Returns the XP it paid: 0 if it already had.
+ */
+export async function claimDailyGoal(goal: DailyGoal): Promise<number> {
+  const { data, error } = await supabase.rpc('claim_daily_goal', { goal, utc_offset: utcOffset() });
   if (error) throw error;
+  return Number(data ?? 0);
 }
 
 // ─── Exercise Favorites ───────────────────────────────────────────────────────
@@ -343,6 +338,17 @@ export async function saveWorkoutTemplate(
   return data as WorkoutTemplate;
 }
 
+/** Saves an edited workout: its name and its lifts, in order. When it was last done stays as it is. */
+export async function updateWorkoutTemplate(id: string, name: string, exercises: TemplateExerciseJson[]): Promise<void> {
+  const { data, error } = await supabase
+    .from('workout_templates')
+    .update({ name, exercises: exercises.map((ex, i) => ({ ...ex, sort_order: i })) })
+    .eq('id', id)
+    .select('id');
+  if (error) throw error;
+  if (!data?.length) throw new Error('This workout is no longer saved');
+}
+
 export async function updateTemplateProgress(
   templateId: string,
   updates: Array<{ exerciseId: string; prevWeight: number; prevReps: number }>,
@@ -482,23 +488,26 @@ export async function fetchWeightLogsSince(userId: string, days: number): Promis
   return (data ?? []).map(r => ({ ...r, user_id: userId, weight_lbs: Number(r.weight_lbs) }));
 }
 
+/** Oldest first. Read newest first, so the server's row limit only ever drops the oldest. */
 export async function fetchFoodLogsSince(userId: string, days: number): Promise<FoodLog[]> {
   const { data, error } = await supabase
-    .from('food_logs').select('calories, protein, carbs, fat, meal_type, logged_at')
+    .from('food_logs').select('food_name, calories, protein, carbs, fat, meal_type, logged_at')
     .eq('user_id', userId).gte('logged_at', sinceIso(days))
-    .order('logged_at', { ascending: true });
+    .order('logged_at', { ascending: false });
   if (error) throw error;
-  return (data ?? []).map(r => ({
-    ...r, user_id: userId, food_name: '',
+  return (data ?? []).reverse().map(r => ({
+    ...r, user_id: userId,
     protein: Number(r.protein), carbs: Number(r.carbs), fat: Number(r.fat),
   })) as FoodLog[];
 }
 
-export async function fetchWorkoutLogsSince(userId: string, days: number): Promise<WorkoutLog[]> {
+/** `retry` false: with no signal it fails right away, for when somebody is waiting for the answer. */
+export async function fetchWorkoutLogsSince(userId: string, days: number, { retry = true } = {}): Promise<WorkoutLog[]> {
   const { data, error } = await supabase
-    .from('workout_logs').select('workout_name, duration, sets_detail, logged_at')
+    .from('workout_logs').select('id, workout_name, duration, total_volume, sets_detail, logged_at')
     .eq('user_id', userId).gte('logged_at', sinceIso(days))
-    .order('logged_at', { ascending: true });
+    .order('logged_at', { ascending: true })
+    .retry(retry);
   if (error) throw error;
   return (data ?? []).map(r => ({ ...r, user_id: userId })) as WorkoutLog[];
 }

@@ -1,114 +1,52 @@
 /**
- * Progress: level (the orb), streaks, trends, achievements and Redy Wrapped.
+ * Progress: the body, your level and your streaks on one full screen. Scroll for
+ * Redy Wrapped, body weight, your averages and badges.
  * Data comes from the shared progress store (lib/progressData.ts).
  */
 
-import { useFocusEffect, useIsFocused } from 'expo-router';
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
-import { ActivityIndicator, RefreshControl, ScrollView, View, useWindowDimensions } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { RefreshControl, ScrollView, View } from 'react-native';
 
 import { useLogSheets } from '@/components/log/LogSheets';
-import { AchievementsSection, BadgeSheet } from '@/components/progress/Achievements';
+import { BadgeSheet, BadgesSection } from '@/components/progress/Achievements';
 import { BadgeCelebration } from '@/components/progress/BadgeCelebration';
+import { BodyPage, LevelPage } from '@/components/progress/LevelPage';
 import { TrendsSection } from '@/components/progress/Trends';
 import { WrappedEntry } from '@/components/progress/WrappedEntry';
-import { Button, Panel, SectionLabel, Txt } from '@/components/ui';
-import { Ambient } from '@/components/ui/Ambient';
-import { useTabBarSpace } from '@/components/ui/useTabBarSpace';
-import { VoltOrb } from '@/components/VoltOrb';
+import { Button, Txt } from '@/components/ui';
+import { BigName } from '@/components/ui/figures';
+import { ErrorState, LoadingState, Screen } from '@/components/ui/Screen';
 import { requireAccount } from '@/lib/accountGate';
-import { badgeCount, computeBadges, EMPTY_STATS, type BadgeState } from '@/lib/achievements';
+import { computeBadges, EMPTY_STATS, type BadgeState } from '@/lib/achievements';
 import { useAuth } from '@/lib/authContext';
-import { pillarAverages, refreshProgress, useProgress, weightSeries, type ProgressData, type Range } from '@/lib/progressData';
+import { muscleBalance, pillarAverages, refreshProgress, useProgress, weightSeries, type Range } from '@/lib/progressData';
+import { lbsToKg, weightLabel, type UnitSystem } from '@/lib/unitSystem';
 import { wrappedSeason } from '@/lib/wrapped';
-import { levelFromXP, rankForLevel } from '@/lib/xp';
 import { layout, makeStyles, space, useTheme } from '@/theme';
 
-const ORB_MAX = 220;
 const DEFAULT_KCAL = 2500;
-
-const STREAKS = [
-  { key: 'training', label: 'Training', start: 'Log a workout to start' },
-  { key: 'nutrition', label: 'Food', start: 'Log a meal to start' },
-  { key: 'recovery', label: 'Recovery', start: 'Check in to start' },
-] as const;
-
-// ─── Hero: orb + level ─────────────────────────────────────────────────────────
-
-function LevelHero({ totalXP, active, size }: { totalXP: number; active: boolean; size: number }) {
-  const s = useStyles();
-  const { level, progress, xpIn, xpNeeded } = levelFromXP(totalXP);
-  const { title } = rankForLevel(level); // the rank's emoji icon is deliberately not shown
-  const maxed = level >= 100;
-  const line = maxed
-    ? `${totalXP.toLocaleString()} XP · top level`
-    : `${xpIn.toLocaleString()} / ${xpNeeded.toLocaleString()} XP · ${(xpNeeded - xpIn).toLocaleString()} to level ${level + 1}`;
-  return (
-    <View style={s.hero}>
-      <VoltOrb
-        size={size}
-        progress={maxed ? 1 : progress}
-        active={active}
-        accessibilityLabel={maxed
-          ? `Level ${level}, the top level`
-          : `Level ${level}, ${Math.round(progress * 100)} percent of the way to level ${level + 1}`}
-      />
-      <Txt variant="label" tone="accent" style={s.heroLevel}>Level {level}</Txt>
-      <Txt variant="title">{title}</Txt>
-      <Txt variant="numSm" tone="muted" style={s.heroXp}>{line}</Txt>
-    </View>
-  );
-}
-
-// ─── Streaks ───────────────────────────────────────────────────────────────────
-
-function Streaks({ streaks }: { streaks: ProgressData['streaks'] }) {
-  const s = useStyles();
-  return (
-    <Panel style={s.streakPanel}>
-      {STREAKS.map(({ key, label, start }, i) => {
-        const days = streaks[key];
-        return (
-          <View
-            key={key}
-            style={[s.streakCell, i > 0 && s.streakDivider]}
-            accessible
-            accessibilityLabel={days > 0 ? `${label}: ${days} day streak` : `${label}: no streak. ${start}`}
-          >
-            <Txt variant="sub" tone="muted">{label}</Txt>
-            {days > 0 ? (
-              <>
-                <Txt variant="numLg">{days}</Txt>
-                <Txt variant="caption" tone="muted">day streak</Txt>
-              </>
-            ) : (
-              <Txt variant="caption" style={s.streakStart}>{start}</Txt>
-            )}
-          </View>
-        );
-      })}
-    </Panel>
-  );
-}
-
-// ─── Screen ────────────────────────────────────────────────────────────────────
+/** Empty space above the title of the badges. */
+const BADGES_TITLE = 20;
 
 export default function ProgressScreen() {
   const { c } = useTheme();
   const s = useStyles();
-  const tabBarSpace = useTabBarSpace();
-  const focused = useIsFocused();
-  const { width } = useWindowDimensions();
   const { userId } = useAuth();
   const { status, data } = useProgress();
   const { openWeight } = useLogSheets();
 
+  const [viewport, setViewport] = useState(0);
   const [range, setRange] = useState<Range>('Month');
+  const [allBadges, setAllBadges] = useState(false);
   const [sheetBadge, setSheetBadge] = useState<BadgeState | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [celebration, setCelebration] = useState<BadgeState | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+  const badgesTop = useRef(0);
+  const toBadges = useRef(false);
 
   // Reload history every time the tab comes into view.
   useFocusEffect(useCallback(() => { void refreshProgress(userId); }, [userId]));
@@ -119,79 +57,68 @@ export default function ProgressScreen() {
   }, [userId]);
 
   const weight = useMemo(() => {
-    const series = data ? weightSeries(data, range) : [];
-    const goal = data?.profile?.goal_weight ? Number(data.profile.goal_weight) : null;
-    const current = series.length
-      ? series[series.length - 1].value
-      : (data?.profile?.current_weight ? Number(data.profile.current_weight) : null);
-    return { series, goal, current };
+    const units = (data?.profile?.unit_system ?? 'imperial') as UnitSystem;
+    const inUnit = (lbs: number) => (units === 'metric' ? lbsToKg(lbs) : lbs);
+    const series = data ? weightSeries(data, range).map(p => ({ ...p, value: inUnit(p.value) })) : [];
+    const { goal_weight: goal, current_weight: now } = data?.profile ?? {};
+    return {
+      series,
+      goal: goal ? inUnit(Number(goal)) : null,
+      current: series.length ? series[series.length - 1].value : now ? inUnit(Number(now)) : null,
+      unit: weightLabel(units),
+    };
   }, [data, range]);
 
   const averages = useMemo(
     () => (data ? pillarAverages(data, range) : { recovery: null, calories: null, workouts: 0 }),
     [data, range],
   );
+  const balance = useMemo(() => (data ? muscleBalance(data) : null), [data]);
 
   const stats = data?.stats ?? EMPTY_STATS;
   const badges = useMemo(() => computeBadges(stats, data?.unlockDates ?? {}), [stats, data?.unlockDates]);
-  const { unlocked, total } = useMemo(() => badgeCount(stats), [stats]);
 
   const openBadge = useCallback((b: BadgeState) => { setSheetBadge(b); setSheetOpen(true); }, []);
   const closeBadge = useCallback(() => setSheetOpen(false), []);
   const endCelebration = useCallback(() => setCelebration(null), []);
+  const showAll = useCallback((open: boolean) => {
+    toBadges.current = true;
+    setAllBadges(open);
+  }, []);
+  // Once the list has grown or shrunk, it starts at the top of the screen
+  const onGrown = useCallback(() => {
+    if (!toBadges.current) return;
+    toBadges.current = false;
+    scroller.current?.scrollTo({ y: badgesTop.current + BADGES_TITLE, animated: true });
+  }, []);
 
-  const orbSize = Math.min(ORB_MAX, width - layout.screenPad * 2);
-  const inSeason = wrappedSeason().inSeason;
+  const { inSeason } = wrappedSeason();
 
-  const header = <Txt variant="display" accessibilityRole="header" style={s.title}>Progress</Txt>;
-  const refresh = userId
-    ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.textMuted} colors={[c.text]} progressBackgroundColor={c.panel} />
-    : undefined;
-
-  let body: ReactNode;
+  let page: ReactNode;
   if (!userId) {
-    body = (
-      <>
-        <View style={s.hero}>
-          <VoltOrb size={orbSize} progress={0} active={focused} accessibilityLabel="Level gauge, empty" />
-        </View>
-        <View style={s.stateBlock}>
-          <Txt variant="heading" style={s.centerText}>Your progress lives in your account</Txt>
-          <Txt variant="body" tone="muted" style={s.centerText}>
-            Create a free account to earn XP, keep streaks, unlock badges and see your trends.
-          </Txt>
-          <Button label="Create a free account" onPress={() => requireAccount(userId, 'profile')} style={s.stateBtn} />
-        </View>
-      </>
+    page = (
+      <BodyPage height={viewport}>
+        <BigName size={64} line={0.86} end="add up">Watch it</BigName>
+        <Txt tone="soft" style={s.guestText}>
+          Create a free account to earn XP, keep streaks, unlock badges and see your trends.
+        </Txt>
+        <Button label="Create a free account" onPress={() => requireAccount(userId, 'profile')} />
+      </BodyPage>
     );
-  } else if (!data && status === 'error') {
-    body = (
-      <View style={s.stateBlock}>
-        <Txt variant="heading" style={s.centerText}>Couldn’t load your progress</Txt>
-        <Txt variant="body" tone="muted" style={s.centerText}>Check your connection, then try again.</Txt>
-        <Button label="Try again" icon="refresh" onPress={() => { void refreshProgress(userId); }} style={s.stateBtn} />
-      </View>
-    );
-  } else if (!data) {
-    body = (
-      <View style={s.loading} accessible accessibilityRole="progressbar" accessibilityLabel="Loading your progress">
-        <ActivityIndicator color={c.textMuted} />
-        <Txt variant="sub" tone="muted">Loading your progress</Txt>
-      </View>
+  } else if (!data || !balance) {
+    page = (
+      <BodyPage height={viewport}>
+        {status === 'error'
+          ? <ErrorState title="Couldn’t load your progress" onRetry={() => { void refreshProgress(userId); }} />
+          : <LoadingState label="Loading your progress" />}
+      </BodyPage>
     );
   } else {
-    body = (
+    page = (
       <>
-        <LevelHero totalXP={data.totalXP} active={focused} size={orbSize} />
-
-        <View style={s.section}>
-          <SectionLabel style={s.sectionLabel}>Streaks</SectionLabel>
-          <Streaks streaks={data.streaks} />
-        </View>
-
-        {inSeason && <View style={s.section}><WrappedEntry /></View>}
-
-        <View style={s.section}>
+        <LevelPage data={data} balance={balance} height={viewport} />
+        <View style={s.details}>
+          {inSeason && <WrappedEntry />}
           <TrendsSection
             range={range}
             onRange={setRange}
@@ -201,72 +128,48 @@ export default function ProgressScreen() {
             onLogWeight={openWeight}
           />
         </View>
-
-        <View style={s.section}>
-          <AchievementsSection badges={badges} stats={stats} unlocked={unlocked} total={total} onOpen={openBadge} />
+        <View style={s.details} onLayout={e => { badgesTop.current = e.nativeEvent.layout.y; }}>
+          <BadgesSection badges={badges} stats={stats} open={allBadges} onOpenAll={showAll} onBadge={openBadge} />
+          {!inSeason && <View style={{ marginTop: 22 }}><WrappedEntry /></View>}
+          {__DEV__ && (
+            <Button
+              label="Preview badge unlock"
+              icon="construct-outline"
+              variant="outline"
+              size="md"
+              haptic="select"
+              onPress={() => setCelebration(badges.find(b => b.unlocked) ?? badges[0])}
+              style={s.devBtn}
+            />
+          )}
         </View>
-
-        {!inSeason && <View style={s.section}><WrappedEntry /></View>}
-
-        {__DEV__ && (
-          <Button
-            label="Preview badge unlock"
-            icon="construct-outline"
-            variant="outline"
-            size="md"
-            haptic="select"
-            onPress={() => {
-              const demo = badges.find(b => b.unlocked) ?? badges[0];
-              if (demo) setCelebration(demo);
-            }}
-            style={s.devBtn}
-          />
-        )}
       </>
     );
   }
 
   return (
-    <SafeAreaView style={s.root} edges={['top']}>
-      <Ambient />
+    <Screen>
       <ScrollView
-        contentContainerStyle={[s.content, { paddingBottom: space.xxxl + tabBarSpace }]}
+        ref={scroller}
+        onLayout={e => setViewport(e.nativeEvent.layout.height)}
+        onContentSizeChange={onGrown}
         showsVerticalScrollIndicator={false}
-        refreshControl={refresh}
+        contentContainerStyle={{ paddingBottom: space.xl }}
+        refreshControl={userId
+          ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.textMuted} colors={[c.text]} progressBackgroundColor={c.panel} />
+          : undefined}
       >
-        {header}
-        {body}
+        {page}
       </ScrollView>
 
-      <BadgeSheet badge={sheetBadge} visible={sheetOpen} stats={stats} onClose={closeBadge} />
-      {celebration && <BadgeCelebration badge={celebration} onDone={endCelebration} />}
-    </SafeAreaView>
+      <BadgeSheet badge={sheetBadge} badges={badges} visible={sheetOpen} stats={stats} onClose={closeBadge} />
+      {celebration && <BadgeCelebration badge={celebration} badges={badges} onDone={endCelebration} />}
+    </Screen>
   );
 }
 
-// ─── Styles ────────────────────────────────────────────────────────────────────
-
-const useStyles = makeStyles(c => ({
-  root: { flex: 1, backgroundColor: c.bg },
-  content: { paddingHorizontal: layout.screenPad, paddingBottom: space.xxxl, flexGrow: 1 },
-  title: { paddingTop: space.sm, paddingBottom: space.xs },
-
-  hero: { alignItems: 'center', marginTop: space.xs },
-  heroLevel: { marginTop: space.sm },
-  heroXp: { marginTop: 2, textAlign: 'center' },
-
-  section: { marginTop: space.xxl },
-  sectionLabel: { marginBottom: space.md },
-
-  streakPanel: { flexDirection: 'row', padding: 0 },
-  streakCell: { flex: 1, padding: space.lg, gap: 2 },
-  streakDivider: { borderLeftWidth: 1, borderLeftColor: c.line },
-  streakStart: { marginTop: space.xs },
-
-  stateBlock: { alignItems: 'center', gap: space.sm, marginTop: space.xl, paddingHorizontal: space.sm },
-  stateBtn: { alignSelf: 'stretch', marginTop: space.lg },
-  centerText: { textAlign: 'center' },
-  loading: { flex: 1, minHeight: 320, alignItems: 'center', justifyContent: 'center', gap: space.md },
-
+const useStyles = makeStyles(() => ({
+  details: { paddingHorizontal: layout.screenPad, paddingTop: space.xs },
+  guestText: { marginTop: 12, marginBottom: 18 },
   devBtn: { alignSelf: 'center', marginTop: space.xxl },
 }));

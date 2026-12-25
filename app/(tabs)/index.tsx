@@ -1,53 +1,51 @@
 /**
- * Today: the three scores at a glance, one-tap logging for food, a workout and
- * sleep, the suggested workout, fuel, what moved the recovery score and body weight.
+ * Today: your level, stories, three numbers at a glance and your next workout on
+ * one full screen. Scroll for food, what is behind your recovery score, body
+ * weight and the daily goals.
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Circle } from 'react-native-svg';
+import { useCallback, useMemo, useState } from 'react';
+import { ActivityIndicator, ScrollView, useWindowDimensions, View } from 'react-native';
 
-import { DONE_BAR_ID, KeyboardDoneBar } from '@/components/KeyboardDoneBar';
 import { useLogSheets } from '@/components/log/LogSheets';
 import { useWorkoutLauncher } from '@/components/log/useWorkoutLauncher';
-import { SaveToast, type ToastStatus } from '@/components/SaveToast';
 import { AccountSheet } from '@/components/today/AccountSheet';
-import { LevelUpOverlay, type LevelUpInfo } from '@/components/today/LevelUpOverlay';
-import { StepsRow } from '@/components/today/StepsRow';
+import { LevelUpOverlay } from '@/components/today/LevelUpOverlay';
+import { StoriesRow } from '@/components/today/StoriesRow';
+import { BodyWeight, DailyGoals, FoodToday, sleepText, WhyRecovery } from '@/components/today/TodayDetails';
+import { GlanceRow, TodayHeader, type Glance } from '@/components/today/TodayTop';
 import { WorkoutPickerSheet } from '@/components/today/WorkoutPickerSheet';
-import { Button, Meter, Panel, PressableScale, SectionLabel, Txt, type IconName, type Tone } from '@/components/ui';
-import { Ambient } from '@/components/ui/Ambient';
-import { GlassFill } from '@/components/ui/Glass';
-import { useTabBarSpace } from '@/components/ui/useTabBarSpace';
+import { relativeDate } from '@/components/train/format';
+import { Button, Panel, Txt } from '@/components/ui';
+import { statusColor } from '@/components/ui/figures';
+import { Screen } from '@/components/ui/Screen';
+import { CARD_FILL, CARD_PAD, CardActions, CardArt, CardBody, CardChip, CardWords, liftCount, planLine } from '@/components/WorkoutCard';
 import { requireAccount } from '@/lib/accountGate';
 import { useAuth } from '@/lib/authContext';
-import {
-  fetchLatestRecoveryLog,
-  fetchProfile,
-  fetchTodayFoodLogs,
-  fetchTotalXP,
-  insertXPLog,
-  logWeight,
-  upsertProfile,
-  type RecoveryLog,
-} from '@/lib/database';
+import { refreshCircle } from '@/lib/circle';
+import { claimDailyGoal, fetchWorkoutTemplates, type DailyGoal, type WorkoutLog, type WorkoutTemplateWithExercises } from '@/lib/database';
 import { claimRecentLinkUpXP } from '@/lib/linkUp';
+import { workoutLook } from '@/lib/muscles';
 import { DEFAULT_TARGETS } from '@/lib/nutritionTargets';
-import { refreshProgress, useProgress } from '@/lib/progressData';
-import { suggestKit } from '@/lib/suggestWorkout';
-import { emitUIEvent } from '@/lib/uiEvents';
-import { kgToLbs, lbsToKg, weightLabel, type UnitSystem } from '@/lib/unitSystem';
+import { buildPlans, type Plan } from '@/lib/plans';
+import { dayKey, refreshProgress, useProgress } from '@/lib/progressData';
+import { lbsToKg, weightLabel, type UnitSystem } from '@/lib/unitSystem';
 import { useWorkout } from '@/lib/workoutContext';
-import { levelFromXP, rankForLevel } from '@/lib/xp';
-import { font, haptic, layout, makeStyles, minHit, radius, space, useTheme } from '@/theme';
+import { levelFromXP } from '@/lib/xp';
+import { haptic, layout, makeStyles, space, useTheme } from '@/theme';
 
-const TRAINING_SETS_TARGET = 20; // sets per day that fills the Training meter
-const GOAL_SOURCES = ['recovery', 'nutrition', 'training'] as const;
-const GOAL_LABELS = ['Recovery', 'Food', 'Training'] as const;
+const TRAINING_SETS_TARGET = 20; // sets per day that fill the training goal
+/** `opens`: where a goal takes you while nothing is logged for it today. */
+const GOALS = [
+  { goal: 'recovery', label: 'Recovery', opens: 'Opens the check-in' },
+  { goal: 'nutrition', label: 'Food', opens: 'Opens Food' },
+  { goal: 'training', label: 'Training', opens: 'Opens Train' },
+] as const satisfies readonly { goal: DailyGoal; label: string; opens: string }[];
+const WEEK_MS = 7 * 86_400_000;
+/** The card never gets shorter than this: on a small phone the page scrolls instead. */
+const CARD_MIN_HEIGHT = 430;
 
 /** Storage key for today's completed goals: one per user per local calendar day. */
 function goalsKey(uid: string): string {
@@ -55,562 +53,269 @@ function goalsKey(uid: string): string {
   return `redy_goals_${uid}_${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 }
 
-// ─── Level ring ────────────────────────────────────────────────────────────────
-
-const RING = 20;
-const RING_STROKE = 3;
-const RING_R = (RING - RING_STROKE) / 2;
-const RING_LEN = 2 * Math.PI * RING_R;
-
-/** Small ring in the header chip: how far through the current level you are. */
-function LevelRing({ progress }: { progress: number }) {
-  const { c } = useTheme();
-  const p = Math.min(Math.max(progress || 0, 0), 1);
-  return (
-    <Svg width={RING} height={RING}>
-      <Circle cx={RING / 2} cy={RING / 2} r={RING_R} stroke={c.meterOff} strokeWidth={RING_STROKE} fill="none" />
-      <Circle
-        cx={RING / 2} cy={RING / 2} r={RING_R}
-        stroke={c.meterOn} strokeWidth={RING_STROKE} fill="none" strokeLinecap="round"
-        strokeDasharray={`${RING_LEN * p} ${RING_LEN}`}
-        transform={`rotate(-90 ${RING / 2} ${RING / 2})`}
-      />
-    </Svg>
-  );
+/** Workouts in the last seven days, the way Friends counts them. */
+function doneThisWeek(workouts: readonly WorkoutLog[]): number {
+  const from = Date.now() - WEEK_MS;
+  return workouts.filter(w => w.logged_at && Date.parse(w.logged_at) > from).length;
 }
 
-// ─── Score row ─────────────────────────────────────────────────────────────────
+// ─── The next workout ──────────────────────────────────────────────────────────
 
-function ScoreRow({
-  icon, label, sub, value, unit, pct, onPress, hint, divider = true,
-}: {
-  icon: IconName; label: string; sub: string; value: string; unit?: string;
-  pct: number; onPress: () => void; hint: string; divider?: boolean;
-}) {
+/** Fills what is left of the first screen. With no plan yet it holds the place, unlit. */
+function NextWorkout({ plan, chip, week, onSwap }: { plan: Plan | null; chip: string; week: number; onSwap: () => void }) {
   const { c } = useTheme();
+  const s = useStyles();
+  const cardWidth = useWindowDimensions().width - layout.dockPad * 2;
+  const [height, setHeight] = useState(0);
+  const { userId } = useAuth();
+  const { isActive, workoutName, exercises, startedAt } = useWorkout();
+  const launcher = useWorkoutLauncher();
+
+  const running = isActive ? { title: workoutName || 'Your workout', look: workoutLook(workoutName, exercises) } : null;
+  const look = running?.look ?? plan?.look ?? null;
+  const title = running?.title ?? plan?.name ?? '';
+  const started = startedAt ? new Date(startedAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '';
+  const start = () => {
+    if (running) launcher.resume();
+    else if (plan?.source.kind === 'mine') launcher.startTemplate(plan.source.template);
+    else if (plan?.source.kind === 'kit') launcher.startKit(plan.source.kit);
+  };
+
   return (
-    <PressableScale
-      onPress={onPress}
-      haptic="select"
-      accessibilityLabel={`${label}: ${value}${unit ? ` ${unit}` : ''}. ${sub}.`}
-      accessibilityHint={hint}
-      style={{ paddingVertical: space.md + 2, gap: space.sm, borderBottomWidth: divider ? 1 : 0, borderBottomColor: c.line }}
-    >
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-        <Ionicons name={icon} size={22} color={c.accentFg} style={{ width: 24 }} />
-        <View style={{ flex: 1 }}>
-          <Txt variant="bodyStrong">{label}</Txt>
-          <Txt variant="caption" tone="muted" numberOfLines={1}>{sub}</Txt>
+    <View style={s.card} onLayout={e => setHeight(e.nativeEvent.layout.height)}>
+      <CardArt radius={30}>
+        {look && height > 0 && <CardBody look={look} title={title} width={cardWidth} height={height} />}
+      </CardArt>
+      <View pointerEvents="none" style={s.cardTop}>
+        {!!title && <CardChip>{running ? 'In progress' : chip}</CardChip>}
+        {!running && week > 0 && <CardChip quiet>{`${week} this week`}</CardChip>}
+      </View>
+      {title ? (
+        <View style={s.cardBody}>
+          <CardWords
+            title={title}
+            line={running ? `${liftCount(exercises.length)} so far. Started at ${started}.` : planLine(plan!)}
+            plan={running ? undefined : plan!}
+            width={cardWidth - CARD_PAD * 2}
+          />
+          <CardActions
+            left={{ icon: 'swap-horizontal-outline', label: 'Swap', onPress: onSwap, accessibilityLabel: 'Swap the workout' }}
+            main={{ label: running ? 'Resume' : 'Start', onPress: start, accessibilityLabel: running ? `Resume ${title}` : `Start ${title}` }}
+            onInvite={() => { if (requireAccount(userId, 'social')) { haptic('medium'); router.push('/partner'); } }}
+          />
         </View>
-        <Txt variant="num">
-          {value}{!!unit && <Txt variant="caption" tone="muted"> {unit}</Txt>}
-        </Txt>
-        <Ionicons name="chevron-forward" size={16} color={c.textMuted} />
-      </View>
-      <View style={{ marginLeft: 24 + space.md, marginRight: 16 + space.md }}>
-        <Meter value={pct} />
-      </View>
-    </PressableScale>
-  );
-}
-
-// ─── What moved the recovery score ─────────────────────────────────────────────
-
-type Impact = 'up' | 'flat' | 'down';
-const IMPACT: Record<Impact, { icon: IconName; tone: Tone }> = {
-  up: { icon: 'arrow-up', tone: 'accent' },
-  flat: { icon: 'remove', tone: 'muted' },
-  down: { icon: 'arrow-down', tone: 'warn' },
-};
-
-function FactorRow({ icon, label, value, note, impact }: {
-  icon: IconName; label: string; value: string; note: string; impact: Impact;
-}) {
-  const { c } = useTheme();
-  const { icon: arrow, tone } = IMPACT[impact];
-  const toneHex = tone === 'accent' ? c.accentFg : tone === 'warn' ? c.warn : c.textMuted;
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md, borderBottomWidth: 1, borderBottomColor: c.line }}>
-      <Ionicons name={icon} size={22} color={c.accentFg} style={{ width: 24 }} />
-      <View style={{ flex: 1 }}>
-        <Txt variant="bodyStrong">{label}</Txt>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-          <Ionicons name={arrow} size={13} color={toneHex} />
-          <Txt variant="caption" tone={tone}>{note}</Txt>
-        </View>
-      </View>
-      <Txt variant="num">{value}</Txt>
+      ) : <ActivityIndicator color={c.textMuted} style={{ marginBottom: 200 }} />}
     </View>
-  );
-}
-
-function ScoreFactors({ latestRecovery, proteinToday, proteinTarget }: {
-  latestRecovery: RecoveryLog | null; proteinToday: number; proteinTarget: number;
-}) {
-  const sleep = latestRecovery?.sleep_hours ?? null;
-  const sleepText = sleep === null ? '—' : `${Math.floor(sleep)}h${sleep % 1 ? ` ${Math.round((sleep % 1) * 60)}m` : ''}`;
-  const proteinPct = proteinTarget > 0 ? proteinToday / proteinTarget : 0;
-
-  const sleepNote: { note: string; impact: Impact } =
-    sleep === null ? { note: 'Log it in your daily check-in', impact: 'flat' }
-    : sleep >= 8 ? { note: 'Helped your score', impact: 'up' }
-    : sleep >= 7 ? { note: 'Close to the 8 h mark', impact: 'flat' }
-    : { note: 'Lowered your score', impact: 'down' };
-
-  const proteinNote: { note: string; impact: Impact } =
-    proteinPct >= 1 ? { note: 'Target hit', impact: 'up' }
-    : proteinPct >= 0.8 ? { note: 'Almost on target', impact: 'flat' }
-    : { note: proteinToday === 0 ? 'Log your meals' : 'Room to improve', impact: 'down' };
-
-  return (
-    <Panel style={{ paddingVertical: space.sm }}>
-      <SectionLabel style={{ marginTop: space.sm }}>Behind your recovery score</SectionLabel>
-      <FactorRow icon="moon-outline" label="Sleep" value={sleepText} {...sleepNote} />
-      <FactorRow icon="nutrition-outline" label="Protein" value={`${proteinToday} / ${proteinTarget} g`} {...proteinNote} />
-      <StepsRow />
-    </Panel>
   );
 }
 
 // ─── Today ─────────────────────────────────────────────────────────────────────
 
 export default function TodayScreen() {
-  const { userId, session } = useAuth();
+  const { userId } = useAuth();
   const { c } = useTheme();
   const s = useStyles();
-  const tabBarSpace = useTabBarSpace();
   const uid = userId ?? '';
-  const { isActive } = useWorkout();
-  const { openCheckIn } = useLogSheets();
-  const launcher = useWorkoutLauncher();
+  const { openCheckIn, openWeight } = useLogSheets();
+  const { data: progress, status } = useProgress();
 
-  const [unitSystem, setUnitSystem] = useState<UnitSystem>('imperial');
-  const [currentWeight, setCurrentWeight] = useState('');
-  const [goalWeight, setGoalWeight] = useState('');
-  const [totalXP, setTotalXP] = useState(0);
+  const [viewport, setViewport] = useState(0);
+  const [templates, setTemplates] = useState<WorkoutTemplateWithExercises[] | null>(null);
+  /** XP just claimed, until the history on screen has been loaded again. */
+  const [earned, setEarned] = useState({ uid, total: 0 });
   const [goalDone, setGoalDone] = useState([false, false, false]);
-  const [levelUp, setLevelUp] = useState<LevelUpInfo | null>(null);
-  const [recoveryScore, setRecoveryScore] = useState<number | null>(null);
-  const [kcalToday, setKcalToday] = useState<number | null>(null);
-  const [weightStatus, setWeightStatus] = useState<ToastStatus>(null);
+  /** The goal being claimed. One at a time, so the XP on screen adds up. */
+  const [claiming, setClaiming] = useState<number | null>(null);
+  const [claimFailed, setClaimFailed] = useState(false);
+  const [levelUp, setLevelUp] = useState<{ level: number; totalXP: number } | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  /** The workout picked in Swap, in place of the one that is up next. */
+  const [pickedId, setPickedId] = useState<string | null>(null);
 
-  // Shared history: targets, today's sets and macros, latest check-in
-  const { data: progress, status } = useProgress();
-  const targets = progress?.targets ?? DEFAULT_TARGETS;
-  const setsToday = progress?.today.sets ?? 0;
-
-  // Today's suggested workout, from real history
-  const suggestion = useMemo(() => suggestKit(progress?.workouts ?? []), [progress?.workouts]);
-
-  const dateLabel = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
-  const level = levelFromXP(totalXP);
-  const rank = rankForLevel(level.level);
-  const initial = session?.user?.email?.[0]?.toUpperCase() ?? '';
-
-  // ── Restore today's completed goals (so XP can't be claimed twice) ─────────
+  // ── Load whenever the screen comes into view ───────────────────────────────
   useFocusEffect(useCallback(() => {
-    if (!uid) return;
-    AsyncStorage.getItem(goalsKey(uid))
-      .then(raw => setGoalDone(raw ? JSON.parse(raw) : [false, false, false]))
-      .catch(() => {});
-  }, [uid]));
-
-  // ── Load live data whenever the screen comes into view ─────────────────────
-  const weightsLoaded = useRef(false);
-  useFocusEffect(useCallback(() => {
-    if (!uid) return;
-    void refreshProgress(uid);
-    // Link Up rewards that unlocked after you left (for example a partner PR'd later)
-    claimRecentLinkUpXP().then(got => {
-      if (got > 0) { setTotalXP(prev => prev + got); void refreshProgress(uid); }
-    });
+    if (!uid) { setTemplates([]); return; }
     let cancelled = false;
-    (async () => {
-      try {
-        const [profile, recovery, xp, foodLogs] = await Promise.all([
-          fetchProfile(uid),
-          fetchLatestRecoveryLog(uid),
-          fetchTotalXP(uid),
-          fetchTodayFoodLogs(uid),
-        ]);
-        if (cancelled) return;
-        const sys = (profile?.unit_system ?? 'imperial') as UnitSystem;
-        if (profile?.unit_system) setUnitSystem(sys);
-        // Only fill the weight fields on first load so a refresh never overwrites typing
-        if (!weightsLoaded.current) {
-          if (profile?.current_weight) setCurrentWeight(String(sys === 'metric' ? lbsToKg(profile.current_weight) : profile.current_weight));
-          if (profile?.goal_weight) setGoalWeight(String(sys === 'metric' ? lbsToKg(profile.goal_weight) : profile.goal_weight));
-          weightsLoaded.current = true;
-        }
-        if (recovery) setRecoveryScore(recovery.score);
-        setTotalXP(prev => Math.max(prev, xp));
-        setKcalToday(foodLogs.length > 0 ? foodLogs.reduce((sum, f) => sum + f.calories, 0) : null);
-      } catch { /* network error: keep what is on screen */ }
-    })();
+    void refreshProgress(uid);
+    void refreshCircle(uid);
+    fetchWorkoutTemplates(uid)
+      .then(list => { if (!cancelled) setTemplates(list); })
+      .catch(() => { if (!cancelled) setTemplates(list => list ?? []); });
+    // Today's completed goals, so XP can't be claimed twice
+    AsyncStorage.getItem(goalsKey(uid))
+      .then(raw => { if (!cancelled) setGoalDone(raw ? JSON.parse(raw) : [false, false, false]); })
+      .catch(() => {});
+    // Link Up rewards that unlocked after you left (for example a partner hit a record later)
+    void claimRecentLinkUpXP(uid).then(got => { if (got > 0) void refreshProgress(uid); });
     return () => { cancelled = true; };
   }, [uid]));
 
-  // ── Actions ────────────────────────────────────────────────────────────────
-  const logFood = useCallback(() => {
-    router.navigate('/food');
-    // Food logging lives on the Food tab: go there and open its search
-    setTimeout(() => emitUIEvent('food:search'), 400);
-  }, []);
+  // ── What the numbers say ───────────────────────────────────────────────────
+  const targets = progress?.targets ?? DEFAULT_TARGETS;
+  const today = progress?.today;
+  const food = { kcal: today?.kcal ?? 0, protein: today?.protein ?? 0, carbs: today?.carbs ?? 0, fat: today?.fat ?? 0 };
+  const sets = today?.sets ?? 0;
+  const latest = today?.latestRecovery ?? null;
+  const totalXP = Math.max(progress?.totalXP ?? 0, earned.uid === uid ? earned.total : 0);
+  const level = levelFromXP(totalXP);
 
-  const logWorkout = useCallback(() => {
-    if (isActive) launcher.resume();
-    else setPickerOpen(true);
-  }, [isActive, launcher]);
+  const units = (progress?.profile?.unit_system ?? 'imperial') as UnitSystem;
+  const unit = weightLabel(units);
+  const inUnit = (lbs: number | null | undefined) => (lbs ? (units === 'metric' ? lbsToKg(Number(lbs)) : Number(lbs)) : null);
+  const weight = inUnit(progress?.profile?.current_weight);
+  const goalWeight = inUnit(progress?.profile?.goal_weight);
 
-  const claimGoal = useCallback((idx: number) => {
+  const ready = !uid || (!!progress && templates !== null);
+  const plans = useMemo(() => buildPlans(templates ?? [], progress?.workouts ?? []), [templates, progress?.workouts]);
+  const picked = [...plans.mine, ...plans.kits].find(p => p.id === pickedId);
+  const plan = picked ?? plans.next;
+  const weekCount = useMemo(() => doneThisWeek(progress?.workouts ?? []), [progress?.workouts]);
+  const firstDay = ready && !progress?.workouts.length && !progress?.foods.length && !progress?.recoveries.length;
+
+  const left = targets.kcal - food.kcal;
+  const glance: [Glance, Glance, Glance] = firstDay ? [
+    {
+      value: '0', unit: 'sets', lines: [{ text: 'Logged today' }],
+      onPress: () => router.navigate('/train'), accessibilityLabel: 'No sets logged today', accessibilityHint: 'Opens Train',
+    },
+    {
+      value: targets.kcal.toLocaleString(), lines: [{ text: 'Calories to eat' }],
+      onPress: () => router.navigate('/food'), accessibilityLabel: `${targets.kcal} calories to eat today`, accessibilityHint: 'Opens Food',
+    },
+    {
+      value: weight === null ? '–' : String(weight), unit: weight === null ? undefined : unit,
+      lines: [{ text: goalWeight === null ? 'Your weight' : `Goal ${goalWeight}` }],
+      onPress: openWeight, accessibilityLabel: weight === null ? 'Add your weight' : `${weight} ${unit}`, accessibilityHint: 'Opens the weight log',
+    },
+  ] : [
+    {
+      value: latest ? String(latest.score) : '–', unit: latest ? '/ 10' : undefined,
+      color: latest ? statusColor(c, latest.score / 10) : undefined,
+      lines: [
+        { text: 'Recovery' },
+        { text: !latest ? 'Check in'
+          : dayKey(latest.logged_at ?? '') === dayKey(new Date()) ? `Slept ${sleepText(latest.sleep_hours)}`
+          : relativeDate(latest.logged_at ?? '') },
+      ],
+      onPress: openCheckIn, accessibilityLabel: latest ? `Recovery ${latest.score} of 10` : 'Recovery, not checked in yet', accessibilityHint: 'Opens the check-in',
+    },
+    {
+      value: progress ? food.kcal.toLocaleString() : '–',
+      lines: [left < 0 ? { text: `${(-left).toLocaleString()} cal over`, color: c.danger } : { text: `${left.toLocaleString()} cal left` }],
+      onPress: () => router.navigate('/food'), accessibilityLabel: `${food.kcal} of ${targets.kcal} calories`, accessibilityHint: 'Opens Food',
+    },
+    {
+      value: progress ? String(sets) : '–', unit: `of ${TRAINING_SETS_TARGET}`, lines: [{ text: 'Sets today' }],
+      onPress: () => router.navigate('/train'), accessibilityLabel: `${sets} of ${TRAINING_SETS_TARGET} sets today`, accessibilityHint: 'Opens Train',
+    },
+  ];
+
+  // ── Daily goals ────────────────────────────────────────────────────────────
+  const isToday = (row: { logged_at?: string }) => dayKey(row.logged_at ?? '') === dayKey(new Date());
+  const goalLogged = [progress?.recoveries, progress?.foods, progress?.workouts].map(rows => !!rows?.some(isToday));
+  const openGoalLog = [openCheckIn, () => router.navigate('/food'), () => router.navigate('/train')];
+
+  const claimGoal = async (idx: number) => {
     if (!requireAccount(uid, 'goal')) return;
-    if (goalDone[idx]) return; // already claimed today
-    haptic('success');
-    const newXP = totalXP + 100;
-    const newLevel = levelFromXP(newXP).level;
-
-    setGoalDone(prev => {
-      const next = [...prev]; next[idx] = true;
-      if (uid) AsyncStorage.setItem(goalsKey(uid), JSON.stringify(next)).catch(() => {});
-      return next;
-    });
-    setTotalXP(newXP);
-    if (newLevel > levelFromXP(totalXP).level) setLevelUp({ level: newLevel, rank: rankForLevel(newLevel).title });
-
-    // Persist XP in the background
-    if (uid) insertXPLog({ user_id: uid, amount: 100, source: `goal_${GOAL_SOURCES[idx]}` }).catch(() => {});
-  }, [totalXP, uid, goalDone]);
-
-  const saveWeight = useCallback(async (field: 'current' | 'goal') => {
-    const num = parseFloat(field === 'current' ? currentWeight : goalWeight);
-    if (isNaN(num) || num <= 0 || !uid) return;
-    const lbs = unitSystem === 'metric' ? kgToLbs(num) : num;
-    setWeightStatus('saving');
+    setClaimFailed(false);
+    if (progress && !goalLogged[idx]) { openGoalLog[idx](); return; }
+    setClaiming(idx);
     try {
-      if (field === 'current') await logWeight(uid, lbs);
-      else await upsertProfile({ id: uid, goal_weight: lbs });
-      void refreshProgress(uid);
-      setWeightStatus('saved');
+      const total = totalXP + await claimDailyGoal(GOALS[idx].goal);
+      haptic('success');
+      const next = goalDone.map((done, i) => done || i === idx);
+      setGoalDone(next);
+      AsyncStorage.setItem(goalsKey(uid), JSON.stringify(next)).catch(() => {});
+      setEarned({ uid, total });
+      const reached = levelFromXP(total).level;
+      if (reached > level.level) setLevelUp({ level: reached, totalXP: total });
     } catch {
-      setWeightStatus('error');
+      haptic('warning');
+      setClaimFailed(true);
     } finally {
-      setTimeout(() => setWeightStatus(null), 2000);
+      setClaiming(null);
     }
-  }, [currentWeight, goalWeight, unitSystem, uid]);
+    void refreshProgress(uid);
+  };
 
   const dismissLevelUp = useCallback(() => setLevelUp(null), []);
 
-  // ── Derived display values ─────────────────────────────────────────────────
-  const recoverySub =
-    recoveryScore === null ? 'Do your daily check-in'
-    : recoveryScore >= 8 ? 'Excellent, ready for a hard session'
-    : recoveryScore >= 6 ? 'Good, ready to train'
-    : 'Low, consider a lighter day';
-  const foodSub = kcalToday === null
-    ? 'Log your meals today'
-    : `${Math.round(kcalToday / targets.kcal * 100)}% of your ${targets.kcal.toLocaleString()} cal target`;
-  const trainSub = setsToday > 0 ? `${setsToday} set${setsToday === 1 ? '' : 's'} logged today` : 'Start a workout to track';
-
-  const kit = suggestion.kit;
-  const todayKcal = progress?.today.kcal ?? 0;
-  const macros = [
-    { label: 'Protein', value: progress?.today.protein ?? 0, target: targets.protein },
-    { label: 'Carbs', value: progress?.today.carbs ?? 0, target: targets.carbs },
-    { label: 'Fat', value: progress?.today.fat ?? 0, target: targets.fat },
-  ];
-
   return (
-    <View style={s.root}>
-      <Ambient />
-      <KeyboardDoneBar />
-      <WorkoutPickerSheet visible={pickerOpen} onClose={() => setPickerOpen(false)} suggested={kit} />
-      <AccountSheet visible={accountOpen} onClose={() => setAccountOpen(false)} />
-
-      <SafeAreaView style={s.safe} edges={['top', 'left', 'right']}>
-        {/* ── Header ──────────────────────────────────────────────────────── */}
-        <View style={s.header}>
-          <View style={{ flex: 1 }}>
-            <SectionLabel>{dateLabel}</SectionLabel>
-            <Txt variant="display" accessibilityRole="header">Today</Txt>
-          </View>
-          <PressableScale
-            onPress={() => router.navigate('/progress')}
-            haptic="select"
-            accessibilityLabel={`Level ${level.level}, ${rank.title}. ${Math.round(level.progress * 100)}% to the next level.`}
-            accessibilityHint="Opens Progress"
-            style={s.levelChip}
-          >
-            <LevelRing progress={level.progress} />
-            <Txt variant="subStrong" maxFontSizeMultiplier={1.3}>Level {level.level}</Txt>
-          </PressableScale>
-          <PressableScale
-            onPress={() => { if (requireAccount(uid, 'profile')) setAccountOpen(true); }}
-            haptic="light"
-            accessibilityLabel="Account"
-            style={s.avatar}
-          >
-            {initial
-              ? <Txt variant="subStrong">{initial}</Txt>
-              : <Ionicons name="person-outline" size={20} color={c.text} />}
-          </PressableScale>
-        </View>
-
-        <ScrollView
-          style={s.safe}
-          contentContainerStyle={[s.content, { paddingBottom: space.xxxl + tabBarSpace }]}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-        >
-          {status === 'error' && !progress && (
-            <Panel style={{ gap: space.md }}>
+    <Screen>
+      <ScrollView
+        onLayout={e => setViewport(e.nativeEvent.layout.height)}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: space.xl }}
+      >
+        <View style={{ minHeight: viewport }}>
+          <TodayHeader
+            level={level.level}
+            progress={level.progress}
+            xpLeft={level.xpNeeded - level.xpIn}
+            totalXP={totalXP}
+            onAccount={() => { if (requireAccount(uid, 'profile')) setAccountOpen(true); }}
+          />
+          <StoriesRow uid={uid} name={progress?.profile?.username || 'You'} workouts={progress?.workouts ?? []} />
+          <GlanceRow items={glance} />
+          {status === 'error' && !progress ? (
+            <Panel style={{ gap: space.md, marginHorizontal: layout.dockPad }}>
               <Txt variant="bodyStrong">Couldn&apos;t load your day</Txt>
               <Txt variant="sub" tone="muted">Check your connection, then try again.</Txt>
               <Button label="Try again" variant="secondary" size="md" icon="refresh" onPress={() => { void refreshProgress(uid); }} />
             </Panel>
+          ) : (
+            <NextWorkout
+              plan={ready ? plan : null}
+              chip={firstDay && !picked ? 'Start here' : 'Your next workout'}
+              week={weekCount}
+              onSwap={() => setPickerOpen(true)}
+            />
           )}
+        </View>
 
-          {/* ── The three scores ──────────────────────────────────────────── */}
-          <Panel style={{ paddingVertical: space.xs }}>
-            <ScoreRow
-              icon="moon-outline" label="Recovery" sub={recoverySub}
-              value={recoveryScore !== null ? String(recoveryScore) : '—'} unit={recoveryScore !== null ? '/ 10' : undefined}
-              pct={recoveryScore !== null ? recoveryScore / 10 : 0}
-              hint="Opens the daily check-in" onPress={openCheckIn}
-            />
-            <ScoreRow
-              icon="restaurant-outline" label="Food" sub={foodSub}
-              value={kcalToday !== null ? kcalToday.toLocaleString() : '—'} unit={`/ ${targets.kcal.toLocaleString()} cal`}
-              pct={kcalToday !== null ? kcalToday / targets.kcal : 0}
-              hint="Opens Food" onPress={() => router.navigate('/food')}
-            />
-            <ScoreRow
-              icon="barbell-outline" label="Training" sub={trainSub}
-              value={setsToday > 0 ? String(setsToday) : '—'} unit={`/ ${TRAINING_SETS_TARGET} sets`}
-              pct={setsToday / TRAINING_SETS_TARGET}
-              hint="Opens Train" onPress={() => router.navigate('/train')} divider={false}
-            />
-          </Panel>
-
-          {/* ── One-tap logging ───────────────────────────────────────────── */}
-          <View style={s.logRow}>
-            {([
-              { label: 'Food', icon: 'restaurant-outline', onPress: logFood, a11y: 'Log food' },
-              { label: isActive ? 'Resume' : 'Workout', icon: 'barbell-outline', onPress: logWorkout, a11y: isActive ? 'Resume workout' : 'Log a workout' },
-              { label: 'Sleep', icon: 'moon-outline', onPress: openCheckIn, a11y: 'Log sleep in the daily check-in' },
-            ] as const).map(b => (
-              <PressableScale key={b.a11y} onPress={b.onPress} haptic="light" accessibilityLabel={b.a11y} style={s.logBtn}>
-                <GlassFill radius={radius.md} />
-                <Ionicons name={b.icon} size={20} color={c.accentFg} />
-                <Txt variant="subStrong" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={s.chipLabel}>{b.label}</Txt>
-              </PressableScale>
-            ))}
-          </View>
-
-          {/* ── Suggested workout ─────────────────────────────────────────── */}
-          <Panel>
-            <View style={s.panelHead}>
-              <SectionLabel>{suggestion.trainedToday ? 'Next up' : 'Suggested today'}</SectionLabel>
-              <PressableScale
-                onPress={() => setPickerOpen(true)}
-                haptic="select"
-                hitSlop={space.md}
-                accessibilityLabel="Change workout"
-                style={s.textBtn}
-              >
-                <Txt variant="subStrong" tone="accent">Change</Txt>
-              </PressableScale>
-            </View>
-            <Txt variant="title">{kit.name}</Txt>
-            <Txt variant="numSm" tone="muted" style={{ marginTop: 2 }}>
-              {kit.exercises.length} exercises · {kit.duration.replace('~', '')} ·{' '}
-              {suggestion.lastDoneDays === null ? 'new for you'
-                : suggestion.lastDoneDays === 0 ? 'done today'
-                : `${suggestion.lastDoneDays}d ago`}
-            </Txt>
-            <View style={{ marginTop: space.md }}>
-              {kit.exercises.slice(0, 3).map(ex => (
-                <View key={ex.exId} style={s.exRow}>
-                  <Txt variant="body" numberOfLines={1} style={{ flex: 1 }}>{ex.name}</Txt>
-                  <Txt variant="numSm" tone="muted">{ex.sets} {ex.sets === 1 ? 'set' : 'sets'}</Txt>
-                </View>
-              ))}
-              {kit.exercises.length > 3 && (
-                <Txt variant="sub" tone="muted" style={{ paddingVertical: space.sm }}>
-                  and {kit.exercises.length - 3} more
-                </Txt>
-              )}
-            </View>
-            <Button
-              label={isActive ? 'Resume workout' : 'Start workout'}
-              icon="play"
-              haptic="medium"
-              onPress={() => (isActive ? launcher.resume() : launcher.startKit(kit))}
-              style={{ marginTop: space.sm }}
-            />
-          </Panel>
-
-          {/* ── Daily goals (100 XP each, once a day) ─────────────────────── */}
-          <View style={{ gap: space.sm }}>
-            <SectionLabel>Daily goals · 100 XP each</SectionLabel>
-            <View style={s.logRow}>
-              {GOAL_LABELS.map((label, i) => (
-                <PressableScale
-                  key={label}
-                  onPress={() => claimGoal(i)}
-                  disabled={goalDone[i]}
-                  accessibilityLabel={goalDone[i] ? `${label} goal claimed today` : `Mark ${label} goal done for 100 XP`}
-                  style={[s.goalBtn, goalDone[i] && s.goalBtnDone]}
-                >
-                  {goalDone[i] && <GlassFill radius={radius.md} />}
-                  <Ionicons name={goalDone[i] ? 'checkmark-circle' : 'ellipse-outline'} size={20} color={goalDone[i] ? c.accentFg : c.textMuted} />
-                  <Txt variant="subStrong" tone={goalDone[i] ? 'muted' : 'text'} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={s.chipLabel}>{label}</Txt>
-                </PressableScale>
-              ))}
-            </View>
-          </View>
-
-          {/* ── Fuel ──────────────────────────────────────────────────────── */}
-          <PressableScale
-            onPress={() => router.navigate('/food')}
-            haptic="select"
-            accessibilityLabel={todayKcal > 0 ? `Fuel: ${todayKcal} of ${targets.kcal} calories` : 'Fuel: nothing logged yet today'}
-            accessibilityHint="Opens Food"
-            style={s.panelBtn}
-          >
-            <GlassFill radius={radius.lg} />
-            <View style={s.panelHead}>
-              <SectionLabel>Fuel</SectionLabel>
-              <Ionicons name="chevron-forward" size={16} color={c.textMuted} />
-            </View>
-            {todayKcal > 0 ? (
-              <>
-                <Txt variant="numXl">
-                  {todayKcal.toLocaleString()}
-                  <Txt variant="numSm" tone="muted">  / {targets.kcal.toLocaleString()} cal</Txt>
-                </Txt>
-                <View style={{ marginVertical: space.md }}><Meter value={todayKcal / targets.kcal} label="Calories toward target" /></View>
-                <View style={{ flexDirection: 'row' }}>
-                  {macros.map(m => (
-                    <View key={m.label} style={{ flex: 1 }}>
-                      <Txt variant="num">{m.value}<Txt variant="caption" tone="muted"> / {m.target} g</Txt></Txt>
-                      <Txt variant="caption" tone="muted">{m.label}</Txt>
-                    </View>
-                  ))}
-                </View>
-              </>
-            ) : (
-              <>
-                <Txt variant="bodyStrong">Nothing logged yet today</Txt>
-                <Txt variant="sub" tone="muted" style={{ marginTop: space.xs }}>
-                  Your {targets.kcal.toLocaleString()} cal target and macros fill in as you log meals.
-                </Txt>
-              </>
-            )}
-          </PressableScale>
-
-          <ScoreFactors
-            latestRecovery={progress?.today.latestRecovery ?? null}
-            proteinToday={progress?.today.protein ?? 0}
-            proteinTarget={targets.protein}
+        <View style={s.details}>
+          <FoodToday food={food} targets={targets} onPress={() => router.navigate('/food')} />
+          <WhyRecovery latest={latest} protein={food.protein} proteinTarget={targets.protein} onCheckIn={openCheckIn} />
+          <BodyWeight now={weight} goal={goalWeight} start={inUnit(progress?.weights[0]?.weight_lbs)} unit={unit} onPress={openWeight} />
+          <DailyGoals
+            goals={GOALS.map(({ goal, label, opens }, i) => ({
+              label,
+              done: goalDone[i],
+              over: goal === 'nutrition' && left < 0,
+              opens: progress && !goalLogged[i] ? opens : undefined,
+              busy: claiming === i,
+              onPress: () => { void claimGoal(i); },
+            }))}
+            waiting={claiming !== null}
+            failed={claimFailed}
           />
+        </View>
+      </ScrollView>
 
-          {/* ── Body weight ───────────────────────────────────────────────── */}
-          <Panel style={{ gap: space.md }}>
-            <SectionLabel>Body weight</SectionLabel>
-            <View style={{ flexDirection: 'row', gap: space.lg }}>
-              {([
-                { key: 'current', label: 'Current', value: currentWeight, set: setCurrentWeight },
-                { key: 'goal', label: 'Goal', value: goalWeight, set: setGoalWeight },
-              ] as const).map(f => (
-                <View key={f.key} style={{ flex: 1 }}>
-                  <Txt variant="caption" tone="muted">{f.label}</Txt>
-                  <View style={s.weightField}>
-                    <TextInput
-                      style={s.weightInput}
-                      value={f.value}
-                      onChangeText={f.set}
-                      onEndEditing={() => { void saveWeight(f.key); }}
-                      keyboardType="decimal-pad"
-                      inputAccessoryViewID={DONE_BAR_ID}
-                      placeholder="Add"
-                      placeholderTextColor={c.textMuted}
-                      selectionColor={c.accentFg}
-                      returnKeyType="done"
-                      editable={!!uid}
-                      accessibilityLabel={`${f.label} weight in ${weightLabel(unitSystem)}`}
-                    />
-                    <Txt variant="sub" tone="muted">{weightLabel(unitSystem)}</Txt>
-                    {!uid && (
-                      <Pressable
-                        style={StyleSheet.absoluteFill}
-                        onPress={() => requireAccount(uid, 'weight')}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Add ${f.label.toLowerCase()} weight`}
-                      />
-                    )}
-                  </View>
-                </View>
-              ))}
-            </View>
-            <SaveToast status={weightStatus} />
-          </Panel>
-        </ScrollView>
-      </SafeAreaView>
-
-      <LevelUpOverlay info={levelUp} onDismiss={dismissLevelUp} />
-    </View>
+      <WorkoutPickerSheet
+        visible={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        plans={plans}
+        currentId={plan.id}
+        onPick={id => { setPickedId(id); setPickerOpen(false); }}
+      />
+      <AccountSheet visible={accountOpen} onClose={() => setAccountOpen(false)} totalXP={totalXP} />
+      <LevelUpOverlay info={levelUp} gender={progress?.profile?.gender} since={progress?.xp} onDismiss={dismissLevelUp} />
+    </Screen>
   );
 }
 
-const useStyles = makeStyles(c => ({
-  root: { flex: 1, backgroundColor: c.bg },
-  safe: { flex: 1 },
-  header: {
-    flexDirection: 'row', alignItems: 'flex-end', gap: space.sm,
-    paddingHorizontal: layout.screenPad, paddingTop: space.sm, paddingBottom: space.md,
+const useStyles = makeStyles(() => ({
+  card: {
+    flex: 1, minHeight: CARD_MIN_HEIGHT, justifyContent: 'flex-end', borderRadius: 30, backgroundColor: CARD_FILL,
+    marginHorizontal: layout.dockPad, marginBottom: layout.dockPad,
+    boxShadow: '0px 24px 40px -18px rgba(0,0,0,0.9), 0px 0px 0px 1px rgba(255,255,255,0.07)',
   },
-  levelChip: {
-    height: minHit, paddingLeft: space.md, paddingRight: space.lg, borderRadius: minHit / 2,
-    backgroundColor: c.panelHi, flexDirection: 'row', alignItems: 'center', gap: space.sm,
+  cardTop: {
+    position: 'absolute', top: 14, left: 14, right: 14,
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: space.sm,
   },
-  avatar: {
-    width: minHit, height: minHit, borderRadius: minHit / 2,
-    backgroundColor: c.panelHi, alignItems: 'center', justifyContent: 'center',
-  },
-  content: { paddingHorizontal: layout.screenPad, paddingBottom: space.xxxl, gap: space.md },
-
-  logRow: { flexDirection: 'row', gap: space.sm },
-  logBtn: {
-    flex: 1, height: 56, borderRadius: radius.md,
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm,
-    paddingHorizontal: space.sm,
-  },
-  // Lets a label shrink a little on narrow phones instead of ending in "…"
-  chipLabel: { flexShrink: 1 },
-  goalBtn: {
-    flex: 1, minHeight: Math.max(minHit, 48), borderRadius: radius.md,
-    borderWidth: 1, borderColor: c.border,
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xs + 2,
-    paddingHorizontal: space.sm,
-  },
-  goalBtnDone: { borderColor: 'transparent' },
-
-  panelBtn: { borderRadius: radius.lg, padding: space.lg },
-  panelHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: space.sm },
-  textBtn: { minHeight: 24, justifyContent: 'center' },
-  exRow: {
-    flexDirection: 'row', alignItems: 'center', gap: space.md,
-    minHeight: 44, borderTopWidth: 1, borderTopColor: c.line,
-  },
-
-  weightField: {
-    flexDirection: 'row', alignItems: 'baseline', gap: space.xs,
-    borderBottomWidth: 1, borderBottomColor: c.border, minHeight: 52,
-  },
-  weightInput: {
-    flex: 1, minHeight: 52, padding: 0,
-    fontFamily: font.monoMedium, fontSize: 28, color: c.text,
-  },
+  cardBody: { paddingHorizontal: CARD_PAD, paddingBottom: CARD_PAD },
+  details: { paddingHorizontal: layout.screenPad, paddingTop: space.xs },
 }));

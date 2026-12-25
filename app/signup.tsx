@@ -1,33 +1,25 @@
 /**
- * Create an account: email, password (with a length meter) and confirmation.
- * With email confirmation on, the next stop is the verify-email screen.
+ * Create an account: email, password (with a length meter), the password again
+ * and age. With email confirmation on, the next stop is the verify-email screen.
  */
 
 import { router } from 'expo-router';
 import { useRef, useState, type ComponentRef } from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
-import Animated from 'react-native-reanimated';
+import { StyleSheet, Text, TextInput } from 'react-native';
 
-import {
-  AuthHeading,
-  AuthScreen,
-  Brand,
-  FormNotice,
-  PasswordField,
-  StrengthMeter,
-  TextLink,
-  authErrorMessage,
-  settle,
-} from '@/components/auth';
+import { AuthPage, Field, FormNotice, PasswordField, StrengthMeter, authErrorMessage } from '@/components/auth';
+import { ageError, ageIsValid } from '@/components/onboarding/form';
+import { DONE_BAR_ID, KeyboardDoneBar } from '@/components/KeyboardDoneBar';
 import { Button, Txt } from '@/components/ui';
 import { TextField } from '@/components/ui/forms';
-import { ageError, ageIsValid } from '@/components/onboarding/form';
-import { enterGuestMode } from '@/lib/accountGate';
 import { rememberEmail } from '@/lib/savedLogin';
 import { supabase } from '@/lib/supabase';
-import { space } from '@/theme';
+import { useTheme } from '@/theme';
+
+const PASS = { colour: 'sky', icon: 'add', note: 'New member', name: 'You', top: -1, left: 208, scale: 0.5 } as const;
 
 export default function SignupScreen() {
+  const { c } = useTheme();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -37,6 +29,7 @@ export default function SignupScreen() {
 
   const pwRef = useRef<ComponentRef<typeof TextInput>>(null);
   const cfRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const ageRef = useRef<ComponentRef<typeof TextInput>>(null);
 
   const mismatch = confirm.length > 0 && password !== confirm;
 
@@ -82,37 +75,43 @@ export default function SignupScreen() {
     }
   }
 
-  const footer = (
-    <>
-      {!!error && <FormNotice message={error} />}
-      <Button label="Create account" loading={loading} onPress={signUp} />
-    </>
+  const legal = (label: string, path: '/terms' | '/privacy') => (
+    <Text accessibilityRole="link" onPress={() => router.push(path)} style={{ color: c.text, textDecorationLine: 'underline' }}>{label}</Text>
   );
 
   return (
-    <AuthScreen footer={footer}>
-      <Brand tagline="Start your journey today" />
-
-      <View style={s.heading}>
-        <AuthHeading title="Create your account" body="It's free and takes 30 seconds." />
-      </View>
-
-      <View style={s.form}>
-        <TextField
-          label="Email"
-          value={email}
-          onChangeText={t => { setEmail(t); setError(''); }}
-          placeholder="you@example.com"
-          textContentType="username"
-          autoComplete="email"
-          keyboardType="email-address"
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="next"
-          submitBehavior="submit"
-          onSubmitEditing={() => pwRef.current?.focus()}
-        />
-        <View style={s.passwordBlock}>
+    <>
+      <AuthPage
+        pass={PASS}
+        end={105}
+        title="Join Redy"
+        size={78}
+        footer={(
+          <>
+            {!!error && <FormNotice message={error} />}
+            <Button label="Create account" loading={loading} onPress={signUp} />
+          </>
+        )}
+        links={[{ label: 'I have an account', onPress: () => router.replace('/login') }]}
+      >
+        <Txt tone="soft" style={s.free}>Free, and it takes 30 seconds.</Txt>
+        <Field>
+          <TextField
+            label="Email"
+            value={email}
+            onChangeText={t => { setEmail(t); setError(''); }}
+            placeholder="you@example.com"
+            textContentType="username"
+            autoComplete="email"
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => pwRef.current?.focus()}
+          />
+        </Field>
+        <Field>
           <PasswordField
             ref={pwRef}
             label="Password"
@@ -127,66 +126,44 @@ export default function SignupScreen() {
             onSubmitEditing={() => cfRef.current?.focus()}
           />
           {password.length > 0 && <StrengthMeter password={password} />}
-        </View>
-        <Animated.View layout={settle}>
+        </Field>
+        <Field>
           <PasswordField
             ref={cfRef}
-            label="Confirm password"
+            label="Password again"
             value={confirm}
             onChangeText={t => { setConfirm(t); setError(''); }}
             placeholder="Repeat your password"
             textContentType="newPassword"
             autoComplete="new-password"
-            returnKeyType="go"
-            onSubmitEditing={signUp}
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => ageRef.current?.focus()}
             error={mismatch ? "Passwords don't match" : undefined}
           />
-        </Animated.View>
-        <Animated.View layout={settle}>
+        </Field>
+        <Field>
           <TextField
+            ref={ageRef}
             label="Your age"
             value={age}
             onChangeText={t => { setAge(t); setError(''); }}
+            placeholder="Years"
             keyboardType="number-pad"
+            inputAccessoryViewID={DONE_BAR_ID}
             maxLength={3}
           />
-        </Animated.View>
-        <Animated.View layout={settle}>
-          <Txt variant="caption" tone="muted">
-            By signing up you agree to our{' '}
-            <Txt
-              variant="caption" tone="accent" accessibilityRole="link"
-              style={s.legalLink} onPress={() => router.push('/terms')}
-            >Terms of Service</Txt>
-            {' '}and{' '}
-            <Txt
-              variant="caption" tone="accent" accessibilityRole="link"
-              style={s.legalLink} onPress={() => router.push('/privacy')}
-            >Privacy Policy</Txt>.
-          </Txt>
-        </Animated.View>
-      </View>
-
-      <View style={s.spacer} />
-
-      <View style={s.more}>
-        <View style={s.inline}>
-          <Txt variant="sub" tone="muted">Already have an account?</Txt>
-          <TextLink label="Sign in" onPress={() => router.replace('/login')} />
-        </View>
-        <TextLink label="Explore without an account" tone="text" icon="arrow-forward" onPress={enterGuestMode} style={s.start} />
-      </View>
-    </AuthScreen>
+        </Field>
+        <Txt variant="sub" tone="muted" style={s.legal}>
+          By signing up you agree to our {legal('Terms of Service', '/terms')} and {legal('Privacy Policy', '/privacy')}.
+        </Txt>
+      </AuthPage>
+      <KeyboardDoneBar />
+    </>
   );
 }
 
 const s = StyleSheet.create({
-  heading: { marginTop: space.xxxl },
-  form: { marginTop: space.xl, gap: space.lg },
-  passwordBlock: { gap: space.md },
-  spacer: { flex: 1, minHeight: space.xxl },
-  more: { gap: space.xs },
-  inline: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: space.xs },
-  start: { alignSelf: 'flex-start' },
-  legalLink: { textDecorationLine: 'underline' },
+  free: { fontSize: 16, lineHeight: 22, marginTop: 6 },
+  legal: { lineHeight: 21, marginTop: 12 },
 });

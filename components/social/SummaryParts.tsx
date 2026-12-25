@@ -1,75 +1,61 @@
 /**
- * Link Up summary parts: one card per person (status, add friend, sets /
- * volume / PRs) and the bonus XP breakdown.
+ * Link Up summary parts: one card per person (sets, how much they moved, records)
+ * and the bonus XP you earned together.
  */
 
-import { Ionicons } from '@expo/vector-icons';
 import { View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { PlayerAvatar } from '@/components/PlayerAvatar';
-import { Button, Panel, SectionLabel, Txt, type IconName } from '@/components/ui';
+import { shortVolume } from '@/components/train/format';
+import { Button, Panel, Txt } from '@/components/ui';
+import { Big, Row, SectionTitle, Three } from '@/components/ui/figures';
 import { LINKUP_XP } from '@/constants/social';
+import { fitLine } from '@/lib/bigNumber';
 import type { LinkUpMember } from '@/lib/linkUp';
-import { makeStyles, space, useTheme } from '@/theme';
-import { StatusTag } from './FriendsParts';
+import { layout, makeStyles, useTheme } from '@/theme';
 import { rowEnter, rowLayout } from './shared';
 
 export type AddState = 'idle' | 'sending' | 'requested' | 'friends';
 
-const REWARD_LABEL: Record<string, string> = {
-  together: 'Finished together',
-  prs: 'Your PRs',
-  double_pr: 'Double PR',
-  full_squad: 'Full squad',
-};
-
-const fmtVol = (v: number) => (v >= 10_000 ? `${(v / 1000).toFixed(1)}k` : Math.round(v).toLocaleString());
-
 // ─── One person ────────────────────────────────────────────────────────────────
 
-export function SquadCard({
-  member, name, isMe, canAdd, addState, onAdd, volume, unit, topVolume,
-}: {
+export function SquadCard({ member, name, face = name, me, canAdd, addState, onAdd, volume, unit, most }: {
   member: LinkUpMember;
-  /** Full display name ("You" for yourself). */
+  /** "You" for yourself. */
   name: string;
-  isMe: boolean;
+  /** Whose initials are on the face. */
+  face?: string;
+  me: boolean;
   canAdd: boolean;
   addState: AddState;
   onAdd: () => void;
-  /** Volume already converted to the viewer's unit. */
+  /** Already in the unit of whoever is looking. */
   volume: number;
   unit: string;
-  topVolume: boolean;
+  /** Nobody in the group moved more. */
+  most: boolean;
 }) {
   const { c } = useTheme();
   const s = useStyles();
   const done = !!member.finished_at;
+  const own = me ? c.accent : c.violet;
+  const records = member.pr_count;
   return (
-    <Panel style={s.card}>
+    <Panel>
       <View style={s.top}>
-        <PlayerAvatar
-          id={member.user_id}
-          name={name}
-          size={44}
-          ring={isMe ? c.accentFg : undefined}
-          badge={done ? (member.pr_count > 0 ? 'pr' : 'done') : undefined}
-        />
+        <PlayerAvatar id={member.user_id} name={face} me={me} ring badge={!done ? undefined : records > 0 ? 'pr' : 'done'} on={c.panel} />
         <View style={s.flex}>
           <Txt variant="bodyStrong" numberOfLines={1}>{name}</Txt>
-          <Txt variant="sub" tone={done ? 'muted' : 'accent'} accessibilityLiveRegion="polite">
-            {done ? 'Finished' : 'Still lifting'}
-          </Txt>
+          <Txt variant="sub" tone={done ? 'muted' : 'violet'} accessibilityLiveRegion="polite">{done ? 'Finished' : 'Still lifting'}</Txt>
         </View>
         {canAdd && (
-          addState === 'requested' ? <StatusTag icon="time-outline" label="Requested" />
-          : addState === 'friends' ? <StatusTag icon="checkmark-circle-outline" label="Friends" />
+          addState === 'requested' ? <Txt variant="numSm" tone="muted">Asked</Txt>
+          : addState === 'friends' ? <Txt variant="numSm" tone="muted">Friends</Txt>
           : (
             <Button
               label="Add"
-              icon="person-add-outline"
-              variant="secondary"
+              variant="violet"
               size="md"
               loading={addState === 'sending'}
               onPress={onAdd}
@@ -78,94 +64,75 @@ export function SquadCard({
           )
         )}
       </View>
-      <View style={s.stats}>
-        <Stat label="Sets" value={String(member.sets_done)} />
-        <Stat
-          label={topVolume ? 'Volume · top' : 'Volume'}
-          value={fmtVol(volume)}
-          unit={unit}
-          icon={topVolume ? 'ribbon-outline' : undefined}
-          a11y={`Volume ${Math.round(volume)} ${unit}${topVolume ? ', the most in the group' : ''}`}
-        />
-        <Stat label="PRs" value={String(member.pr_count)} accent={member.pr_count > 0} />
-      </View>
+      <Three
+        items={[
+          { value: member.sets_done, label: member.sets_done === 1 ? 'Set' : 'Sets' },
+          { value: shortVolume(volume), unit, label: most ? 'Moved, the most' : 'Moved', color: most ? own : undefined },
+          { value: records, label: records === 1 ? 'Record' : 'Records', color: records > 0 ? own : undefined },
+        ]}
+      />
     </Panel>
-  );
-}
-
-function Stat({ label, value, unit, accent, icon, a11y }: {
-  label: string; value: string; unit?: string; accent?: boolean;
-  icon?: IconName; a11y?: string;
-}) {
-  const { c } = useTheme();
-  const s = useStyles();
-  return (
-    <View style={s.stat} accessible accessibilityLabel={a11y ?? `${label} ${value}`}>
-      <View style={s.statValue}>
-        <Txt variant="numLg" tone={accent ? 'accent' : 'text'}>{value}</Txt>
-        {!!unit && <Txt variant="caption" tone="muted">{unit}</Txt>}
-        {icon && <Ionicons name={icon} size={18} color={c.accentFg} />}
-      </View>
-      <Txt variant="caption" tone="muted">{label}</Txt>
-    </View>
   );
 }
 
 // ─── Bonus XP ──────────────────────────────────────────────────────────────────
 
-export function BonusXP({ rewards, hasPartners, doublePRHint }: {
+/** What each reward is for, in the order they are listed. */
+const REWARDS: [key: string, label: (xp: number) => string][] = [
+  ['together', () => 'Finished together'],
+  ['prs', xp => { const n = Math.round(xp / LINKUP_XP.perPR); return n === 1 ? 'Your record' : `Your ${n} records`; }],
+  ['double_pr', () => 'Double PR'],
+  ['full_squad', () => 'Everyone finished'],
+];
+const EARNED = 138;
+
+export function BonusXP({ rewards, note, doublePRHint, width }: {
   rewards: Record<string, number>;
-  hasPartners: boolean;
-  /** Names of partners still lifting whose PR would unlock Double PR, if any. */
+  /** Why there is none, while there is none. */
+  note: string;
+  /** Names of partners still lifting whose record would unlock Double PR, if any. */
   doublePRHint: string | null;
+  /** Room for the big number. */
+  width: number;
 }) {
+  const { c } = useTheme();
   const s = useStyles();
-  const rows = Object.keys(REWARD_LABEL).filter(k => rewards[k]);
+  const rows = REWARDS.filter(([k]) => rewards[k]);
   const total = Object.values(rewards).reduce((a, b) => a + b, 0);
+  const earned = `+${total}`;
   return (
-    <Animated.View layout={rowLayout} style={s.section}>
-      <SectionLabel>Bonus XP</SectionLabel>
-      <Panel style={s.xpPanel}>
-        {rows.map(k => (
-          <Animated.View key={k} entering={rowEnter} layout={rowLayout} style={[s.xpRow, s.divider]}>
-            <Txt variant="body">{REWARD_LABEL[k]}</Txt>
-            <Txt variant="num" tone="accent">+{rewards[k]}</Txt>
-          </Animated.View>
-        ))}
-        {total === 0 ? (
-          <Txt variant="sub" tone="muted" style={s.xpEmpty} accessibilityLiveRegion="polite">
-            {hasPartners ? 'Calculating…' : 'Bonus XP needs at least one partner who logs sets.'}
-          </Txt>
-        ) : (
-          <Animated.View entering={rowEnter} layout={rowLayout} style={s.xpRow} accessibilityLiveRegion="polite">
-            <Txt variant="bodyStrong">Total</Txt>
-            <Txt variant="numLg" tone="accent">+{total} XP</Txt>
-          </Animated.View>
-        )}
-        {!!doublePRHint && (
-          <Txt variant="sub" tone="muted" style={s.hint}>
-            +{LINKUP_XP.doublePR} more unlocks if {doublePRHint} hits a PR before finishing.
-          </Txt>
-        )}
-      </Panel>
+    <Animated.View layout={rowLayout}>
+      <SectionTitle>Bonus XP</SectionTitle>
+      {rows.map(([k, label], i) => (
+        <Animated.View key={k} entering={rowEnter} layout={rowLayout}>
+          <Row first={i === 0} minHeight={54} title={label(rewards[k])} right={<Big size={26} color={c.violet}>+{rewards[k]}</Big>} />
+        </Animated.View>
+      ))}
+      {total === 0 ? (
+        <Txt variant="sub" tone="muted" accessibilityLiveRegion="polite">{note}</Txt>
+      ) : (
+        <Animated.View entering={rowEnter} layout={rowLayout} style={s.earned} accessible accessibilityLiveRegion="polite" accessibilityLabel={`You earned ${total} XP`}>
+          <Txt variant="bodyStrong">You earned</Txt>
+          <Big size={fitLine(earned, width - layout.screenPad * 2, EARNED)} black line={0.82} color={c.violet} numberOfLines={1} maxFontSizeMultiplier={1} style={s.number}>
+            {earned}
+          </Big>
+        </Animated.View>
+      )}
+      {!!doublePRHint && (
+        <Txt variant="sub" tone="muted" style={{ marginTop: 14 }}>
+          +{LINKUP_XP.doublePR} more if {doublePRHint} sets a record before finishing.
+        </Txt>
+      )}
     </Animated.View>
   );
 }
 
-// ─── Styles ────────────────────────────────────────────────────────────────────
-
 const useStyles = makeStyles(c => ({
-  flex: { flex: 1, gap: 2 },
-  section: { gap: space.sm },
-  card: { gap: space.md },
-  top: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  stats: { flexDirection: 'row', paddingTop: space.md, borderTopWidth: 1, borderTopColor: c.line },
-  stat: { flex: 1, gap: 2 },
-  statValue: { flexDirection: 'row', alignItems: 'baseline', gap: space.xs },
-
-  xpPanel: { paddingVertical: space.xs },
-  xpRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 48, paddingVertical: space.sm },
-  divider: { borderBottomWidth: 1, borderBottomColor: c.line },
-  xpEmpty: { paddingVertical: space.md },
-  hint: { paddingBottom: space.md },
+  flex: { flex: 1 },
+  top: {
+    flexDirection: 'row', alignItems: 'center', gap: 14, paddingBottom: 13, marginBottom: 12,
+    borderBottomWidth: 1, borderBottomColor: c.meterOff,
+  },
+  earned: { borderTopWidth: 1, borderTopColor: c.border, paddingTop: 18, marginTop: 4 },
+  number: { marginTop: 10, marginLeft: -4 },
 }));

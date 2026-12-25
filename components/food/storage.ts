@@ -10,6 +10,8 @@ import type { FoodResult, MealType, Portion } from './types';
 const FAVORITES_KEY = 'redy_food_favorites';
 const RECENTS_KEY = 'redy_recent_foods';
 export const RECENTS_MAX = 10;
+/** "true" once an account agreed to send food photos to the AI service. */
+export const AI_CONSENT_KEY = 'redy_ai_photo_consent';
 
 // Stored per account so people sharing a phone keep separate lists.
 // Lists saved before that change (one shared key) move to the first account that loads them.

@@ -1,71 +1,119 @@
 /**
- * Pure helpers for the workout logger: set types, number formatting, PR maths
- * and the summary copy. Nothing here renders.
+ * Pure helpers for the workout logger: set types, which set is next, how long is
+ * left and the summary copy. Nothing here renders.
  */
 
-import { setVolume, topWeight } from '@/lib/sets';
+import { numbersOf } from '@/lib/liftHistory';
+import { beats, setVolume } from '@/lib/sets';
 import type { SetType, WorkSet, WorkoutExercise } from '@/lib/workoutContext';
+import type { Palette } from '@/theme';
 
 export const SET_TYPE_ORDER: SetType[] = ['W', 'A', 'WS', 'DS', 'BO'];
 
-export const SET_TYPES: Record<SetType, { label: string; desc: string }> = {
-  W:  { label: 'Warm-up',     desc: 'Light sets to get your joints ready' },
-  A:  { label: 'Acclimation', desc: 'Building up to your working weight' },
-  WS: { label: 'Working set', desc: 'Your main, hard sets' },
-  DS: { label: 'Drop set',    desc: 'Lower the weight after reaching failure' },
-  BO: { label: 'Back-off',    desc: 'Lighter sets after your heavy work' },
+export const SET_TYPES: Record<SetType, { label: string; desc: string; color: (c: Palette) => string }> = {
+  W:  { label: 'Warm-up',     desc: 'Light sets to get your joints ready', color: c => c.sky },
+  A:  { label: 'Acclimation', desc: 'Building up to your working weight', color: c => c.warn },
+  WS: { label: 'Working set', desc: 'Your main, hard sets', color: c => c.accent },
+  DS: { label: 'Drop set',    desc: 'Lower the weight after reaching failure', color: c => c.danger },
+  BO: { label: 'Back-off',    desc: 'Lighter sets after your heavy work', color: c => c.violet },
 };
 
-/** What each RIR value means, shown next to the picker. */
-export const RIR_LABELS = ['Failure', '1 left', '2 left', '3 left', '4 left', '5 or more left'];
-
-export function fmtDuration(sec: number): string {
-  const h = Math.floor(sec / 3600);
-  const m = Math.floor((sec % 3600) / 60);
-  const s = sec % 60;
-  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-  return `${m}:${String(s).padStart(2, '0')}`;
-}
-
-/** Rest as a clock (1:05) so the digits don't jump. */
-export function fmtRestClock(sec: number): string {
-  const s = Math.max(0, Math.floor(sec));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-}
+/** Reps you had left, 0 to 5 or more: what it means and its colour. */
+export const RIR: readonly { label: string; words: string; color: (c: Palette) => string }[] = [
+  { label: '0', words: 'Nothing left', color: c => c.danger },
+  { label: '1', words: '1 more in you', color: c => c.orange },
+  { label: '2', words: '2 more in you', color: c => c.warn },
+  { label: '3', words: '3 more in you', color: c => c.good },
+  { label: '4', words: '4 more in you', color: c => c.good },
+  { label: '5+', words: '5 or more in you', color: c => c.sky },
+];
 
 export function fmtRestWords(sec: number): string {
   const s = Math.round(sec);
-  if (s < 60) return `${s}s`;
+  if (s < 60) return `${s} sec`;
   const m = Math.floor(s / 60), r = s % 60;
-  return r > 0 ? `${m}m ${r}s` : `${m}m`;
+  return r > 0 ? `${m} min ${r} sec` : `${m} min`;
 }
 
-export function fmtVolume(vol: number): string {
-  if (vol >= 1000) return `${(vol / 1000).toFixed(1)}k lbs`;
-  return `${Math.round(vol)} lbs`;
+// ─── Where you are ─────────────────────────────────────────────────────────────
+
+const openSet = (ex: WorkoutExercise) => ex.sets.findIndex(s => !s.done);
+export const isDone = (ex: WorkoutExercise) => openSet(ex) < 0;
+
+/** The next lift with sets to do, going round from the one after `uid`. Never `uid` itself. */
+export function nextLift(exs: readonly WorkoutExercise[], uid: string): WorkoutExercise | null {
+  const at = exs.findIndex(e => e.uid === uid);
+  return [...exs.slice(at + 1), ...exs.slice(0, Math.max(0, at))].find(e => !isDone(e)) ?? null;
 }
 
-/** "5" or "2.5": whole numbers stay whole. */
-export function fmtDiff(now: number, before: number): string {
-  return (now - before).toFixed(before % 1 === 0 && now % 1 === 0 ? 0 : 1);
+/**
+ * The lift on screen: the one you picked, or the one you did a set of last, or the
+ * one after it when that one is finished. `index` is its set to do, or -1 for none left.
+ */
+export function liftInFocus(exs: readonly WorkoutExercise[], picked: string | null): { ex: WorkoutExercise; index: number } | null {
+  if (exs.length === 0) return null;
+  const chosen = exs.find(e => e.uid === picked);
+  if (chosen) return { ex: chosen, index: openSet(chosen) };
+  const lastDone = (e: WorkoutExercise) => Math.max(0, ...e.sets.map(s => (s.done ? s.doneAt ?? 0 : 0)));
+  const recent = exs.reduce((a, b) => (lastDone(b) > lastDone(a) ? b : a));
+  const ex = isDone(recent) ? nextLift(exs, recent.uid) ?? recent : recent;
+  return { ex, index: openSet(ex) };
 }
 
-export function funComparison(lbs: number): string {
-  if (lbs >= 300000) return `${(lbs / 300000).toFixed(1)}× a blue whale`;
-  if (lbs >= 12000) return `${(lbs / 12000).toFixed(1)}× an elephant`;
-  if (lbs >= 3000) return `${(lbs / 3000).toFixed(1)}× a small car`;
-  if (lbs >= 900) return `${(lbs / 900).toFixed(1)}× a grand piano`;
-  if (lbs >= 150) return `${(lbs / 150).toFixed(1)}× a refrigerator`;
-  return `${Math.round(lbs)} lbs`;
+/** Seconds a set takes with its rest, before this workout has shown its own pace. */
+const PACE = 160;
+
+export function minutesLeft(setsLeft: number, setsDone: number, seconds: number): number {
+  const own = setsDone > 0 ? Math.min(240, Math.max(90, seconds / setsDone)) : PACE;
+  const pace = PACE + (own - PACE) * Math.min(1, setsDone / 8);
+  return Math.max(1, Math.round((setsLeft * pace) / 60));
 }
+
+/** One tap on + or −: 5 lb, or 2.5 lb with the light weights. */
+export function stepWeight(value: string, by: 1 | -1): string {
+  const now = parseFloat(value) || 0;
+  const step = now < 30 || (by < 0 && now === 30) ? 2.5 : 5;
+  return String(Math.max(0, Math.round((now + by * step) * 100) / 100));
+}
+
+export const stepReps = (value: string, by: 1 | -1) => String(Math.min(999, Math.max(0, (parseInt(value, 10) || 0) + by)));
+
+// ─── Sets ──────────────────────────────────────────────────────────────────────
+
+export const countDone = (exs: readonly WorkoutExercise[]) => exs.reduce((n, ex) => n + ex.sets.filter(s => s.done).length, 0);
+
+/** Pounds moved in finished sets, both sides for one-sided exercises. */
+export const volumeOf = (exs: readonly WorkoutExercise[]) => exs.reduce((sum, ex) => sum + ex.sets
+  .filter(s => s.done)
+  .reduce((v, s) => v + setVolume(s.weight, s.reps, ex.unilateral ? s.rWeight : undefined, ex.unilateral ? s.rReps : undefined), 0), 0);
+
+/** The heaviest finished set, the one with most reps when two weigh the same. */
+export function bestSet(ex: WorkoutExercise): WorkSet | null {
+  const done = ex.sets.filter(s => s.done);
+  const working = done.filter(s => s.type !== 'W');
+  return (working.length ? working : done).reduce<WorkSet | null>((a, b) => (!a || beats(numbersOf(ex, b), numbersOf(ex, a)) ? b : a), null);
+}
+
+/** What to write for a set: one number a side where the two sides differ, "30/25". */
+export function setNumbers(ex: WorkoutExercise, s: Pick<WorkSet, 'weight' | 'reps' | 'rWeight' | 'rReps'>): { weight: string; reps: string } {
+  const both = (l: string, r: string | undefined) => (ex.unilateral && r && r !== l ? `${l || 0}/${r}` : l || '0');
+  return { weight: both(s.weight, s.rWeight), reps: both(s.reps, s.rReps) };
+}
+
+/** True when the set has something worth logging: reps on either side. */
+export function hasReps(ex: WorkoutExercise, s: Pick<WorkSet, 'reps' | 'rReps'>): boolean {
+  return (parseInt(s.reps, 10) || 0) > 0 || (!!ex.unilateral && (parseInt(s.rReps ?? '', 10) || 0) > 0);
+}
+
+// ─── Summary ───────────────────────────────────────────────────────────────────
 
 /** Average gap between finished sets of the same exercise, ignoring breaks over 10 minutes. */
-export function avgRestSec(exs: WorkoutExercise[]): number | null {
+export function avgRestSec(exs: readonly WorkoutExercise[]): number | null {
   const gaps: number[] = [];
   for (const ex of exs) {
-    const done = ex.sets.filter(s => s.done && s.doneAt !== null);
+    const done = ex.sets.filter(s => s.done && s.doneAt !== null).map(s => s.doneAt as number).sort((a, b) => a - b);
     for (let i = 1; i < done.length; i++) {
-      const gap = ((done[i].doneAt as number) - (done[i - 1].doneAt as number)) / 1000;
+      const gap = (done[i] - done[i - 1]) / 1000;
       if (gap > 0 && gap < 600) gaps.push(gap);
     }
   }
@@ -73,52 +121,16 @@ export function avgRestSec(exs: WorkoutExercise[]): number | null {
   return gaps.reduce((a, b) => a + b, 0) / gaps.length;
 }
 
-export function motivationalText(exs: WorkoutExercise[], prCount: number): string {
-  const muscles = [...new Set(exs.map(e => e.muscle))];
-  const focus = muscles.length === 1 ? muscles[0] : muscles.slice(0, 2).join(' and ');
-  if (prCount > 1) return `${prCount} personal records. ${focus} is getting stronger.`;
-  if (prCount === 1) return `A personal record. That ${focus.toLowerCase()} session was the real deal.`;
-  const setsDone = countDone(exs);
-  if (setsDone === 0) return 'Showing up is half the battle.';
-  if (setsDone >= 15) return `${setsDone} sets logged. ${focus} worked hard today.`;
-  return `Solid session. ${focus} training locked in.`;
-}
+const THINGS: readonly [lbs: number, name: string][] = [
+  [300_000, 'a blue whale'], [12_000, 'an elephant'], [3_000, 'a small car'], [900, 'a grand piano'], [150, 'a refrigerator'],
+];
 
-// ─── Sets ──────────────────────────────────────────────────────────────────────
-
-/** Heaviest weight in a set, counting the right side for one-sided exercises. */
-export const setTop = (ex: WorkoutExercise, s: WorkSet) => topWeight(s.weight, ex.unilateral ? s.rWeight : undefined);
-
-export const countDone = (exs: WorkoutExercise[]) => exs.reduce((n, ex) => n + ex.sets.filter(s => s.done).length, 0);
-
-/** Pounds moved in finished sets, both sides for one-sided exercises. */
-export const volumeOf = (exs: WorkoutExercise[]) => exs.reduce((sum, ex) => sum + ex.sets
-  .filter(s => s.done)
-  .reduce((v, s) => v + setVolume(s.weight, s.reps, ex.unilateral ? s.rWeight : undefined, ex.unilateral ? s.rReps : undefined), 0), 0);
-
-/** Heaviest finished set in this workout, for the live PR check. */
-export const bestDone = (ex: WorkoutExercise) =>
-  Math.max(0, ...ex.sets.filter(s => s.done).map(s => setTop(ex, s)));
-
-/** The best to beat: this workout's heaviest finished set or last time's weight. */
-export const refBest = (ex: WorkoutExercise) => Math.max(bestDone(ex), parseFloat(ex.prevWeight) || 0);
-
-export interface Ghost { weight: string; reps: string }
-
-/**
- * The numbers an empty field suggests (and fills in when the set is logged):
- * the nearest earlier set of this exercise, or last session's numbers for the first.
- */
-export function ghostFor(ex: WorkoutExercise, index: number): Ghost {
-  let weight = '', reps = '';
-  for (let i = index - 1; i >= 0 && (!weight || !reps); i--) {
-    if (!weight && ex.sets[i].weight) weight = ex.sets[i].weight;
-    if (!reps && ex.sets[i].reps) reps = ex.sets[i].reps;
-  }
-  return { weight: weight || ex.prevWeight, reps: reps || ex.prevReps };
-}
-
-/** True when the set has something worth logging: reps on either side. */
-export function hasReps(ex: WorkoutExercise, s: Pick<WorkSet, 'reps' | 'rReps'>): boolean {
-  return (parseInt(s.reps, 10) || 0) > 0 || (!!ex.unilateral && (parseInt(s.rReps ?? '', 10) || 0) > 0);
+/** "You lifted a grand piano, 12 times over." Or somebody else did. */
+export function liftedLine(lbs: number, setsDone: number, who = 'You'): string {
+  // The heaviest thing you lifted at least twice reads better than 1.2 of a bigger one
+  const [weight, name] = THINGS.find(([w]) => lbs >= w * 2) ?? THINGS[THINGS.length - 1];
+  const times = Math.floor(lbs / weight);
+  if (times >= 2) return `${who} lifted ${name}, ${times === 2 ? 'twice' : `${times} times`} over.`;
+  if (times === 1) return `${who} lifted ${name}.`;
+  return setsDone === 1 ? 'One set in the books.' : `${setsDone} sets in the books.`;
 }

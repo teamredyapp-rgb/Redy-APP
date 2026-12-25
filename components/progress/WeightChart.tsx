@@ -1,147 +1,121 @@
 /**
- * Body weight line chart. Drawn at the measured width so nothing stretches;
- * labels the first, last, lowest and highest values; a single weigh-in is one
- * labelled point in the middle.
+ * Body weight as one line, with the goal as a dashed one. Drawn at the measured
+ * width so nothing stretches. Only the first and the newest weight are written out;
+ * a single weigh-in is one point in the middle.
  */
 
 import { useState } from 'react';
 import { View } from 'react-native';
-import Svg, { Circle, Line, Polyline } from 'react-native-svg';
+import Svg, { Circle, Line, Path } from 'react-native-svg';
 
 import { Txt } from '@/components/ui';
-import { makeStyles, space, useTheme } from '@/theme';
+import { Big } from '@/components/ui/figures';
+import { makeStyles, useTheme } from '@/theme';
 
 type Point = { label: string; value: number };
 
-const H = 176;
-const PAD_TOP = 34;
-const PAD_BOTTOM = 34;
-const PAD_X = 28;
-const LABEL_H = 21; // numSm line height
-const LABEL_GAP = 7;
-const CHAR_W = 9.2; // mono 15 pt
-const X_LABEL_W = 44;
+const H = 300;
+/** Where the goal line sits, the highest a weight can sit under its own label, and the ground. */
+const GOAL_TOP = 25;
+const LINE_TOP = 62;
+const GROUND = 256;
+/** The first point stands a little in from the left; the last leaves room for its label. */
+const FROM_LEFT = 20;
+const FROM_RIGHT = 43;
+/** The lightest weight still stands this far above the ground, as a share of the whole range. */
+const FOOT = 0.16;
+const TEXT_H = 20;
+const NOW_SIZE = 28;
+const NOW_W = 110;
 
-function labelWidth(text: string) {
-  return Math.ceil(text.length * CHAR_W) + 6;
-}
-
-export function WeightChart({ data, goal }: { data: Point[]; goal: number | null }) {
+export function WeightChart({ data, goal, unit }: { data: Point[]; goal: number | null; unit: string }) {
   const [width, setWidth] = useState(0);
   return (
-    <View onLayout={e => setWidth(Math.round(e.nativeEvent.layout.width))}>
-      {width > 0 && data.length > 0 ? <ChartBody data={data} goal={goal} width={width} /> : <View style={{ height: H }} />}
+    <View onLayout={e => setWidth(Math.round(e.nativeEvent.layout.width))} style={{ height: H }}>
+      {width > 0 && data.length > 0 && <ChartBody data={data} goal={goal} unit={unit} width={width} />}
     </View>
   );
 }
 
-function ChartBody({ data, goal, width }: { data: Point[]; goal: number | null; width: number }) {
+function ChartBody({ data, goal, unit, width }: { data: Point[]; goal: number | null; unit: string; width: number }) {
   const { c } = useTheme();
   const s = useStyles();
-  const values = data.map(d => d.value);
-  const lowV = Math.min(...values, ...(goal ? [goal] : []));
-  const highV = Math.max(...values, ...(goal ? [goal] : []));
-  const pad = Math.max(1, (highV - lowV) * 0.08);
-  const lo = lowV - pad;
-  const hi = highV + pad;
-  const toY = (v: number) => PAD_TOP + (1 - (v - lo) / (hi - lo)) * (H - PAD_TOP - PAD_BOTTOM);
   const n = data.length;
-  const toX = (i: number) => (n === 1 ? width / 2 : PAD_X + (i * (width - PAD_X * 2)) / (n - 1));
+  const values = data.map(d => d.value);
+  const heaviest = Math.max(...values);
+  const lightest = Math.min(...values, goal ?? Infinity);
+  // A goal above every weight is the top of the chart; otherwise the heaviest weight is, with room for its label
+  const goalOnTop = goal !== null && goal > heaviest;
+  const top = goalOnTop ? goal : heaviest;
+  const topY = goalOnTop ? GOAL_TOP : LINE_TOP;
+  const range = Math.max(top - lightest, 1);
+  const toY = (v: number) => topY + ((top - v) / (range * (1 + FOOT))) * (GROUND - topY);
+  const toX = (i: number) => (n === 1 ? width / 2 : FROM_LEFT + (i * (width - FROM_LEFT - FROM_RIGHT)) / (n - 1));
   const pts = data.map((d, i) => ({ x: toX(i), y: toY(d.value), ...d }));
+  const first = pts[0];
+  const last = pts[n - 1];
+  const line = pts.map(p => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join('L');
 
-  // Value labels: first, last, lowest, highest. Lowest goes under its point.
-  let minI = 0;
-  let maxI = 0;
-  values.forEach((v, i) => { if (v < values[minI]) minI = i; if (v >= values[maxI]) maxI = i; });
-  const wanted = [...new Set([n - 1, 0, maxI, minI])];
-  const placed: { left: number; right: number; top: number; text: string }[] = [];
-  for (const i of wanted) {
-    const p = pts[i];
-    const below = i === minI && i !== maxI && n > 1;
-    const text = p.value.toFixed(1);
-    const w = labelWidth(text);
-    const left = Math.min(Math.max(p.x - w / 2, 0), width - w);
-    const top = below ? p.y + LABEL_GAP : p.y - LABEL_GAP - LABEL_H;
-    const clash = placed.some(o => left < o.right && left + w > o.left && Math.abs(o.top - top) < LABEL_H);
-    if (!clash) placed.push({ left, right: left + w, top, text });
-  }
-
-  // X labels, thinned so they never overlap; the newest one always shows.
-  const xLabels: { x: number; label: string; last: boolean }[] = [];
+  // The names of the days, thinned so they never overlap; the newest one always shows
+  const xLabels: { x: number; w: number; label: string; last: boolean }[] = [];
   for (let i = n - 1; i >= 0; i--) {
-    const prev = xLabels[xLabels.length - 1];
-    if (!prev || prev.x - pts[i].x >= X_LABEL_W) xLabels.push({ x: pts[i].x, label: pts[i].label, last: i === n - 1 });
+    const next = xLabels[xLabels.length - 1];
+    const w = data[i].label.length * 9 + 10;
+    if (!next || next.x - pts[i].x >= (next.w + w) / 2) xLabels.push({ x: pts[i].x, w, label: data[i].label, last: i === n - 1 });
   }
 
-  const first = data[0].value;
-  const last = data[n - 1].value;
+  const goalY = goal === null ? null : toY(goal);
+  // The newest weight is written above its point, unless the goal line runs through there
+  const nowBelow = goalY !== null && goalY < last.y - 8 && goalY > last.y - 18 - NOW_SIZE;
+  const firstTop = first.y - 15 - TEXT_H + 4;
+  const goalBelow = goalY !== null && n > 1 && Math.abs(goalY - 9 - TEXT_H + 4 - firstTop) < TEXT_H;
   const summary = n === 1
-    ? `Body weight chart, one weigh-in: ${last.toFixed(1)} pounds`
-    : `Body weight chart, ${n} points from ${first.toFixed(1)} to ${last.toFixed(1)} pounds, lowest ${values[minI].toFixed(1)}, highest ${values[maxI].toFixed(1)}`;
+    ? `Body weight, one weigh-in: ${last.value.toFixed(1)} ${unit}`
+    : `Body weight, from ${first.value.toFixed(1)} to ${last.value.toFixed(1)} ${unit}`;
 
   return (
-    <View accessible accessibilityRole="image" accessibilityLabel={`${summary}${goal ? `, goal ${goal} pounds` : ''}`}>
-      <View style={{ height: H }}>
-        <Svg width={width} height={H} viewBox={`0 0 ${width} ${H}`}>
-          {goal ? (
-            <Line
-              x1={0} x2={width} y1={toY(goal)} y2={toY(goal)}
-              stroke={c.textMuted} strokeWidth={1} strokeDasharray="4 5"
-            />
-          ) : null}
-          {n > 1 && (
-            <Polyline
-              points={pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}
-              fill="none" stroke={c.meterOn} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round"
-            />
-          )}
-          {pts.map((p, i) => (
-            <Circle
-              key={i} cx={p.x} cy={p.y}
-              r={i === n - 1 ? 5 : 3.5}
-              fill={c.meterOn}
-              stroke={c.panel}
-              strokeWidth={i === n - 1 ? 2 : 0}
-            />
-          ))}
-        </Svg>
-        {placed.map(l => (
-          <Txt
-            key={`${l.left}-${l.top}`}
-            variant="numSm"
-            maxFontSizeMultiplier={1}
-            style={[s.valueLabel, { left: l.left, top: l.top, width: l.right - l.left }]}
-          >
-            {l.text}
-          </Txt>
-        ))}
+    <View accessible accessibilityRole="image" accessibilityLabel={`${summary}${goal === null ? '' : `, goal ${goal} ${unit}`}`}>
+      <Svg width={width} height={H} viewBox={`0 0 ${width} ${H}`}>
+        {goalY !== null && <Line x1={0} x2={width} y1={goalY} y2={goalY} stroke={c.violet} strokeWidth={2} strokeDasharray="6 6" />}
+        <Line x1={0} x2={width} y1={GROUND} y2={GROUND} stroke={c.meterOff} strokeWidth={1} />
+        {n > 1 && (
+          <>
+            <Path d={`M${first.x} ${GROUND}L${line}L${last.x} ${GROUND}Z`} fill={c.accent} opacity={0.13} />
+            <Path d={`M${line}`} fill="none" stroke={c.accent} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
+          </>
+        )}
+        {pts.map((p, i) => <Circle key={i} cx={p.x} cy={p.y} r={i === n - 1 ? 8 : 5} fill={c.accent} stroke={c.bg} strokeWidth={3} />)}
+      </Svg>
+
+      {goalY !== null && (
+        <Txt variant="numSm" tone="violet" maxFontSizeMultiplier={1} style={[s.label, { left: 0, top: goalBelow ? goalY + 5 : goalY - 9 - TEXT_H + 4 }]}>
+          Goal {goal}
+        </Txt>
+      )}
+      {n > 1 && (
+        <Txt variant="numSm" tone="soft" maxFontSizeMultiplier={1} style={[s.label, { left: 4, top: firstTop }]}>{first.value.toFixed(1)}</Txt>
+      )}
+      <View style={[s.now, { left: Math.min(last.x - NOW_W / 2, width - NOW_W + 12), top: nowBelow ? last.y + 16 : last.y - 18 - NOW_SIZE * 0.86 }]}>
+        <Big size={NOW_SIZE} color={c.accent} numberOfLines={1} maxFontSizeMultiplier={1}>{last.value.toFixed(1)}</Big>
       </View>
-      <View style={s.xAxis}>
-        {xLabels.map(l => (
-          <Txt
-            key={`${l.x}`}
-            variant="caption"
-            tone={l.last ? 'text' : 'muted'}
-            maxFontSizeMultiplier={1}
-            style={[s.xLabel, { left: Math.min(Math.max(l.x - X_LABEL_W / 2, 0), width - X_LABEL_W) }]}
-          >
-            {l.label}
-          </Txt>
-        ))}
-      </View>
-      {goal ? (
-        <View style={s.legend}>
-          <Svg width={20} height={2}><Line x1={0} x2={20} y1={1} y2={1} stroke={c.textMuted} strokeWidth={1} strokeDasharray="4 3" /></Svg>
-          <Txt variant="caption" tone="muted">Goal</Txt>
-        </View>
-      ) : null}
+      {xLabels.map(l => (
+        <Txt
+          key={l.x}
+          variant="numSm"
+          tone={l.last ? 'text' : 'muted'}
+          maxFontSizeMultiplier={1}
+          numberOfLines={1}
+          style={[s.label, s.day, { width: l.w, left: Math.max(l.x - l.w / 2, -5) }]}
+        >
+          {l.label}
+        </Txt>
+      ))}
     </View>
   );
 }
 
 const useStyles = makeStyles(() => ({
-  valueLabel: { position: 'absolute', textAlign: 'center' },
-  xAxis: { height: 20, marginTop: space.xs },
-  xLabel: { position: 'absolute', top: 0, width: X_LABEL_W, textAlign: 'center' },
-  legend: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.sm },
+  label: { position: 'absolute' },
+  day: { top: 271, textAlign: 'center' },
+  now: { position: 'absolute', width: NOW_W, alignItems: 'center' },
 }));

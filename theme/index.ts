@@ -6,9 +6,17 @@ import { palettes, type Palette, type Scheme } from './tokens';
 export * from './tokens';
 export * from './motion';
 
-/** The active colour scheme and its palette. Dark is the default look. */
+/**
+ * Every Walkout screen is drawn dark, so the app is dark whatever the phone is set to.
+ * To bring light mode back, finish `palettes.light`, set this to true and put
+ * `userInterfaceStyle` in app.json back to "automatic".
+ */
+const LIGHT_MODE = false;
+
+/** The active colour scheme and its palette. */
 export function useTheme(): { scheme: Scheme; c: Palette } {
-  const scheme: Scheme = useColorScheme() === 'light' ? 'light' : 'dark';
+  const system = useColorScheme();
+  const scheme: Scheme = LIGHT_MODE && system === 'light' ? 'light' : 'dark';
   return { scheme, c: palettes[scheme] };
 }
 

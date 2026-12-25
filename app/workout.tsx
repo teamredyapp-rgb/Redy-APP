@@ -20,7 +20,7 @@ import { CLOSE_MS } from '@/components/ui/Sheet';
 import { useUndoToast } from '@/components/ui/UndoToast';
 import { FinishSheet } from '@/components/workout/FinishSheet';
 import { FirstLift } from '@/components/workout/FirstLift';
-import { bestSet, countDone, hasReps, liftInFocus, nextLift, setTop, volumeOf } from '@/components/workout/format';
+import { bestSet, countDone, hasReps, liftInFocus, nextLift, volumeOf } from '@/components/workout/format';
 import { Keypad, press, type Key } from '@/components/workout/Keypad';
 import { LiftList } from '@/components/workout/LiftList';
 import { LiftStage } from '@/components/workout/LiftStage';
@@ -33,14 +33,15 @@ import { ExerciseSheet, NameSheet, RirSheet, SetSheet } from '@/components/worko
 import { WorkoutSummary, type SummaryData } from '@/components/workout/WorkoutSummary';
 import { requireAccount } from '@/lib/accountGate';
 import { useAuth } from '@/lib/authContext';
-import { fetchWorkoutTemplateById, insertWorkoutLog, updateTemplateProgress } from '@/lib/database';
-import { bestBefore, lastTime, pastOf, recordsOf, recordSize, setsLikeLastTime, suggestion, topRecord, useLiftHistory } from '@/lib/liftHistory';
+import { fetchWorkoutLogsSince, fetchWorkoutTemplateById, insertWorkoutLog, updateTemplateProgress } from '@/lib/database';
+import {
+  bestBefore, buildHistory, filled, lastTime, numbersOf, pastOf, recordsOf, recordSize, setsLikeLastTime, suggestion, topRecord,
+} from '@/lib/liftHistory';
 import {
   bestByExercise, finishLinkUp, liveStats, postLinkUpEvent, sessionBest, setActiveLinkUp,
   updateMyStats, useActiveLinkUp, useLinkUpLive, type LinkUpEvent,
 } from '@/lib/linkUp';
-import { refreshProgress, useProgress } from '@/lib/progressData';
-import { topWeight } from '@/lib/sets';
+import { HISTORY_DAYS, refreshProgress, useProgress } from '@/lib/progressData';
 import { useWorkout, type WorkSet, type WorkoutExercise } from '@/lib/workoutContext';
 import { haptic, layout, makeStyles, space } from '@/theme';
 
@@ -48,6 +49,8 @@ import { haptic, layout, makeStyles, space } from '@/theme';
 const SHEET_CLOSE_MS = CLOSE_MS + 40;
 /** Partners see your totals shortly after you stop typing. */
 const STATS_DEBOUNCE_MS = 1200;
+/** Two taps this close are one: the button for the next set comes up in the same place. */
+const DOUBLE_TAP_MS = 500;
 const MAX_WEIGHT_CHARS = 6;
 const MAX_REPS_CHARS = 3;
 
@@ -76,7 +79,7 @@ export default function WorkoutScreen() {
   const showUndo = useUndoToast();
   const { ask, prompt } = useWorkoutPrompt();
   const {
-    draftId, isActive, startedAt, getElapsed, exercises, startWorkout, loadTemplate, endWorkout,
+    draftId, isActive, startedAt, markFinished, exercises, startWorkout, loadTemplate, endWorkout,
     workoutName, setWorkoutName, templateId, addExercise, removeExercise, rest, skipRest,
     updateSet, deleteSet, completeSet, addSet, changeSetType, toggleUnilateral,
   } = useWorkout();
@@ -113,7 +116,11 @@ export default function WorkoutScreen() {
   // ── What you have done before ──────────────────────────────────────────────
   const { data: progressData } = useProgress();
   useEffect(() => { if (uid) void refreshProgress(uid); }, [uid]);
-  const history = useLiftHistory();
+  /** The id it is saved under. Retries and reloads of this draft share it, within this account. */
+  const logId = useMemo(() => (draftId && uid ? uuid.v5(draftId, uid) : null), [draftId, uid]);
+  // Without this workout itself: a save can arrive while its answer gets lost
+  const before = useMemo(() => progressData?.workouts.filter(w => w.id !== logId), [progressData?.workouts, logId]);
+  const history = useMemo(() => buildHistory(before ?? []), [before]);
 
   // ── Where you are ──────────────────────────────────────────────────────────
   const [view, setView] = useState<'log' | 'lifts' | 'rest'>('log');
@@ -127,7 +134,7 @@ export default function WorkoutScreen() {
   const past = ex ? pastOf(history, ex.name) : undefined;
   const set = ex && focus ? ex.sets[focus.index] : undefined;
   const suggested = ex && set ? suggestion(ex, focus!.index, past) : { weight: '', reps: '' };
-  const [side, setSide] = useSide(set?.id);
+  const [side, setSide] = useSide(ex?.unilateral ? set?.id : undefined);
   const following = ex ? nextLift(exercises, ex.uid) : null;
 
   const upNext = (lift: WorkoutExercise | null, asSet = false): NextUp | null => {
@@ -142,7 +149,7 @@ export default function WorkoutScreen() {
   // ── Link Up (live partner workout) ─────────────────────────────────────────
   const linkUp = useActiveLinkUp();
   const lsid = linkUp?.sessionId ?? null;
-  const prHistory = useMemo(() => bestByExercise(progressData?.workouts ?? []), [progressData?.workouts]);
+  const prHistory = useMemo(() => bestByExercise(before ?? []), [before]);
 
   const [partnerToast, setPartnerToast] = useState<LinkUpEvent | null>(null);
   /** Your partner's card is on the screen, and says what they just did. */
@@ -168,40 +175,38 @@ export default function WorkoutScreen() {
   const onKey = (key: Key) => {
     if (!typing || !ex || !set) return;
     const { field, over } = typing;
-    const { typed, shown } = valueOf(set, field, side, suggested);
+    const { typed, shown } = valueOf(ex, set, field, side, suggested);
     // Deleting starts from what you see, also when that is a suggestion
     const next = press(over ? shown : typed, key, { over, point: field === 'weight', max: field === 'weight' ? MAX_WEIGHT_CHARS : MAX_REPS_CHARS });
     updateSet(ex.uid, set.id, change(field, side, next));
     setTyping({ field, over: false });
   };
 
+  const justLogged = useRef(false);
   const logSet = () => {
-    if (!ex || !set) return;
+    if (!ex || !set || justLogged.current) return;
     // Numbers you left alone are the ones on screen, so repeating last time is one tap
-    const fill: Partial<WorkSet> = {};
-    if (!set.weight && suggested.weight) fill.weight = suggested.weight;
-    if (!set.reps && suggested.reps) fill.reps = suggested.reps;
-    const eff = { ...set, ...fill };
+    const eff = filled(ex, set, suggested);
     if (!hasReps(ex, eff)) {
       haptic('warning');
       AccessibilityInfo.announceForAccessibility('Enter your reps to log this set');
       setTyping({ field: 'reps', over: true });
       return;
     }
-    if (Object.keys(fill).length > 0) updateSet(ex.uid, set.id, fill);
+    justLogged.current = true;
+    setTimeout(() => { justLogged.current = false; }, DOUBLE_TAP_MS);
+    updateSet(ex.uid, set.id, eff);
     completeSet(ex.uid, set.id);
 
     const logged: WorkoutExercise = { ...ex, sets: ex.sets.map(x => (x.id === set.id ? { ...eff, done: true, doneAt: Date.now() } : x)) };
     const record = recordsOf(logged, past).get(set.id);
 
     if (lsid && uid) {
-      const w = topWeight(eff.weight, ex.unilateral ? (eff.rWeight || eff.weight) : undefined);
-      const reps = eff.reps || eff.rReps || '0';
-      postLinkUpEvent(lsid, uid, 'set', { exercise: ex.name, weight: w, reps }).catch(() => {});
-      const before = prHistory.get(ex.name.toLowerCase()) ?? 0;
-      if (before > 0 && w > Math.max(before, sessionBest(ex))) {
-        postLinkUpEvent(lsid, uid, 'pr', { exercise: ex.name, weight: w, reps }).catch(() => {});
-      }
+      const { weight, reps } = numbersOf(ex, eff);
+      const moment = { exercise: ex.name, weight, reps: String(reps) };
+      postLinkUpEvent(lsid, uid, 'set', moment).catch(() => {});
+      const best = prHistory.get(ex.name.toLowerCase()) ?? 0;
+      if (best > 0 && weight > Math.max(best, sessionBest(ex))) postLinkUpEvent(lsid, uid, 'pr', moment).catch(() => {});
     }
 
     setPicked(null);
@@ -294,62 +299,66 @@ export default function WorkoutScreen() {
   };
 
   const save = async (typedName: string) => {
-    if (savingRef.current || !uid || !draftId) return;
+    if (savingRef.current || !uid || !logId) return;
     savingRef.current = true;
     setSaving(true);
     const exs = exercises;
-    const seconds = getElapsed();
+    const { at, seconds } = markFinished();
     const given = workoutName.trim() || typedName.trim();
-    const name = given || `Workout – ${new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+    const name = given || `Workout – ${new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
     const totalVolume = volumeOf(exs);
-    const lifts = exs.filter(e => e.sets.some(st => st.done)).map(e => {
-      const before = pastOf(history, e.name);
-      const records = recordsOf(e, before);
-      return {
-        ex: e,
-        record: topRecord(e, before),
-        saved: {
-          exercise_id: e.exId,
-          name: e.name,
-          muscle: e.muscle,
-          ...(e.unilateral ? { unilateral: true } : {}),
-          sets: e.sets
-            .filter(st => st.done)
-            .map(st => ({
-              type: st.type,
-              weight: st.weight,
-              reps: st.reps,
-              ...(e.unilateral ? { r_weight: st.rWeight ?? '', r_reps: st.rReps ?? '' } : {}),
-              is_pr: records.has(st.id),
-            })),
-        },
-      };
-    });
-
-    // Retries and reloads of this draft share a primary key within this account.
-    const id = uuid.v5(draftId, uid);
     try {
-      await insertWorkoutLog({
-        id,
+      // A record is measured from what you did before, so that has to be here first
+      const earlier = before ?? (await fetchWorkoutLogsSince(uid, HISTORY_DAYS, { retry: false })).filter(w => w.id !== logId);
+      const known = buildHistory(earlier);
+      const lifts = exs.filter(e => e.sets.some(st => st.done)).map(e => {
+        const records = recordsOf(e, pastOf(known, e.name));
+        return {
+          ex: e,
+          record: topRecord(e, pastOf(known, e.name)),
+          saved: {
+            exercise_id: e.exId,
+            name: e.name,
+            muscle: e.muscle,
+            ...(e.unilateral ? { unilateral: true } : {}),
+            sets: e.sets
+              .filter(st => st.done)
+              .map(st => ({
+                type: st.type,
+                weight: st.weight,
+                reps: st.reps,
+                ...(e.unilateral ? { r_weight: st.rWeight ?? '', r_reps: st.rReps ?? '' } : {}),
+                is_pr: records.has(st.id),
+              })),
+          },
+        };
+      });
+      const log = {
+        id: logId,
         user_id: uid,
         workout_name: name,
         duration: seconds,
         exercises: lifts.length,
         total_volume: totalVolume,
         sets_detail: lifts.map(l => l.saved),
+        logged_at: new Date(at).toISOString(),
         ...(templateId ? { template_id: templateId } : {}),
-      });
+      };
+      await insertWorkoutLog(log);
 
       // The summary owns its snapshot. Back or reload here must not revive a saved draft.
-      if (!lsid) setSummary({ id, name: given, lifts, seconds, totalVolume, done: setsDone, total: setsTotal });
+      if (!lsid) setSummary({ log, name: given, lifts, seconds, totalVolume, done: setsDone, total: setsTotal });
+      // Let go of the Link Up before anything here has to wait: the emptied workout must not go out as
+      // your totals, and an app closed now must not take the next workout into it
+      if (lsid) setActiveLinkUp(null);
       endWorkout(draftId);
       setFinishOpen(false);
       // Link Up: report in and claim the bonus XP. First, so closing the app here can't lose it
-      if (lsid) await finishLinkUp(lsid, uid, liveStats(exs, prHistory)).catch(() => 0);
+      if (lsid) await finishLinkUp(lsid, uid, liveStats(exs, bestByExercise(earlier))).catch(() => 0);
       if (templateId) {
         const updates = lifts.map(({ ex: e }) => {
-          const best = bestSet(e)!;
-          return { exerciseId: e.exId, prevWeight: setTop(e, best), prevReps: parseInt(best.reps, 10) || 0 };
+          const best = numbersOf(e, bestSet(e)!);
+          return { exerciseId: e.exId, prevWeight: best.weight, prevReps: best.reps };
         });
         // Next-time hints are a bonus: never fail the save over them
         await updateTemplateProgress(templateId, updates).catch(() => {});
@@ -357,10 +366,7 @@ export default function WorkoutScreen() {
       haptic('success');
 
       // Link Up: show the group summary instead
-      if (lsid) {
-        setActiveLinkUp(null);
-        router.replace({ pathname: '/partner/summary', params: { id: lsid } });
-      }
+      if (lsid) router.replace({ pathname: '/partner/summary', params: { id: lsid } });
     } catch {
       // The workout stays active (and on the phone), so nothing is lost
       haptic('warning');
@@ -468,7 +474,7 @@ export default function WorkoutScreen() {
         side={side}
         onSide={next => { haptic('select'); setSide(next); setTyping(t => t && { ...t, over: true }); }}
         typing={typing?.field ?? null}
-        cleared={!!typing && !typing.over && valueOf(set, typing.field, side, suggested).typed === ''}
+        cleared={!!typing && !typing.over && valueOf(ex, set, typing.field, side, suggested).typed === ''}
         onChange={changes => updateSet(ex.uid, set.id, changes)}
         onType={type}
         onTitle={() => openSet(ex.uid, set.id)}

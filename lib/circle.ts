@@ -10,7 +10,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useMemo, useSyncExternalStore } from 'react';
 
-import { utcOffset, type LogExerciseDetail } from './database';
+import { utcOffset, type LogExerciseDetail, type WorkoutLog } from './database';
 import { supabase } from './supabase';
 
 /** How long a workout stays on a story. The database keeps to it too. */
@@ -130,10 +130,14 @@ async function readSeen(uid: string): Promise<Seen> {
   }
 }
 
+/** Goes up when you put a workout up or take it down: stories asked for before that are too old to show. */
+let changes = 0;
+
 /** Reloads the stories and the board. A failed refresh keeps what is already there. */
 export async function refreshCircle(uid: string | null | undefined): Promise<void> {
   if (!uid) return;
   if (state.uid !== uid) setState({ ...EMPTY, uid, seen: await readSeen(uid) });
+  const asked = changes;
   const [stories, board] = await Promise.all([
     supabase.rpc('friend_stories'),
     supabase.rpc('weekly_board', { utc_offset: utcOffset() }),
@@ -142,7 +146,7 @@ export async function refreshCircle(uid: string | null | undefined): Promise<voi
   setState({
     ...state,
     status: board.error && state.board.length === 0 ? 'error' : 'ready',
-    people: stories.error ? state.people : readPeople(stories.data ?? []),
+    people: stories.error || asked !== changes ? state.people : readPeople(stories.data ?? []),
     board: board.error ? state.board : readBoard(board.data ?? []),
   });
 }
@@ -190,19 +194,40 @@ export function markSeen(uid: string, personId: string, story: WorkoutStory) {
   AsyncStorage.setItem(seenKey(uid), JSON.stringify(seen)).catch(() => {});
 }
 
+/** Your own story as you just changed it, without waiting for the next look at the server. */
+function changeMine(uid: string, edit: (stories: WorkoutStory[]) => WorkoutStory[]) {
+  changes += 1;
+  if (state.uid !== uid) return;
+  const stories = edit(state.people.find(p => p.id === uid)?.stories ?? []);
+  const others = state.people.filter(p => p.id !== uid);
+  setState({ ...state, people: stories.length > 0 ? [...others, { id: uid, name: 'You', stories }] : others });
+}
+
 /** Your friends see this workout for a day. Putting it up twice is the same as once. */
-export async function putOnStory(uid: string, workoutId: string): Promise<void> {
+export async function putOnStory(uid: string, log: WorkoutLog): Promise<void> {
+  const id = log.id!;
   const { error } = await supabase
     .from('workout_stories')
-    .upsert({ workout_log_id: workoutId }, { onConflict: 'workout_log_id', ignoreDuplicates: true });
+    .upsert({ workout_log_id: id }, { onConflict: 'workout_log_id', ignoreDuplicates: true });
+  if (!error) {
+    changeMine(uid, stories => [...stories.filter(s => s.id !== id), {
+      id,
+      postedAt: new Date().toISOString(),
+      workout: log.workout_name,
+      seconds: log.duration ?? 0,
+      volume: Number(log.total_volume ?? 0),
+      lifts: log.sets_detail ?? [],
+    }]);
+  }
+  void refreshCircle(uid); // after an error too: it may have arrived, and only the answer got lost
   if (error) throw error;
-  await refreshCircle(uid);
 }
 
 export async function takeOffStory(uid: string, workoutId: string): Promise<void> {
   const { error } = await supabase.from('workout_stories').delete().eq('workout_log_id', workoutId);
+  if (!error) changeMine(uid, stories => stories.filter(s => s.id !== workoutId));
+  void refreshCircle(uid);
   if (error) throw error;
-  await refreshCircle(uid);
 }
 
 // ─── The board ─────────────────────────────────────────────────────────────────

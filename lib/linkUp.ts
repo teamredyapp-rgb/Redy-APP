@@ -16,7 +16,8 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import { playerCards, type PlayerCard } from './social';
-import { topWeight } from './sets';
+import { numbersOf } from './liftHistory';
+import { bestSide } from './sets';
 import { utcOffset, type LogExerciseDetail, type WorkoutLog } from './database';
 import type { TemplateRef, WorkoutExercise } from './workoutContext';
 
@@ -373,9 +374,8 @@ export function bestByExercise(workouts: WorkoutLog[]): Map<string, number> {
     for (const ex of (w.sets_detail ?? []) as LogExerciseDetail[]) {
       const key = ex.name.toLowerCase();
       for (const s of ex.sets) {
-        if ((parseInt(s.reps) || 0) <= 0) continue;
-        const top = topWeight(s.weight, s.r_weight);
-        if (top > (best.get(key) ?? 0)) best.set(key, top);
+        const { weight, reps } = bestSide(s.weight, s.reps, s.r_weight, s.r_reps);
+        if (reps > 0 && weight > (best.get(key) ?? 0)) best.set(key, weight);
       }
     }
   }
@@ -384,9 +384,7 @@ export function bestByExercise(workouts: WorkoutLog[]): Map<string, number> {
 
 /** Heaviest completed set for one exercise in the current workout. */
 export function sessionBest(ex: WorkoutExercise): number {
-  return ex.sets
-    .filter(s => s.done && (parseInt(s.reps) || (ex.unilateral && parseInt(s.rReps ?? '')) || 0) > 0)
-    .reduce((m, s) => Math.max(m, topWeight(s.weight, ex.unilateral ? s.rWeight : undefined)), 0);
+  return Math.max(0, ...ex.sets.filter(s => s.done).map(s => numbersOf(ex, s)).filter(s => s.reps > 0).map(s => s.weight));
 }
 
 /** Running totals for the member row. */

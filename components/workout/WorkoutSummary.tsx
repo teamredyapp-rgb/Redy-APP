@@ -17,12 +17,12 @@ import { Row, RowIcon } from '@/components/ui/figures';
 import { TextField } from '@/components/ui/forms';
 import { Sheet } from '@/components/ui/Sheet';
 import { useAuth } from '@/lib/authContext';
-import { saveWorkoutTemplate, type LogExerciseDetail } from '@/lib/database';
-import { recordWords, type SetRecord } from '@/lib/liftHistory';
+import { saveWorkoutTemplate, type LogExerciseDetail, type WorkoutLog } from '@/lib/database';
+import { numbersOf, recordWords, type SetRecord } from '@/lib/liftHistory';
 import type { WorkSet, WorkoutExercise } from '@/lib/workoutContext';
 import { haptic, layout, makeStyles, space, useTheme } from '@/theme';
 import { bestLifts, doneArt, doneLift, DoneLiftRow, DoneWords } from './DoneWords';
-import { avgRestSec, bestSet, fmtRestWords, setTop } from './format';
+import { avgRestSec, bestSet, fmtRestWords } from './format';
 import { listEnter } from './layout';
 
 export interface SummaryLift {
@@ -33,8 +33,8 @@ export interface SummaryLift {
 }
 
 export interface SummaryData {
-  /** The saved workout. */
-  id: string;
+  /** The workout as it was saved. */
+  log: WorkoutLog;
   /** Empty when the workout was never named. */
   name: string;
   /** Lifts with at least one finished set. */
@@ -60,13 +60,14 @@ function SaveTemplateSheet({ visible, onClose, startName, lifts, onSaved }: {
     setSaving(true);
     try {
       await saveWorkoutTemplate(userId ?? '', trimmed, lifts.map(({ ex }, i) => {
-        const best = bestSet(ex);
+        const set = bestSet(ex);
+        const best = set && numbersOf(ex, set);
         return {
           exerciseId: ex.exId,
           name: ex.name,
           muscle: ex.muscle,
-          prevWeight: best ? setTop(ex, best) : 0,
-          prevReps: parseInt(best?.reps ?? '', 10) || 0,
+          prevWeight: best?.weight ?? 0,
+          prevReps: best?.reps ?? 0,
           sortOrder: i,
           unilateral: !!ex.unilateral,
         };
@@ -106,7 +107,7 @@ function SaveTemplateSheet({ visible, onClose, startName, lifts, onSaved }: {
 export function WorkoutSummary({ data, onDone }: { data: SummaryData; onDone: () => void }) {
   const { c } = useTheme();
   const s = useStyles();
-  const { id, name, lifts, seconds, totalVolume, done } = data;
+  const { log, name, lifts, seconds, totalVolume, done } = data;
   const [width, setWidth] = useState(0);
   const [everySet, setEverySet] = useState(false);
   const [keeping, setKeeping] = useState({ open: false, key: 0 });
@@ -153,7 +154,7 @@ export function WorkoutSummary({ data, onDone }: { data: SummaryData; onDone: ()
             {rest !== null && <Txt variant="sub" tone="muted" style={s.rest}>You rested {fmtRestWords(rest)} between sets on average.</Txt>}
           </Animated.View>
         ) : bestLifts(rows).map(l => <DoneLiftRow key={l.key} lift={l} />)}
-        <StoryRow workoutId={id} />
+        <StoryRow workout={log} />
         {!everySet && (
           <Row
             lead={<View style={s.lead}><RowIcon name="barbell-outline" /></View>}

@@ -53,6 +53,38 @@ test('a new account: sign up, five steps of setup, and Today with the answers sa
   });
 });
 
+test('signing out while your data still loads never shows it to the next account', async ({ page }) => {
+  const phone = await openPhone(page, { name: 'Ana' });
+  const { app, button, input, heading, id } = phone;
+  const ben = { email: crypto.randomUUID() + '@example.test', password: crypto.randomUUID() };
+  const other = createClient('http://127.0.0.1:54321', process.env.LOCAL_ANON_KEY!, { auth: { persistSession: false } });
+  const { data, error } = await other.auth.signUp(ben);
+  if (error) throw error;
+  await other.from('profiles').insert({ id: data.user!.id, username: 'Ben', goal: 'muscle', activity_level: 'moderate' }).throwOnError();
+
+  const held: (() => void)[] = [];
+  await page.context().route(url => url.pathname.endsWith('/food_logs') && url.search.includes(id), async route => {
+    await new Promise<void>(go => held.push(go));
+    await route.fallback();
+  });
+  await app.getByRole('tab', { name: 'Today' }).click();
+  await expect.poll(() => held.length).toBeGreaterThan(0);
+  await button('Account').click();
+  await button('Sign out').click();
+
+  await button('I have an account').click();
+  await input('Email').fill(ben.email);
+  await input('Password').fill(ben.password);
+  await button('Sign in').click();
+  await phone.ready();
+  const late = page.waitForResponse(r => r.url().includes('/food_logs') && r.url().includes(id));
+  held.forEach(go => go());
+  await late;
+  // Still on Today: opening another tab loads everything again
+  await button('Account').click();
+  await expect(heading('Ben')).toBeVisible();
+});
+
 test('a wrong password says so, and the right one signs in', async ({ page }) => {
   const phone = await openPhone(page, { signIn: false });
   const { app, button, input, credentials } = phone;

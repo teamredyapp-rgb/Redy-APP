@@ -3,7 +3,8 @@
  * left and the summary copy. Nothing here renders.
  */
 
-import { setVolume, topWeight } from '@/lib/sets';
+import { numbersOf } from '@/lib/liftHistory';
+import { beats, setVolume } from '@/lib/sets';
 import type { SetType, WorkSet, WorkoutExercise } from '@/lib/workoutContext';
 import type { Palette } from '@/theme';
 
@@ -79,9 +80,6 @@ export const stepReps = (value: string, by: 1 | -1) => String(Math.min(999, Math
 
 // ─── Sets ──────────────────────────────────────────────────────────────────────
 
-/** Heaviest weight in a set, counting the right side for one-sided exercises. */
-export const setTop = (ex: WorkoutExercise, s: WorkSet) => topWeight(s.weight, ex.unilateral ? s.rWeight : undefined);
-
 export const countDone = (exs: readonly WorkoutExercise[]) => exs.reduce((n, ex) => n + ex.sets.filter(s => s.done).length, 0);
 
 /** Pounds moved in finished sets, both sides for one-sided exercises. */
@@ -91,10 +89,9 @@ export const volumeOf = (exs: readonly WorkoutExercise[]) => exs.reduce((sum, ex
 
 /** The heaviest finished set, the one with most reps when two weigh the same. */
 export function bestSet(ex: WorkoutExercise): WorkSet | null {
-  const score = (s: WorkSet) => setTop(ex, s) * 1000 + (parseInt(s.reps, 10) || 0);
   const done = ex.sets.filter(s => s.done);
   const working = done.filter(s => s.type !== 'W');
-  return (working.length ? working : done).reduce<WorkSet | null>((a, b) => (!a || score(b) > score(a) ? b : a), null);
+  return (working.length ? working : done).reduce<WorkSet | null>((a, b) => (!a || beats(numbersOf(ex, b), numbersOf(ex, a)) ? b : a), null);
 }
 
 /** What to write for a set: one number a side where the two sides differ, "30/25". */

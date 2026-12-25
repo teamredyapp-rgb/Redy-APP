@@ -6,7 +6,7 @@
  */
 
 import { supabase } from './supabase';
-import { topWeight } from './sets';
+import { bestSide } from './sets';
 import { levelFromXP, rankForLevel } from './xp';
 import { playerCards } from './social';
 import { liftGroup } from './muscles';
@@ -135,9 +135,8 @@ function setVol(s: LogExerciseDetail['sets'][number]): number {
 function bestSet(ex: LogExerciseDetail): { weight: number; reps: string } | null {
   let best: { weight: number; reps: string } | null = null;
   for (const s of ex.sets) {
-    if (reps(s.reps) + reps(s.r_reps) <= 0) continue;
-    const w = topWeight(s.weight, s.r_weight);
-    if (w > 0 && (!best || w > best.weight)) best = { weight: w, reps: s.reps || s.r_reps || '0' };
+    const side = bestSide(s.weight, s.reps, s.r_weight, s.r_reps);
+    if (side.reps > 0 && side.weight > 0 && (!best || side.weight > best.weight)) best = { weight: side.weight, reps: String(side.reps) };
   }
   return best;
 }

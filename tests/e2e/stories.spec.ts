@@ -53,6 +53,31 @@ test('a workout goes on a story, a friend sees it, and it comes down again', asy
   expect(await storiesFor(ben)).toHaveLength(1);
 });
 
+test('the story button is right on a bad signal', async ({ browser }) => {
+  const ana = await person(browser, 'Ana');
+  await ana.log();
+  await ana.finish();
+  await expect(ana.app.getByText('Add a friend and they will see it')).toBeVisible();
+  const down = ana.button('Put it on your story'), up = ana.button('On your story');
+
+  // The change gets through, and looking at the stories again does not
+  await ana.page.context().route(/\/rpc\/friend_stories/, route => route.abort('internetdisconnected'));
+  await down.click();
+  await expect(up).toBeVisible();
+  expect(await storiesFor(ana)).toHaveLength(1);
+  await up.click();
+  await expect(down).toBeVisible();
+  expect(await storiesFor(ana)).toEqual([]);
+  await ana.page.context().unroute(/\/rpc\/friend_stories/);
+
+  // It goes up, and the answer gets lost
+  ana.net.loseNextReply = 'workout_stories';
+  await down.click();
+  await expect(up).toBeVisible();
+  await expect(ana.app.getByText(/^That didn’t work/)).toBeHidden();
+  expect(await storiesFor(ana)).toHaveLength(1);
+});
+
 test('a story is over after 24 hours, also on a Today that was left open', async ({ browser }) => {
   const [ana, ben] = await Promise.all([person(browser, 'Ana'), person(browser, 'Ben')]);
   await befriend(ana, ben);

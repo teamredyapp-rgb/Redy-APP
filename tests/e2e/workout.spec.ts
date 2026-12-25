@@ -3,6 +3,13 @@ import { openPhone, phone } from './phone';
 
 const doneTitle = (app: Awaited<ReturnType<typeof openPhone>>['app'], name = 'Rail Press') => app.getByLabel(`${name} done`, { exact: true });
 
+/** One lift done two days ago, so there is something to beat. */
+const before = (user_id: string, lift: { exercise_id: string; name: string; unilateral?: boolean }, sets: Record<string, string>[]) => ({
+  user_id, workout_name: 'Before', logged_at: new Date(Date.now() - 2 * 86_400_000).toISOString(),
+  sets_detail: [{ muscle: 'Chest', ...lift, sets: sets.map(set => ({ type: 'WS', ...set })) }],
+});
+const bench = { exercise_id: 'bench', name: 'Bench Press' };
+
 // The app may still be loading something when the last check passes
 test.afterEach(({ context }) => context.unrouteAll({ behavior: 'ignoreErrors' }));
 
@@ -187,6 +194,130 @@ test('a set over your best is a record: it says so, opens the rest timer and is 
   expect(data?.map(row => row.sets_detail[0].sets.map((set: { is_pr: boolean }) => set.is_pr))).toEqual([[false], [true]]);
 });
 
+test('a one-sided lift keeps each side for the next set, and a record is never made of both', async ({ page }) => {
+  const { app, button, type, start, addLift, finish, reload, db, id } = await openPhone(page);
+  const curl = 'Single Arm Dumbbell Curl';
+  const same = { weight: '30', reps: '8', r_weight: '30', r_reps: '8' };
+  await db.from('workout_logs').insert(before(id, { exercise_id: 'a25', name: curl, unilateral: true }, [same, same])).throwOnError();
+  await reload();
+  await start.click();
+  await addLift(curl);
+  const right = app.getByRole('tab', { name: 'Right side' });
+
+  await type('weight', '25');
+  await type('reps', '12');
+  await right.click();
+  await expect(button('Set 1, right side, weight 25 pounds')).toBeVisible(); // the same on both sides until you say otherwise
+  await type('weight', '30');
+  await type('reps', '6');
+  await button('Log set 1').click();
+
+  // 30 lb for 12 reps never happened, so this is no record and the next set just comes up
+  await expect(button('Set 2, left side, weight 25 pounds')).toBeVisible();
+  await expect(button('Set 2, left side, 12 reps')).toBeVisible();
+  await right.click();
+  await expect(button('Set 2, right side, weight 30 pounds')).toBeVisible();
+  await expect(button('Set 2, right side, 6 reps')).toBeVisible();
+  await page.waitForTimeout(600); // any sooner and it is a double tap
+  await button('Log set 2').click();
+  await finish();
+  await expect(doneTitle(app, 'Workout')).toBeVisible();
+  const { data } = await db.from('workout_logs').select('sets_detail').eq('user_id', id).neq('workout_name', 'Before').single().throwOnError();
+  const set = { type: 'WS', weight: '25', reps: '12', r_weight: '30', r_reps: '6', is_pr: false };
+  expect(data?.sets_detail[0].sets).toEqual([set, set]);
+});
+
+test('a double tap on Log set logs one set', async ({ page }) => {
+  const { button, type, start, addLift } = await openPhone(page);
+  await start.click();
+  await addLift('Bench Press');
+  await type('weight', '95');
+  await type('reps', '8');
+  await button('Close the number pad').click();
+  // Slow enough for the next set to be on screen already, with its button in the same place
+  const at = (await button('Log set 1').boundingBox())!;
+  for (const wait of [0, 180]) {
+    await page.waitForTimeout(wait);
+    await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+  }
+  await expect(button('Log set 2')).toBeVisible();
+  await expect(button('1 set of 3 done. All 1 lift')).toBeVisible();
+});
+
+test('a save tried again the next morning keeps its day, its time and its record', async ({ page }) => {
+  const { app, heading, button, type, start, addLift, finish, net, db, id, ready, reload, resume } = await openPhone(page);
+  await db.from('workout_logs').insert(before(id, bench, [{ weight: '95', reps: '8' }])).throwOnError();
+  await reload();
+  await start.click();
+  await addLift('Bench Press');
+  await type('weight', '100');
+  await button('Log set 1').click();
+  await expect(app.getByText('New record, up 5 lb')).toBeVisible();
+  net.offline = true;
+  await finish();
+  await expect(heading("Couldn't save it")).toBeVisible();
+  const tried = Date.now();
+
+  // The app was closed, and what you did before does not load
+  net.offline = false;
+  await page.context().route(/\/rest\/v1\/recovery_logs/, route => route.abort());
+  await page.reload();
+  await ready();
+  await app.getByRole('tab', { name: 'Train' }).click();
+  await resume.click();
+  await page.clock.setFixedTime(tried + 9 * 3_600_000);
+  await finish();
+  await expect(doneTitle(app, 'Workout')).toBeVisible();
+  await expect(app.getByText('Record, up 5 lb')).toBeVisible();
+  const { data } = await db.from('workout_logs').select('logged_at, duration, sets_detail').eq('user_id', id).neq('workout_name', 'Before').single().throwOnError();
+  expect(Date.parse(data!.logged_at)).toBeLessThanOrEqual(tried);
+  expect(data!.duration).toBeLessThan(300);
+  expect(data!.sets_detail[0].sets[0].is_pr).toBe(true);
+});
+
+test('training on after a failed save counts the time until you finish again', async ({ page }) => {
+  const { app, heading, button, type, log, finish, net, db, id } = await openPhone(page);
+  await log();
+  net.offline = true;
+  await finish();
+  await expect(heading("Couldn't save it")).toBeVisible();
+  await button('Keep going').click();
+  await expect(heading("Couldn't save it")).toBeHidden();
+  await type('reps', '6');
+  await button('Log set 2').click();
+  await expect(button('2 sets of 3 done. All 1 lift')).toBeVisible();
+  net.offline = false;
+  const later = Date.now() + 20 * 60_000;
+  await page.clock.setFixedTime(later);
+  await finish();
+  await expect(doneTitle(app)).toBeVisible();
+  const { data } = await db.from('workout_logs').select('logged_at, duration').eq('user_id', id).single().throwOnError();
+  expect(Date.parse(data!.logged_at)).toBe(later);
+  expect(data!.duration).toBeGreaterThanOrEqual(20 * 60);
+});
+
+test('a record keeps its mark when a save that did arrive is sent again', async ({ page }) => {
+  const { app, heading, button, type, start, addLift, finish, net, db, id, reload, resume } = await openPhone(page);
+  await db.from('workout_logs').insert(before(id, bench, [{ weight: '95', reps: '8' }])).throwOnError();
+  await reload();
+  await start.click();
+  await addLift('Bench Press');
+  await type('weight', '100');
+  await button('Log set 1').click();
+  await expect(app.getByText('New record, up 5 lb')).toBeVisible();
+  net.loseNextReply = 'workout_logs';
+  await finish();
+  await expect(heading("Couldn't save it")).toBeVisible();
+
+  await reload(); // the history has this workout in it now
+  await resume.click();
+  await expect(app.getByText('Record +5 lb')).toBeVisible();
+  await finish();
+  await expect(app.getByText('Record, up 5 lb')).toBeVisible();
+  const { data } = await db.from('workout_logs').select('sets_detail').eq('user_id', id).neq('workout_name', 'Before').single().throwOnError();
+  expect(data?.sets_detail[0].sets[0].is_pr).toBe(true);
+});
+
 test('a saved summary never resumes as a draft after reload', async ({ page }) => {
   const { app, button, log, reload, resume } = await openPhone(page);
   await log();
@@ -202,11 +333,11 @@ test('a saved summary never resumes as a draft after reload', async ({ page }) =
 test('retry after a lost save response produces one session', async ({ page }) => {
   const { app, heading, button, log, net, reload } = await openPhone(page);
   await log();
-  net.loseNextReply = true;
+  net.loseNextReply = 'workout_logs';
   await button('Finish and save workout').click();
   await button('Save and finish').click();
   await expect(heading("Couldn't save it")).toBeVisible();
-  expect(net.loseNextReply).toBe(false);
+  expect(net.loseNextReply).toBe('');
   await button('Try again').click();
   await expect(doneTitle(app)).toBeVisible();
   await button('Done').click();

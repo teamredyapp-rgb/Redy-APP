@@ -7,6 +7,7 @@ import { firstName } from '@/components/social/shared';
 import { Row, RowIcon } from '@/components/ui/figures';
 import { useAuth } from '@/lib/authContext';
 import { putOnStory, refreshCircle, STORY_HOURS, takeOffStory, useCircle, type BoardRow } from '@/lib/circle';
+import type { WorkoutLog } from '@/lib/database';
 import { haptic, useTheme } from '@/theme';
 
 /** "Dani, Marcus and Priya will see it" */
@@ -18,32 +19,33 @@ function audience(friends: readonly BoardRow[]): string {
   return `${shown.length > 0 ? `${shown.join(', ')} and ` : ''}${last} will see it`;
 }
 
-export function StoryRow({ workoutId }: { workoutId: string }) {
+export function StoryRow({ workout }: { workout: WorkoutLog }) {
   const { c } = useTheme();
   const { userId } = useAuth();
   const uid = userId ?? '';
   const { mine, board, status } = useCircle(uid);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  /** Where it was when a tap failed. Once it has moved after all, there is nothing to say. */
+  const [failed, setFailed] = useState<boolean | null>(null);
   useEffect(() => { void refreshCircle(uid); }, [uid]);
 
-  const up = !!mine?.stories.some(s => s.id === workoutId);
+  const up = !!mine?.stories.some(s => s.id === workout.id);
   const toggle = async () => {
     setBusy(true);
-    setFailed(false);
+    setFailed(null);
     try {
-      await (up ? takeOffStory : putOnStory)(uid, workoutId);
+      await (up ? takeOffStory(uid, workout.id!) : putOnStory(uid, workout));
       haptic('success');
       AccessibilityInfo.announceForAccessibility(up ? 'Taken off your story' : 'On your story');
     } catch {
       haptic('warning');
-      setFailed(true);
+      setFailed(up);
     } finally {
       setBusy(false);
     }
   };
 
-  const sub = failed ? 'That didn’t work. Check your connection, then try again.'
+  const sub = failed === up ? 'That didn’t work. Check your connection, then try again.'
     : up ? `Up for ${STORY_HOURS} hours. Tap to take it down.`
     : status === 'ready' ? audience(board.filter(b => b.id !== uid))
     : 'Your friends will see it';

@@ -28,7 +28,7 @@ import { targetsFromProfile, type NutritionTargets } from './nutritionTargets';
 import { supabase } from './supabase';
 import { levelFromXP } from './xp';
 
-const HISTORY_DAYS = 366;
+export const HISTORY_DAYS = 366;
 
 // ─── Dates ─────────────────────────────────────────────────────────────────────
 
@@ -302,13 +302,19 @@ const listeners = new Set<() => void>();
 const setState = (next: ProgressState) => { state = next; listeners.forEach(l => l()); };
 
 let inFlight: Promise<void> | null = null;
+/** Whose history this is. */
+let owner: string | null = null;
+/** Goes up at every reset: a load that started before it belongs to another account. */
+let turn = 0;
 
 /** Reloads the user's history. Safe to call often — concurrent calls share one request. */
 export function refreshProgress(userId: string | null | undefined): Promise<void> {
   if (!userId) return Promise.resolve();
+  if (owner !== userId) { resetProgress(); owner = userId; }
   if (inFlight) return inFlight;
   if (!state.data) setState({ ...state, status: 'loading' });
 
+  const mine = turn;
   inFlight = (async () => {
     try {
       const [profile, weights, foods, workouts, recoveries, xpRes] = await Promise.all([
@@ -321,14 +327,15 @@ export function refreshProgress(userId: string | null | undefined): Promise<void
         supabase.from('xp_logs').select('amount, created_at').eq('user_id', userId),
       ]);
       if (xpRes.error) throw xpRes.error;
+      if (mine !== turn) return;
       setState({
         status: 'ready',
         data: derive({ profile, weights, foods, workouts, recoveries, xp: (xpRes.data ?? []) as XPEntry[] }),
       });
     } catch {
-      setState({ ...state, status: state.data ? 'ready' : 'error' });
+      if (mine === turn) setState({ ...state, status: state.data ? 'ready' : 'error' });
     } finally {
-      inFlight = null;
+      if (mine === turn) inFlight = null;
     }
   })();
   return inFlight;
@@ -336,6 +343,9 @@ export function refreshProgress(userId: string | null | undefined): Promise<void
 
 /** Clears cached data (call on sign-out so the next account starts clean). */
 export function resetProgress() {
+  turn += 1;
+  owner = null;
+  inFlight = null;
   setState({ status: 'idle', data: null });
 }
 

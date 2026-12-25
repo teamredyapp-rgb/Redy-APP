@@ -30,11 +30,11 @@ function Tile({ label, onPress, accessibilityLabel, children }: { label: string;
 function EmptyStorySheet({ uid, workout, visible, onClose }: { uid: string; workout: WorkoutLog | null; visible: boolean; onClose: () => void }) {
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
-  const put = async (id: string) => {
+  const put = async (log: WorkoutLog) => {
     setSaving(true);
     setFailed(false);
     try {
-      await putOnStory(uid, id);
+      await putOnStory(uid, log);
       haptic('success');
       onClose();
     } catch {
@@ -49,7 +49,7 @@ function EmptyStorySheet({ uid, workout, visible, onClose }: { uid: string; work
       onClose={onClose}
       title="Your story"
       footer={workout?.id
-        ? <Button label="Put it on my story" loading={saving} onPress={() => { void put(workout.id!); }} />
+        ? <Button label="Put it on my story" loading={saving} onPress={() => { void put(workout); }} />
         : <Button label="Pick a workout" onPress={() => { onClose(); router.navigate('/train'); }} />}
     >
       <Txt tone="soft" style={{ lineHeight: 24 }}>

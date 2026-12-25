@@ -9,11 +9,11 @@ import { fmtClock } from '@/components/train/format';
 import { Button, Txt } from '@/components/ui';
 import { ArtPage, type PageArt } from '@/components/ui/ArtPage';
 import { Bar, Big, Tag } from '@/components/ui/figures';
-import { recordSize, type LiftPast, type SetRecord } from '@/lib/liftHistory';
+import { numbersOf, recordSize, type LiftPast, type SetRecord } from '@/lib/liftHistory';
 import { gradedLook } from '@/lib/muscles';
 import { useWorkout, type WorkSet, type WorkoutExercise } from '@/lib/workoutContext';
 import { font, makeStyles, useTheme } from '@/theme';
-import { fmtRestWords, setNumbers, setTop } from './format';
+import { fmtRestWords, setNumbers } from './format';
 import { NextLine } from './NextLine';
 import { useRest } from './useRest';
 import { WorkoutHead } from './WorkoutHead';
@@ -53,7 +53,7 @@ export function RestPage({ ex, set, record, past, next, title, onBack, onFinish 
   const loaded = weight !== '0';
   const digits = [...(loaded ? weight + reps : reps)].reduce((w, ch) => w + (ch === '.' ? 0.2 : 0.47), 0);
   const size = Math.min(BIG, Math.floor(DIGITS_ROOM / digits));
-  const since = added(setTop(ex, set), past, set.doneAt ?? 0);
+  const since = added(numbersOf(ex, set).weight, past, set.doneAt ?? 0);
   const left = rest?.left ?? 0;
 
   return (

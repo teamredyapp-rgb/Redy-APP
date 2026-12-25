@@ -11,7 +11,7 @@ import { PressableScale, Txt } from '@/components/ui';
 import { Big, Unit } from '@/components/ui/figures';
 import { Segmented } from '@/components/ui/Segmented';
 import { fitLine } from '@/lib/bigNumber';
-import type { Numbers } from '@/lib/liftHistory';
+import { filled, type Numbers } from '@/lib/liftHistory';
 import type { WorkSet, WorkoutExercise } from '@/lib/workoutContext';
 import { font, haptic, layout, makeStyles, minHit, useTheme } from '@/theme';
 import { RIR, SET_TYPES, stepReps, stepWeight } from './format';
@@ -39,15 +39,15 @@ function Cursor({ height }: { height: number }) {
   return <Animated.View style={[{ width: 3, height, marginLeft: 5, marginRight: 2, marginBottom: 2, backgroundColor: c.accent }, blink]} />;
 }
 
+const keyOf = (field: Field, side: Side) => (side === 'left' ? field : field === 'weight' ? 'rWeight' : 'rReps');
+
 /** What is typed for a side, and what counts when nothing is. */
-export function valueOf(set: WorkSet, field: Field, side: Side, suggested: Numbers): { typed: string; shown: string } {
-  const left = field === 'weight' ? set.weight : set.reps;
-  const typed = side === 'left' ? left : (field === 'weight' ? set.rWeight : set.rReps) ?? '';
-  return { typed, shown: typed || (side === 'right' ? left : '') || suggested[field] || '0' };
+export function valueOf(ex: WorkoutExercise, set: WorkSet, field: Field, side: Side, suggested: Numbers): { typed: string; shown: string } {
+  const key = keyOf(field, side);
+  return { typed: set[key] ?? '', shown: filled(ex, set, suggested)[key] || '0' };
 }
 
-export const change = (field: Field, side: Side, value: string): Partial<WorkSet> =>
-  side === 'left' ? { [field]: value } : { [field === 'weight' ? 'rWeight' : 'rReps']: value };
+export const change = (field: Field, side: Side, value: string): Partial<WorkSet> => ({ [keyOf(field, side)]: value });
 
 export function NowCard({ ex, index, last, suggested, side, onSide, typing, cleared, onChange, onType, onTitle, onRirHelp }: {
   ex: WorkoutExercise;
@@ -73,10 +73,11 @@ export function NowCard({ ex, index, last, suggested, side, onSide, typing, clea
   const n = index + 1;
   const type = SET_TYPES[set.type];
   const sideName = ex.unilateral ? `, ${side} side` : '';
-  const lastText = last && [last.weight && parseFloat(last.weight) > 0 ? `${last.weight}${typing ? '' : ' lb'}` : '', last.reps && `${last.reps}${typing ? '' : last.reps === '1' ? ' rep' : ' reps'}`].filter(Boolean).join(' × ');
+  const before = last && side === 'right' ? { weight: last.rWeight || last.weight, reps: last.rReps || last.reps } : last;
+  const lastText = before && [before.weight && parseFloat(before.weight) > 0 ? `${before.weight}${typing ? '' : ' lb'}` : '', before.reps && `${before.reps}${typing ? '' : before.reps === '1' ? ' rep' : ' reps'}`].filter(Boolean).join(' × ');
 
   const number = (field: Field) => {
-    const { shown } = valueOf(set, field, side, suggested);
+    const { shown } = valueOf(ex, set, field, side, suggested);
     const unit = field === 'weight' ? 'lb' : shown === '1' ? 'rep' : 'reps';
     const on = typing === field;
     const size = fitLine(shown, column - UNIT_W[field] - (on ? 10 : 0), NUMBER);
@@ -97,7 +98,7 @@ export function NowCard({ ex, index, last, suggested, side, onSide, typing, clea
   };
 
   const steps = (field: Field) => {
-    const { shown } = valueOf(set, field, side, suggested);
+    const { shown } = valueOf(ex, set, field, side, suggested);
     const step = field === 'weight' ? stepWeight : stepReps;
     const words = field === 'weight' ? ['Less weight', 'More weight'] : ['Fewer reps', 'More reps'];
     return (

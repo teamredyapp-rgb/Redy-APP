@@ -7,11 +7,10 @@ import { useMemo } from 'react';
 
 import type { LogExerciseDetail, WorkoutLog } from './database';
 import { useProgress } from './progressData';
-import { topWeight } from './sets';
+import { beats, bestSide, type Best } from './sets';
 import type { SetsToDo, SetType, WorkSet, WorkoutExercise } from './workoutContext';
 
-/** The heaviest weight, and the most reps done with it. */
-export interface Best { weight: number; reps: number }
+export type { Best };
 
 export interface LiftPast {
   exId: string;
@@ -34,13 +33,10 @@ export type LiftHistory = ReadonlyMap<string, LiftPast>;
 const int = (v: string | undefined) => parseInt(v ?? '', 10) || 0;
 const key = (name: string) => name.trim().toLowerCase();
 
-/** How a set compares: more weight wins, then more reps with the same weight. */
-const beats = (a: Best, b: Best) => a.weight > b.weight || (a.weight === b.weight && a.reps > b.reps);
-
 function bestOf(sets: LogExerciseDetail['sets']): Best | null {
   let best: Best | null = null;
   for (const s of sets) {
-    const set = { weight: topWeight(s.weight, s.r_weight), reps: Math.max(int(s.reps), int(s.r_reps)) };
+    const set = bestSide(s.weight, s.reps, s.r_weight, s.r_reps);
     if (s.type !== 'W' && set.reps > 0 && (!best || beats(set, best))) best = set;
   }
   return best;
@@ -89,12 +85,13 @@ export function setsLikeLastTime(past: LiftPast | undefined): SetsToDo {
 
 // ─── The set in front of you ───────────────────────────────────────────────────
 
-export interface Numbers { weight: string; reps: string }
+/** The right side is only there for a one-sided lift. Empty means the same as the left. */
+export interface Numbers { weight: string; reps: string; rWeight?: string; rReps?: string }
 
 /** The same set last time: "Last time 175 lb × 6 reps". */
 export function lastTime(ex: WorkoutExercise, index: number, past: LiftPast | undefined): Numbers | null {
   const same = past?.last[index] ?? past?.last[past.last.length - 1];
-  if (same && int(same.reps) > 0) return { weight: same.weight, reps: same.reps };
+  if (same && int(same.reps) > 0) return { weight: same.weight, reps: same.reps, rWeight: same.r_weight, rReps: same.r_reps };
   return ex.prevWeight || ex.prevReps ? { weight: ex.prevWeight, reps: ex.prevReps } : null;
 }
 
@@ -103,15 +100,28 @@ export function lastTime(ex: WorkoutExercise, index: number, past: LiftPast | un
  * did, or the same set last time. A warm-up says nothing about the set after it.
  */
 export function suggestion(ex: WorkoutExercise, index: number, past: LiftPast | undefined): Numbers {
-  let weight = '', reps = '';
   const type = ex.sets[index]?.type;
-  for (let i = index - 1; i >= 0 && (!weight || !reps); i--) {
-    if (ex.sets[i].type === 'W' && type !== 'W') break;
-    if (!weight && ex.sets[i].weight) weight = ex.sets[i].weight;
-    if (!reps && ex.sets[i].reps) reps = ex.sets[i].reps;
-  }
-  const before = lastTime(ex, index, past);
-  return { weight: weight || before?.weight || '', reps: reps || before?.reps || '' };
+  /** Both sides come from one set. The same on both sides says only the left, so the right follows what you change there. */
+  const from = (left: 'weight' | 'reps', right: 'rWeight' | 'rReps'): [string, string] => {
+    let set: Numbers | null = lastTime(ex, index, past);
+    for (let i = index - 1; i >= 0; i--) {
+      const s = ex.sets[i];
+      if (s.type === 'W' && type !== 'W') break;
+      if (s[left] || (ex.unilateral && s[right])) { set = s; break; }
+    }
+    const l = set?.[left] ?? '', r = (ex.unilateral && set?.[right]) || '';
+    return [l, r === l ? '' : r];
+  };
+  const [weight, rWeight] = from('weight', 'rWeight');
+  const [reps, rReps] = from('reps', 'rReps');
+  return { weight, reps, rWeight, rReps };
+}
+
+/** The set with the numbers you left alone filled in: what is on screen is what gets logged. */
+export function filled(ex: WorkoutExercise, set: WorkSet, suggested: Numbers): WorkSet {
+  const weight = set.weight || suggested.weight, reps = set.reps || suggested.reps;
+  if (!ex.unilateral) return { ...set, weight, reps };
+  return { ...set, weight, reps, rWeight: set.rWeight || suggested.rWeight || weight, rReps: set.rReps || suggested.rReps || reps };
 }
 
 // ─── Records ───────────────────────────────────────────────────────────────────
@@ -126,10 +136,9 @@ export function bestBefore(ex: WorkoutExercise, past: LiftPast | undefined): Bes
   return plan.weight > 0 || plan.reps > 0 ? plan : null;
 }
 
-const numbersOf = (ex: WorkoutExercise, s: WorkSet): Best => ({
-  weight: topWeight(s.weight, ex.unilateral ? s.rWeight : undefined),
-  reps: Math.max(int(s.reps), ex.unilateral ? int(s.rReps) : 0),
-});
+/** What a set counts for: its better side, when the sides are logged one by one. */
+export const numbersOf = (ex: WorkoutExercise, s: WorkSet): Best =>
+  (ex.unilateral ? bestSide(s.weight, s.reps, s.rWeight, s.rReps) : bestSide(s.weight, s.reps));
 
 /** How far `set` goes past `best`, which it beats. */
 const beyond = (set: Best, best: Best): SetRecord => (set.weight > best.weight

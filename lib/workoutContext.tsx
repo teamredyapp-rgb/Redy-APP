@@ -100,7 +100,11 @@ interface PersistedWorkout {
   workoutName: string;
   templateId:  string | null;
   rest?:       Rest | null;
+  tried?:      Tried | null;
 }
+
+/** The first time you tried to save it, and how many sets were done by then. */
+interface Tried { at: number; sets: number }
 
 // ─── Context shape ─────────────────────────────────────────────────────────────
 
@@ -116,8 +120,11 @@ interface WorkoutCtx {
   /** Longer or shorter, for this rest and the ones after it. */
   changeRest:     (bySeconds: number) => void;
   skipRest:       () => void;
-  /** Seconds elapsed right now (not reactive — use useWorkoutSeconds() to display). */
-  getElapsed:     () => number;
+  /**
+   * Call when saving: when you finished, and how long it took. That is now, or the first
+   * time you tried to save it, unless you did more sets after that.
+   */
+  markFinished:   () => { at: number; seconds: number };
   startWorkout:   () => void;
   loadTemplate:   (exs: TemplateRef[], name: string, tplId: string | null) => void;
   endWorkout:     (expectedDraftId?: string) => void;
@@ -153,6 +160,7 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
   const [templateId,  setTemplateId]  = useState<string | null>(null);
   const [rest,        setRest]        = useState<Rest | null>(null);
   const [restSeconds, setRestSeconds] = useState(REST_DEFAULT);
+  const [tried,       setTried]       = useState<Tried | null>(null);
   const [,            setTick]        = useState(0);
   const [hydrated,    setHydrated]    = useState(false);
 
@@ -173,6 +181,7 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
         setWorkoutName(saved.workoutName ?? '');
         setTemplateId(saved.templateId ?? null);
         setRest(saved.rest ?? null);
+        setTried(saved.tried ?? null);
         setStartedAt(saved.startedAt);
       })
       .catch(() => {})
@@ -186,12 +195,12 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
       AsyncStorage.removeItem(STORAGE_KEY).catch(() => {});
       return;
     }
-    const data: PersistedWorkout = { draftId, startedAt, exercises, workoutName, templateId, rest };
+    const data: PersistedWorkout = { draftId, startedAt, exercises, workoutName, templateId, rest, tried };
     const save = () => { AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(data)).catch(() => {}); };
     if (Platform.OS === 'web') { save(); return; }
     const t = setTimeout(save, 400);
     return () => clearTimeout(t);
-  }, [hydrated, draftId, startedAt, exercises, workoutName, templateId, rest]);
+  }, [hydrated, draftId, startedAt, exercises, workoutName, templateId, rest, tried]);
 
   // ── Rest over: say so, wherever in the app you are ───────────────────────
   useEffect(() => {
@@ -221,12 +230,18 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
   const seconds = elapsedSince(startedAt);
 
   // Ref so stable callbacks can read the latest values
-  const stateRef = useRef({ draftId, isActive, exercises, startedAt, restSeconds });
+  const stateRef = useRef({ draftId, isActive, exercises, startedAt, restSeconds, tried });
   useEffect(() => {
-    stateRef.current = { draftId, isActive, exercises, startedAt, restSeconds };
-  }, [draftId, isActive, exercises, startedAt, restSeconds]);
+    stateRef.current = { draftId, isActive, exercises, startedAt, restSeconds, tried };
+  }, [draftId, isActive, exercises, startedAt, restSeconds, tried]);
 
-  const getElapsed = useCallback(() => elapsedSince(stateRef.current.startedAt), []);
+  const markFinished = useCallback(() => {
+    const { exercises: exs, startedAt: from, tried: first } = stateRef.current;
+    const sets = exs.reduce((n, ex) => n + ex.sets.filter(s => s.done).length, 0);
+    const at = first && sets <= first.sets ? first.at : Date.now();
+    setTried({ at, sets });
+    return { at, seconds: Math.max(0, Math.floor((at - (from ?? at)) / 1000)) };
+  }, []);
 
   const reset = useCallback((name: string, tplId: string | null, exs: WorkoutExercise[]) => {
     setDraftId(uniqueId());
@@ -234,6 +249,7 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
     setWorkoutName(name);
     setTemplateId(tplId);
     setRest(null);
+    setTried(null);
     setStartedAt(Date.now());
   }, []);
 
@@ -264,6 +280,7 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
     setWorkoutName('');
     setTemplateId(null);
     setRest(null);
+    setTried(null);
   }, []);
 
   const confirmStartNew = useCallback((proceed: () => void, beforeResume?: () => void) => {
@@ -343,20 +360,8 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
 
   const completeSet = useCallback((exerciseUid: string, setId: string) => {
     const now = Date.now();
-    setExercises(prev => prev.map(ex => {
-      if (ex.uid !== exerciseUid) return ex;
-      return {
-        ...ex,
-        sets: ex.sets.map(s => {
-          if (s.id !== setId) return s;
-          // One-sided sets: a blank right side copies the left (same dumbbell / reps)
-          const right = ex.unilateral
-            ? { rWeight: s.rWeight || s.weight, rReps: s.rReps || s.reps }
-            : {};
-          return { ...s, ...right, done: true, doneAt: now };
-        }),
-      };
-    }));
+    setExercises(mapSets(exerciseUid, sets =>
+      sets.map(s => s.id === setId ? { ...s, done: true, doneAt: now } : s)));
     setRest({ from: now, seconds: stateRef.current.restSeconds });
   }, []);
 
@@ -381,12 +386,12 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
   );
 
   const value = useMemo<WorkoutCtx>(() => ({
-    draftId, isActive, startedAt, exercises, workoutName, templateId, getElapsed, rest, changeRest, skipRest,
+    draftId, isActive, startedAt, exercises, workoutName, templateId, markFinished, rest, changeRest, skipRest,
     startWorkout, loadTemplate, endWorkout, confirmStartNew, setWorkoutName,
     addExercise, removeExercise,
     updateSet, deleteSet, completeSet, addSet, changeSetType, toggleUnilateral,
   }), [
-    draftId, isActive, startedAt, exercises, workoutName, templateId, getElapsed, rest, changeRest, skipRest,
+    draftId, isActive, startedAt, exercises, workoutName, templateId, markFinished, rest, changeRest, skipRest,
     startWorkout, loadTemplate, endWorkout, confirmStartNew,
     addExercise, removeExercise, updateSet, deleteSet, completeSet, addSet, changeSetType,
     toggleUnilateral,

@@ -28,7 +28,7 @@ export function phone(page: Page) {
   const start = button('Start empty workout').last(); // pinned Train bar
   /** Types a number for the set on screen, on the app's own keypad. */
   const type = async (field: 'weight' | 'reps', value: string) => {
-    await button(field === 'weight' ? /^Set \d+, weight \S+ pounds$/ : /^Set \d+, \d+ reps?$/).click();
+    await button(field === 'weight' ? /^Set \d+(, \w+ side)?, weight \S+ pounds$/ : /^Set \d+(, \w+ side)?, \d+ reps?$/).click();
     for (const key of value) await button(key).click();
   };
   const addLift = async (name: string) => {
@@ -86,7 +86,8 @@ export async function openPhone(page: Page, { profile = true, name = 'Runner', s
   // Keep the app's normal client and auth flow. Only Metro and local Supabase
   // can receive requests, even if the app's default deployment changes.
   // `offline` cuts Supabase only: like a phone with no signal, the app itself still opens.
-  const net = { offline: false, loseNextReply: false, subscriptions: 0 };
+  // `loseNextReply` names a table: the next row for it is saved, and the phone never hears so.
+  const net = { offline: false, loseNextReply: '', subscriptions: 0 };
   await page.context().route('**/*', async route => {
     const req = route.request();
     const url = new URL(req.url());
@@ -99,8 +100,8 @@ export async function openPhone(page: Page, { profile = true, name = 'Runner', s
     if (headers.authorization === 'Bearer ' + headers.apikey) headers.authorization = 'Bearer ' + key;
     headers.apikey = key;
     const response = await route.fetch({ url: api + url.pathname + url.search, headers, maxRedirects: 0 });
-    if (net.loseNextReply && req.method() === 'POST' && url.pathname === '/rest/v1/workout_logs' && response.ok()) {
-      net.loseNextReply = false;
+    if (net.loseNextReply && req.method() === 'POST' && url.pathname === '/rest/v1/' + net.loseNextReply && response.ok()) {
+      net.loseNextReply = '';
       return route.abort('connectionreset');
     }
     await route.fulfill({ response, headers: { ...response.headers(), 'access-control-allow-origin': '*' } });

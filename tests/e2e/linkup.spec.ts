@@ -205,6 +205,34 @@ for (const where of ['on the summary', 'when Today opens again']) {
   });
 }
 
+test('a slow finish keeps your sets, and an app closed in it lets go of the Link Up', async ({ browser }) => {
+  const [ana, ben] = await people(browser, ['Ana', 'Ben']);
+  const code = await startTogether(ana, [ben]);
+  for (const person of [ana, ben]) await person.addBench();
+  // Her finish arrives. The question about the bonus gets no answer.
+  const claim = /\/rpc\/claim_linkup_xp/;
+  await ana.page.context().route(claim, () => {});
+  await ana.finish();
+  await expect(ana.app.getByText('Finishing workout')).toBeVisible();
+  const mine = async () => (await rows(ana, code)).members.find(m => m.id === ana.id);
+  const done = { id: ana.id, sets: 1, volume: 760, finished: true };
+  await expect.poll(mine, live).toEqual(done);
+  await ana.page.waitForTimeout(2_500); // her totals go out 1.2 seconds after a change
+  expect(await mine()).toEqual(done);
+
+  await ana.page.context().unroute(claim);
+  await ana.reload();
+  await ana.start.click();
+  await expect(ana.app.getByLabel('Pick your first lift')).toBeVisible();
+  await expect(ana.app.getByLabel(/^Link Up is live/)).toHaveCount(0);
+
+  await finish(ben);
+  await ana.button('End workout').click();
+  await ana.app.getByRole('tab', { name: 'Today' }).click();
+  const { id: sid } = await rows(ana, code);
+  for (const person of [ana, ben]) await expect.poll(() => ownRows(person, sid), live).toEqual({ workouts: [760], xp: { together: 150 } });
+});
+
 test('three people: each sees both of the others, and all three finish', async ({ browser }) => {
   test.slow();
   const group = await people(browser, ['Ana', 'Ben', 'Cam']);

@@ -142,13 +142,10 @@ export async function ensureProfile(userId: string): Promise<void> {
   if (error) throw error;
 }
 
-export async function insertWorkoutLog(
-  log: Omit<WorkoutLog, 'logged_at'>,
-): Promise<void> {
-  const row = { ...log, logged_at: new Date().toISOString() };
+export async function insertWorkoutLog(log: WorkoutLog & { logged_at: string }): Promise<void> {
   const logs = supabase.from('workout_logs');
   // A retry after a lost response updates the same draft's row, including any edits.
-  const { error } = await (log.id ? logs.upsert(row) : logs.insert(row));
+  const { error } = await (log.id ? logs.upsert(log) : logs.insert(log));
   if (error) throw error;
 }
 
@@ -504,11 +501,13 @@ export async function fetchFoodLogsSince(userId: string, days: number): Promise<
   })) as FoodLog[];
 }
 
-export async function fetchWorkoutLogsSince(userId: string, days: number): Promise<WorkoutLog[]> {
+/** `retry` false: with no signal it fails right away, for when somebody is waiting for the answer. */
+export async function fetchWorkoutLogsSince(userId: string, days: number, { retry = true } = {}): Promise<WorkoutLog[]> {
   const { data, error } = await supabase
-    .from('workout_logs').select('id, workout_name, duration, sets_detail, logged_at')
+    .from('workout_logs').select('id, workout_name, duration, total_volume, sets_detail, logged_at')
     .eq('user_id', userId).gte('logged_at', sinceIso(days))
-    .order('logged_at', { ascending: true });
+    .order('logged_at', { ascending: true })
+    .retry(retry);
   if (error) throw error;
   return (data ?? []).map(r => ({ ...r, user_id: userId })) as WorkoutLog[];
 }

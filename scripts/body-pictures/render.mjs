@@ -17,6 +17,8 @@ const LIST = resolve('constants', 'bodyPictures.ts');
 const COLOURS = { main: '#C6FF3D', help: '#8F70FF', few: '#5F3FD0', some: '#B455F0', lots: '#FF6B57' };
 const WHICH = ['main', 'help'];
 const ALL = Object.keys(COLOURS);
+/** For a body that only ever shows how many sets each muscle got. */
+const SETS = ['main', 'few', 'some', 'lots'];
 
 // Muscles, and the mesh in body.glb each one is. The two heads of the chest are one mesh, split by a line in the shader.
 const PART = {
@@ -46,6 +48,11 @@ const VIEWS = {
   squat: { turn: -14, y: 0.37, span: 0.42, noArms: true, colours: WHICH },
   core: { turn: -12, y: 0.655, span: 0.33, colours: ALL },
   calves: { turn: 162, y: 0.17, span: 0.36, colours: WHICH },
+  // The whole body, for a month or a year of training. Muscles are small on it, so small ones count too.
+  whole: { turn: 12, y: 0.46, span: 1.0, w: 1100, h: 1640, least: 0.0002, colours: SETS },
+  // The same with the head on, smaller, for the two sides next to each other
+  manFront: { turn: 14, y: 0.5, span: 1.06, w: 780, h: 1056, head: true, least: 0.0002, colours: SETS },
+  manBack: { turn: 194, y: 0.5, span: 1.06, w: 780, h: 1056, head: true, least: 0.0002, colours: SETS },
 };
 // The whole man, head on, for the level-up screen
 const FIGURE = { turn: 14, y: 0.5, span: 1.06, w: 1300, h: 1760, rim: '#E9FFC0', head: true };
@@ -54,7 +61,6 @@ const SIZE = 1080;
 const want = process.argv.slice(2);
 const views = Object.entries(VIEWS).filter(([n]) => !want.length || want.includes(n));
 mkdirSync(OUT, { recursive: true });
-if (!want.length) for (const f of readdirSync(OUT)) rmSync(join(OUT, f));
 
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const page = await browser.newPage();
@@ -134,7 +140,7 @@ await page.evaluate(async () => {
             // The workout pictures fade out above the neck. With the head on, it falls into shadow.
             float neck = 1.0 - smoothstep(1.505, 1.588, vAt.y);
             if (uHead > 0.5) outgoingLight *= mix(1.0, 0.55, smoothstep(1.50, 1.60, vAt.y)); else diffuseColor.a *= neck;
-            if (uLayer > 0.5) { outgoingLight = col; diffuseColor.a = uLayer > 1.5 ? 0.0 : on * 0.95 * neck; }
+            if (uLayer > 0.5) { outgoingLight = col * (uHead > 0.5 ? mix(1.0, 0.55, smoothstep(1.50, 1.60, vAt.y)) : 1.0); diffuseColor.a = uLayer > 1.5 ? 0.0 : on * 0.95 * (uHead > 0.5 ? 1.0 : neck); }
             if (uArms < 0.5 && abs(vAt.x) > 0.27) discard;
             #include <opaque_fragment>`);
       };
@@ -155,7 +161,7 @@ await page.evaluate(async () => {
 
   const flat = document.createElement('canvas'), cut = document.createElement('canvas');
   /** Draws, brightens a little (as in the design) and trims to what is there. Null when nothing can be seen. */
-  window.shoot = (view, only, { quality, filter, trim }) => {
+  window.shoot = (view, only, { quality, filter, trim, least = 0.0009 }) => {
     draw(view, only);
     const { w, h } = view;
     flat.width = w; flat.height = h;
@@ -169,7 +175,7 @@ await page.evaluate(async () => {
         const px = n % w, py = (n / w) | 0; seen++;
         if (px < x0) x0 = px; if (px >= x1) x1 = px + 1; if (py < y0) y0 = py; if (py >= y1) y1 = py + 1;
       }
-      if (seen < w * h * 0.0009) return null;
+      if (seen < w * h * least) return null;
     }
     cut.width = x1 - x0; cut.height = y1 - y0;
     cut.getContext('2d').drawImage(flat, -x0, -y0);
@@ -177,7 +183,8 @@ await page.evaluate(async () => {
   };
 });
 
-const save = (name, url) => writeFileSync(join(OUT, name + '.webp'), Buffer.from(url.split(',')[1], 'base64'));
+const saved = new Set();
+const save = (name, url) => { saved.add(name + '.webp'); writeFileSync(join(OUT, name + '.webp'), Buffer.from(url.split(',')[1], 'base64')); };
 const FILTER = 'contrast(1.06) brightness(1.08)';
 const boxes = {};
 for (const [name, { colours, ...v }] of views) {
@@ -186,7 +193,7 @@ for (const [name, { colours, ...v }] of views) {
   boxes[name] = {};
   for (const [part, mesh] of Object.entries(PART)) for (const colour of colours) {
     if (colour !== colours[0] && !boxes[name][part]) break;
-    const shot = await page.evaluate(([a, b, o]) => window.shoot(a, b, o), [view, { name: part, mesh, colour: COLOURS[colour] }, { quality: 0.72, filter: FILTER, trim: true }]);
+    const shot = await page.evaluate(([a, b, o]) => window.shoot(a, b, o), [view, { name: part, mesh, colour: COLOURS[colour] }, { quality: 0.72, filter: FILTER, trim: true, least: view.least }]);
     if (!shot) break;
     boxes[name][part] = shot.box;
     save(`${name}-${part}-${colour}`, shot.url);
@@ -197,6 +204,7 @@ if (!want.length) {
   save('figure', (await page.evaluate(([a, o]) => window.shoot(a, null, o), [FIGURE, { quality: 0.88, filter: 'contrast(1.06) brightness(1.1)', trim: false }])).url);
   const lines = Object.entries(boxes).map(([view, parts]) => `  ${view}: {
     base: require('@/assets/body/${view}.webp'),
+    aspect: ${VIEWS[view].w ? `${VIEWS[view].w} / ${VIEWS[view].h}` : 1},
     parts: {
 ${Object.entries(parts).map(([part, b]) => `      ${part}: { box: [${b.join(', ')}], ${VIEWS[view].colours.map(c => `${c}: require('@/assets/body/${view}-${part}-${c}.webp')`).join(', ')} },`).join('\n')}
     },
@@ -209,7 +217,8 @@ export type BodyColour = ${ALL.map(c => `'${c}'`).join(' | ')};
 export type BodyPart = ${Object.keys(PART).map(p => `'${p}'`).join(' | ')};
 /** Where the muscle sits in the picture, as shares of its width and height: left, top, width, height. */
 type Layer = { box: readonly [number, number, number, number] } & Partial<Record<BodyColour, number>>;
-type View = { base: number; parts: Partial<Record<BodyPart, Layer>> };
+/** \`aspect\` is the picture's width over its height. */
+type View = { base: number; aspect: number; parts: Partial<Record<BodyPart, Layer>> };
 
 export const FIGURE: number = require('@/assets/body/figure.webp');
 
@@ -219,6 +228,8 @@ ${lines.join('\n')}
 
 export type BodyView = keyof typeof BODY_VIEWS;
 `);
+  // Pictures from an earlier run that are no longer made
+  for (const f of readdirSync(OUT)) if (!saved.has(f)) rmSync(join(OUT, f));
 }
 await browser.close();
 const files = readdirSync(OUT);

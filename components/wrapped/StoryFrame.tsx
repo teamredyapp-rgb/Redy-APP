@@ -1,11 +1,13 @@
 /**
- * The frame every Wrapped view sits in: safe area, the "Redy Wrapped" top row
- * with the close button, and swipe down anywhere to close. The drag follows the
- * finger and its speed carries into the closing (or settling) spring.
+ * The frame every Wrapped view sits in: the slide from edge to edge, the bars and the
+ * "Redy Wrapped" row with the close button on top of it, and swipe down anywhere to
+ * close. The drag follows the finger and its speed carries into the closing (or
+ * settling) spring.
  *
  * The app has no gesture root above its routes, so the frame brings its own.
  */
 
+import { StatusBar } from 'expo-status-bar';
 import type { ReactNode } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -13,14 +15,14 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-na
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { IconButton, Txt } from '@/components/ui';
-import { layout, makeStyles, space, spring } from '@/theme';
+import { Icon, PressableScale, Txt } from '@/components/ui';
+import { layout, makeStyles, minHit, spring, useTheme } from '@/theme';
 
 const CLOSE_DISTANCE = 120;
 const CLOSE_VELOCITY = 900;
 
 export function StoryFrame({
-  label, onClose, onDragging, bars, actions, children, footer,
+  label, onClose, onDragging, bars, filled, children, footer,
 }: {
   /** Shown top left, e.g. "Redy Wrapped 2026". */
   label: string;
@@ -29,12 +31,14 @@ export function StoryFrame({
   onDragging?: (dragging: boolean) => void;
   /** Progress bars above the top row. */
   bars?: ReactNode;
-  /** Extra buttons left of the close button. */
-  actions?: ReactNode;
+  /** The slide is one bright colour, so what is on top of it turns black. */
+  filled?: boolean;
+  /** Covers the whole frame, behind the bars and the top row. */
   children: ReactNode;
   /** Pinned at the bottom, outside the slide's tap zones. */
   footer?: ReactNode;
 }) {
+  const { c } = useTheme();
   const s = useStyles();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
@@ -59,18 +63,20 @@ export function StoryFrame({
 
   return (
     <GestureHandlerRootView style={s.root}>
+      <StatusBar style={filled ? 'dark' : 'light'} />
       <GestureDetector gesture={swipeDown}>
-        <Animated.View
-          style={[s.page, { paddingTop: insets.top + space.sm, paddingBottom: insets.bottom + space.md }, moveStyle]}
-        >
-          {bars}
-          <View style={s.topRow}>
-            <Txt variant="label" tone="muted" style={s.label} numberOfLines={1}>{label}</Txt>
-            {actions}
-            <IconButton icon="close" label="Close Wrapped" onPress={onClose} />
+        <Animated.View style={[s.root, moveStyle]}>
+          <View style={{ flex: 1 }}>{children}</View>
+          {!!footer && <View style={[s.footer, { paddingBottom: Math.max(insets.bottom + 9, 16) }]}>{footer}</View>}
+          <View pointerEvents="box-none" style={[s.top, { paddingTop: insets.top + 4 }]}>
+            {bars}
+            <View pointerEvents="box-none" style={s.topRow}>
+              <Txt variant="label" maxFontSizeMultiplier={1.3} numberOfLines={1} style={[{ flex: 1 }, filled && { color: c.onAccent }]}>{label}</Txt>
+              <PressableScale onPress={onClose} accessibilityLabel="Close Wrapped" style={[s.close, filled && s.closeFilled]}>
+                <Icon name="close" size={22} color={c.text} />
+              </PressableScale>
+            </View>
           </View>
-          <View style={s.body}>{children}</View>
-          {footer}
         </Animated.View>
       </GestureDetector>
     </GestureHandlerRootView>
@@ -79,8 +85,12 @@ export function StoryFrame({
 
 const useStyles = makeStyles(c => ({
   root: { flex: 1, backgroundColor: c.bg },
-  page: { flex: 1, backgroundColor: c.bg, paddingHorizontal: layout.screenPad },
-  topRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.sm },
-  label: { flex: 1 },
-  body: { flex: 1 },
+  top: { position: 'absolute', top: 0, left: 0, right: 0 },
+  topRow: { flexDirection: 'row', alignItems: 'center', paddingTop: 8, paddingLeft: layout.screenPad, paddingRight: 14 },
+  close: {
+    width: minHit, height: minHit, borderRadius: minHit / 2, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: c.panelHi, borderWidth: 1.5, borderColor: c.panelHiBorder,
+  },
+  closeFilled: { backgroundColor: c.onAccent, borderColor: c.onAccent },
+  footer: { paddingTop: 10, paddingHorizontal: layout.dockPad, gap: 10 },
 }));

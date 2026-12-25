@@ -54,6 +54,8 @@ const LINES: Partial<Record<IconName, string>> = {
   'nutrition-outline': 'M12 3.5c3.5 0 6 5 6 9.2a6 6 0 0 1-12 0c0-4.2 2.5-9.2 6-9.2Z',
   'lock-closed-outline': 'M6 11h12v9H6ZM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
   'key-outline': `${ring(8, 15.5, 4)}M11 12.5l8.5-8.5M16 7.5l3 3`,
+  'ribbon-outline': 'M4 18h16M4.5 15 3.5 7l5 3.5L12 5l3.5 5.5 5-3.5-1 8Z',
+  'locate-outline': `${ring(12, 12, 8.5)}${ring(12, 12, 4.2)}${ring(12, 12, 0.6)}`,
 };
 
 /** Solid shapes: no line around them. */

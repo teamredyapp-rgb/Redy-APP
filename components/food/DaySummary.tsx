@@ -4,7 +4,7 @@ import { useWindowDimensions, View } from 'react-native';
 
 import { Txt } from '@/components/ui';
 import { Bar, Big } from '@/components/ui/figures';
-import { fitNumber } from '@/lib/bigNumber';
+import { fitLine } from '@/lib/bigNumber';
 import type { NutritionTargets } from '@/lib/nutritionTargets';
 import { layout, useTheme } from '@/theme';
 import { MacroBars } from './Macros';
@@ -24,7 +24,7 @@ export function DaySummary({ totals, targets }: { totals: Macros | null; targets
   const target = `of ${targets.kcal.toLocaleString()} cal`;
   // The words on the right keep their size; the number takes the rest of the line
   const sideWidth = Math.max(side.length * SIDE * 0.41, target.length * 7);
-  const size = fitNumber(eaten, width - layout.screenPad * 2 - sideWidth - GAP, NUMBER);
+  const size = fitLine(eaten, width - layout.screenPad * 2 - sideWidth - GAP, NUMBER);
 
   return (
     <View style={{ paddingTop: 24 }}>

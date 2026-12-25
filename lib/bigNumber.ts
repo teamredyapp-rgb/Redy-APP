@@ -35,6 +35,7 @@ function rings(path: string): Point[][] {
 export interface BigNumber {
   path: string;
   top: number;
+  width: number;
   height: number;
   /** Middle of the first digit's upright, when it is a 1. */
   stem: number;
@@ -42,9 +43,10 @@ export interface BigNumber {
   room: (y1: number, y2: number) => [number, number][];
 }
 
-/** Fits a number in `width` by `maxHeight`, centred on `centerX`. `top` gets the height it came out at. */
-export function bigNumber(n: number, { width, maxHeight, centerX, tracking, top }: {
-  width: number; maxHeight: number; centerX: number;
+/** Fits a number in `width` by `maxHeight`, centred on `centerX` or starting at `left`. `top` gets the height it came out at. */
+export function bigNumber(n: number, { width, maxHeight, centerX, left: from, tracking, top }: {
+  width: number; maxHeight: number;
+  centerX?: number; left?: number;
   /** Space added between digits, in thousandths of the letter size. */
   tracking: number;
   top: (height: number) => number;
@@ -57,7 +59,7 @@ export function bigNumber(n: number, { width, maxHeight, centerX, tracking, top 
   const scale = Math.min(width / (right - left), maxHeight / (low - high));
   const height = (low - high) * scale;
   const y = top(height);
-  const x = centerX - ((left + right) / 2) * scale;
+  const x = centerX === undefined ? (from ?? 0) - left * scale : centerX - ((left + right) / 2) * scale;
   const path = digits.map((d, i) => place(d.path, starts[i], scale, x, y - high * scale)).join('');
 
   const edges = rings(path).flatMap(r => r.map((p, i) => [p, r[(i + 1) % r.length]] as const));
@@ -76,7 +78,7 @@ export function bigNumber(n: number, { width, maxHeight, centerX, tracking, top 
     }
     return open;
   };
-  return { path, top: y, height, stem: x + 159 * scale, room };
+  return { path, top: y, width: (right - left) * scale, height, stem: x + 159 * scale, room };
 }
 
 /** How wide a number is when it is written at `size`. */
@@ -89,8 +91,35 @@ export const numberHeight = (size: number) => 0.8 * size;
 /** A comma or a point next to the digits, as a share of the size. */
 const MARK = 0.22;
 
-/** The size at which a written number ("3,340", "0.25") fits in `room`, never above `max`. */
-export function fitNumber(text: string, room: number, max: number): number {
-  const wide = [...text].reduce((w, ch) => w + (BIG_DIGITS[+ch] ? BIG_DIGITS[+ch].width / UNITS : MARK), 0);
-  return Math.min(max, Math.floor(room / Math.max(wide, MARK)));
+/** How wide the letters and signs of Big Shoulders Black are, as a share of the size. */
+const LETTERS: Record<string, number> = {
+  A: 0.478, B: 0.472, C: 0.49, D: 0.495, E: 0.408, F: 0.406, G: 0.493, H: 0.485, I: 0.23, J: 0.453, K: 0.496, L: 0.402, M: 0.745,
+  N: 0.543, O: 0.496, P: 0.47, Q: 0.496, R: 0.477, S: 0.474, T: 0.419, U: 0.487, V: 0.494, W: 0.8, X: 0.471, Y: 0.465, Z: 0.418,
+  '+': 0.536, '-': 0.446, '%': 0.682, '&': 0.619, "'": 0.203, '.': MARK, ',': MARK, ' ': MARK,
+};
+
+/** How wide one line of text is at size 1. A letter this list doesn't know counts as an average one. */
+const lineWidth = (text: string) =>
+  [...text.toUpperCase()].reduce((w, ch) => w + (/\d/.test(ch) ? BIG_DIGITS[+ch].width / UNITS : LETTERS[ch] ?? 0.49), 0);
+
+/** The size at which one line ("3,340", "498K") fits in `room`, never above `max`. */
+export function fitLine(text: string, room: number, max: number): number {
+  return Math.min(max, Math.floor(room / Math.max(lineWidth(text), MARK)));
+}
+
+/** The size at which a name fits in `room` over at most `lines` lines, broken between words, never above `max`. */
+export function fitName(name: string, room: number, max: number, lines = 2): number {
+  const words = name.trim().split(/\s+/).map(lineWidth);
+  const linesAt = (size: number) => {
+    let count = 1;
+    let used = 0;
+    for (const w of words) {
+      const need = used > 0 ? used + MARK + w : w;
+      if (used > 0 && need * size > room) { count += 1; used = w; } else used = need;
+    }
+    return count;
+  };
+  let size = Math.min(max, Math.floor(room / Math.max(...words, MARK)));
+  while (size > 24 && linesAt(size) > lines) size -= 2;
+  return size;
 }

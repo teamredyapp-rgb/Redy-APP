@@ -23,6 +23,7 @@ import {
   type WeightLog,
   type WorkoutLog,
 } from './database';
+import { weekBalance } from './muscles';
 import { targetsFromProfile, type NutritionTargets } from './nutritionTargets';
 import { supabase } from './supabase';
 import { levelFromXP } from './xp';
@@ -226,6 +227,19 @@ function derive(raw: RawData): ProgressData {
 
 // ─── Chart + average helpers (by range) ────────────────────────────────────────
 
+/** Four weeks, or less for someone who started later. */
+const BALANCE_DAYS = 28;
+
+/** Sets a week for every muscle, over the last four weeks. */
+export function muscleBalance(data: ProgressData) {
+  const age = (w: WorkoutLog) => (Date.now() - new Date(w.logged_at ?? 0).getTime()) / 86_400_000;
+  const days = Math.min(Math.max(...data.workouts.map(age), 0), BALANCE_DAYS);
+  const lifts = data.workouts
+    .filter(w => age(w) <= BALANCE_DAYS)
+    .flatMap(w => ((w.sets_detail ?? []) as LogExerciseDetail[]).map(ex => ({ name: ex.name, muscle: ex.muscle, sets: ex.sets.length })));
+  return weekBalance(lifts, Math.max(days / 7, 1));
+}
+
 export type Range = 'Week' | 'Month' | '3M' | 'Year';
 const RANGE_DAYS: Record<Range, number> = { Week: 7, Month: 28, '3M': 91, Year: 365 };
 const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -240,26 +254,28 @@ const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 export function weightSeries(data: ProgressData, range: Range): { label: string; value: number }[] {
   const logs = data.weights.filter(w => inRange(w.logged_at, range));
   const buckets = new Map<string, { label: string; values: number[] }>();
+  const place = (d: Date): [key: string, label: string] => {
+    if (range === 'Week') return [dayKey(d), WEEKDAY[d.getDay()]];
+    if (range === 'Month') {
+      const week = 3 - Math.min(Math.floor((Date.now() - d.getTime()) / (7 * 86_400_000)), 3);
+      return [`w${week}`, `Week ${week + 1}`];
+    }
+    return [`${d.getFullYear()}-${String(d.getMonth()).padStart(2, '0')}`, MONTH[d.getMonth()]];
+  };
 
   for (const w of logs) {
-    const d = new Date(w.logged_at!);
-    let key: string, label: string;
-    if (range === 'Week') {
-      key = dayKey(d); label = WEEKDAY[d.getDay()];
-    } else if (range === 'Month') {
-      const weeksAgo = Math.floor((Date.now() - d.getTime()) / (7 * 86_400_000));
-      key = `w${3 - Math.min(weeksAgo, 3)}`; label = `W${4 - Math.min(weeksAgo, 3)}`;
-    } else {
-      key = `${d.getFullYear()}-${String(d.getMonth()).padStart(2, '0')}`; label = MONTH[d.getMonth()];
-    }
+    const [key, label] = place(new Date(w.logged_at!));
     const b = buckets.get(key) ?? { label, values: [] };
     b.values.push(w.weight_lbs);
     buckets.set(key, b);
   }
 
+  const [now] = place(new Date());
   return [...buckets.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([, b]) => ({ label: b.label, value: Math.round(avg(b.values) * 10) / 10 }));
+    .map(([key, b]) => (key === now
+      ? { label: 'Now', value: b.values[b.values.length - 1] } // the newest weigh-in, whatever the range
+      : { label: b.label, value: Math.round(avg(b.values) * 10) / 10 }));
 }
 
 /** Averages for the three pillar cards. `null` means nothing logged in the range. */

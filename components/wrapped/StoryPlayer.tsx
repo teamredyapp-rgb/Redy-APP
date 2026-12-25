@@ -1,8 +1,8 @@
 /**
  * Plays the Wrapped slides as a story. Tap the left 30% to go back and the rest
- * to go forward, press and hold (or use the pause button) to pause, swipe down
- * to close. Each slide advances by itself after 6.5 s; the current bar fills
- * linearly over that time and freezes while paused.
+ * to go forward, press and hold to pause, swipe down to close. A screen reader gets
+ * next, previous and pause as actions. Each slide advances by itself after 6.5 s;
+ * the current bar fills linearly over that time and freezes while paused.
  *
  * The timer only runs while the screen is focused and the app is in the
  * foreground. With Reduce Motion on there is no timer at all (taps only) and
@@ -26,11 +26,9 @@ import Animated, {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { IconButton, Txt } from '@/components/ui';
-import type { WrappedData } from '@/lib/wrapped';
-import { haptic, makeStyles, space, spring } from '@/theme';
+import { haptic, makeStyles, spring } from '@/theme';
 import { ShareActions, useShareCard } from './ShareCard';
-import { buildSlides, Slide } from './slides';
+import { buildSlides, FILL, Slide, type Story } from './slides';
 import { StoryFrame } from './StoryFrame';
 
 const SLIDE_MS = 6500;
@@ -53,20 +51,20 @@ function useAppActive(): boolean {
 
 // ─── Progress bars ─────────────────────────────────────────────────────────────
 
-function CurrentBar({ progress }: { progress: SharedValue<number> }) {
+function CurrentBar({ progress, filled }: { progress: SharedValue<number>; filled: boolean }) {
   const s = useStyles();
   const fill = useAnimatedStyle(() => ({ width: `${progress.get() * 100}%` }));
-  return <Animated.View style={[s.barFill, fill]} />;
+  return <Animated.View style={[s.barFill, filled && s.barFillDark, fill]} />;
 }
 
-function StoryBars({ count, index, progress }: { count: number; index: number; progress: SharedValue<number> }) {
+function StoryBars({ count, index, progress, filled }: { count: number; index: number; progress: SharedValue<number>; filled: boolean }) {
   const s = useStyles();
   return (
     <View style={s.bars} accessible accessibilityRole="progressbar" accessibilityLabel={`Slide ${index + 1} of ${count}`}>
       {Array.from({ length: count }, (_, k) => (
-        <View key={k} style={s.bar}>
-          {k < index && <View style={[s.barFill, s.barFull]} />}
-          {k === index && <CurrentBar progress={progress} />}
+        <View key={k} style={[s.bar, filled && s.barDark]}>
+          {k < index && <View style={[s.barFill, filled && s.barFillDark, s.barFull]} />}
+          {k === index && <CurrentBar progress={progress} filled={filled} />}
         </View>
       ))}
     </View>
@@ -75,17 +73,15 @@ function StoryBars({ count, index, progress }: { count: number; index: number; p
 
 // ─── Player ────────────────────────────────────────────────────────────────────
 
-export function StoryPlayer({
-  data, totalXP, label, onClose,
-}: { data: WrappedData; totalXP: number; label: string; onClose: () => void }) {
+export function StoryPlayer({ story, label, onClose }: { story: Story; label: string; onClose: () => void }) {
   const s = useStyles();
   const reduceMotion = useReducedMotion();
   const focused = useIsFocused();
   const appActive = useAppActive();
   const { width } = useWindowDimensions();
-  const { cardRef, share, sharing } = useShareCard(data);
+  const { cardRef, share, sharing } = useShareCard(story.d);
 
-  const slides = useMemo(() => buildSlides(data), [data]);
+  const slides = useMemo(() => buildSlides(story), [story]);
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const [held, setHeld] = useState(false);
@@ -94,6 +90,7 @@ export function StoryPlayer({
   const progress = useSharedValue(reduceMotion ? 1 : 0);
 
   const kind = slides[index];
+  const filled = !!FILL[kind];
   const last = index === slides.length - 1;
   const running = !reduceMotion && !last && !paused && !held && !dragging && focused && appActive;
 
@@ -135,32 +132,16 @@ export function StoryPlayer({
     .onFinalize(() => setHeld(false));
   const tapOrHold = Gesture.Race(hold, tap);
 
-  const pauseButton = !reduceMotion && !last && (
-    <IconButton
-      icon={paused ? 'play-outline' : 'pause-outline'}
-      label={paused ? 'Play story' : 'Pause story'}
-      onPress={() => setPaused(p => !p)}
-    />
-  );
-
-  const footer = last
-    ? <ShareActions onShare={share} sharing={sharing} onDone={onClose} />
-    : (
-      <Txt variant="caption" tone="muted" style={s.hint}>
-        {reduceMotion
-          ? 'Tap the right side for next, the left side to go back. Swipe down to close.'
-          : 'Tap the right side for next, the left side to go back. Hold to pause. Swipe down to close.'}
-      </Txt>
-    );
+  const canPause = !reduceMotion && !last;
 
   return (
     <StoryFrame
       label={label}
       onClose={onClose}
       onDragging={setDragging}
-      bars={<StoryBars count={slides.length} index={index} progress={progress} />}
-      actions={pauseButton}
-      footer={footer}
+      bars={<StoryBars count={slides.length} index={index} progress={progress} filled={filled} />}
+      filled={filled}
+      footer={last && <ShareActions onShare={share} sharing={sharing} onDone={onClose} />}
     >
       <GestureDetector gesture={tapOrHold}>
         <View
@@ -169,8 +150,15 @@ export function StoryPlayer({
           accessibilityRole="adjustable"
           accessibilityHint="Swipe up or down to change slides"
           accessibilityLiveRegion="polite"
-          accessibilityActions={[{ name: 'increment', label: 'Next slide' }, { name: 'decrement', label: 'Previous slide' }]}
-          onAccessibilityAction={(e) => go(e.nativeEvent.actionName === 'increment' ? 1 : -1)}
+          accessibilityActions={[
+            { name: 'increment', label: 'Next slide' },
+            { name: 'decrement', label: 'Previous slide' },
+            ...(canPause ? [{ name: 'pause', label: paused ? 'Play story' : 'Pause story' }] : []),
+          ]}
+          onAccessibilityAction={(e) => {
+            if (e.nativeEvent.actionName === 'pause') setPaused(p => !p);
+            else go(e.nativeEvent.actionName === 'increment' ? 1 : -1);
+          }}
         >
           <Animated.View
             key={`${index}-${kind}`}
@@ -178,7 +166,7 @@ export function StoryPlayer({
             exiting={reduceMotion ? undefined : EXIT}
             style={StyleSheet.absoluteFill}
           >
-            <Slide kind={kind} d={data} totalXP={totalXP} cardRef={cardRef} />
+            <Slide kind={kind} story={story} cardRef={cardRef} />
           </Animated.View>
         </View>
       </GestureDetector>
@@ -187,10 +175,11 @@ export function StoryPlayer({
 }
 
 const useStyles = makeStyles(c => ({
-  bars: { flexDirection: 'row', gap: 3, height: 4 },
-  bar: { flex: 1, height: 4, borderRadius: 2, backgroundColor: c.meterOff, overflow: 'hidden' },
-  barFill: { height: '100%', borderRadius: 2, backgroundColor: c.meterOn },
+  bars: { flexDirection: 'row', gap: 4, height: 3, marginHorizontal: 16 },
+  bar: { flex: 1, height: 3, borderRadius: 2, backgroundColor: '#3A3A40', overflow: 'hidden' },
+  barDark: { backgroundColor: 'rgba(10,10,10,0.25)' },
+  barFill: { height: '100%', borderRadius: 2, backgroundColor: c.text },
+  barFillDark: { backgroundColor: c.onAccent },
   barFull: { width: '100%' },
   stage: { flex: 1 },
-  hint: { textAlign: 'center', paddingTop: space.md },
 }));

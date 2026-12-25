@@ -1,137 +1,122 @@
 /**
- * Trends on the Progress screen: the range switch and the two blocks it
- * drives (body weight, pillar averages).
+ * Trends on the Progress screen: pick a range, then see body weight as a line and
+ * how your days averaged out against your targets.
  */
 
-import { View } from 'react-native';
+import { Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
-import { Button, Meter, Panel, SectionLabel, Txt } from '@/components/ui';
+import { Button, Txt } from '@/components/ui';
+import { Bar, Big, SectionTitle, Unit, statusColor } from '@/components/ui/figures';
+import { Segmented } from '@/components/ui/Segmented';
 import type { Range } from '@/lib/progressData';
-import { makeStyles, space, spring } from '@/theme';
-import { RangeSwitch } from './RangeSwitch';
+import { font, makeStyles, space, spring, useTheme } from '@/theme';
 import { WeightChart } from './WeightChart';
 
-export const RANGES: readonly Range[] = ['Week', 'Month', '3M', 'Year'];
+const RANGES: readonly Range[] = ['Week', 'Month', '3M', 'Year'];
+const WHEN: Record<Range, string> = { Week: 'this week', Month: 'this month', '3M': 'in 3 months', Year: 'this year' };
 const WORKOUT_TARGET = 4;
 const RECOVERY_TARGET = 7;
 
 const fadeIn = FadeIn.springify().duration(spring.smooth.duration).dampingRatio(1);
+/** 176, but 174.1. */
+const short = (n: number) => String(Math.round(n * 10) / 10);
 
 // ─── Body weight ───────────────────────────────────────────────────────────────
 
-function Stat({ label, value, unit, hint }: { label: string; value: string | null; unit?: string; hint?: string }) {
-  const s = useStyles();
-  return (
-    <View style={s.stat}>
-      <Txt variant="sub" tone="muted">{label}</Txt>
-      {value !== null ? (
-        <Txt variant="numLg" numberOfLines={1}>
-          {value}
-          {unit ? <Txt variant="caption" tone="muted"> {unit}</Txt> : null}
-        </Txt>
-      ) : (
-        <Txt variant="body" tone="muted" style={s.statEmpty}>{hint}</Txt>
-      )}
-    </View>
-  );
-}
-
-function BodyWeight({ series, current, goal, onLogWeight }: {
+export interface WeightTrend {
   series: { label: string; value: number }[];
   current: number | null;
   goal: number | null;
-  onLogWeight: () => void;
-}) {
-  const s = useStyles();
-  const diff = current !== null && goal !== null ? current - goal : null;
-  const toGoLabel = diff === null || Math.abs(diff) < 0.05 ? 'To go' : diff > 0 ? 'To lose' : 'To gain';
-
-  return (
-    <Panel>
-      <SectionLabel style={s.panelLabel}>Body weight</SectionLabel>
-      {current !== null && (
-        <View style={s.statRow}>
-          <Stat label="Now" value={current.toFixed(1)} unit="lb" />
-          <Stat label="Goal" value={goal !== null ? goal.toFixed(1) : null} unit="lb" hint="Not set" />
-          <Stat label={toGoLabel} value={diff !== null ? Math.abs(diff).toFixed(1) : null} unit="lb" hint="No goal" />
-        </View>
-      )}
-      {series.length > 0 ? (
-        <WeightChart data={series} goal={goal} />
-      ) : (
-        <View style={s.empty}>
-          <Txt variant="bodyStrong">No weigh-ins in this range yet</Txt>
-          <Txt variant="sub" tone="muted">Log your weight and your trend shows up here.</Txt>
-          <Button label="Log weight" icon="add" variant="secondary" size="md" onPress={onLogWeight} style={s.emptyBtn} />
-        </View>
-      )}
-    </Panel>
-  );
+  unit: string;
 }
 
-// ─── Pillar averages ───────────────────────────────────────────────────────────
-
-function AverageRow({ title, value, meter, note, divider }: {
-  title: string; value: string; meter: number | null; note: string; divider: boolean;
-}) {
+function BodyWeight({ weight: { series, current, goal, unit }, range, onLogWeight }: { weight: WeightTrend; range: Range; onLogWeight: () => void }) {
+  const { c } = useTheme();
   const s = useStyles();
+  const change = series.length > 1 ? Math.round((series[series.length - 1].value - series[0].value) * 10) / 10 : null;
+  // Lime for a step towards the goal. Without a goal there is no wrong way
+  const away = change !== null && goal !== null && current !== null && Math.abs(goal - current) > Math.abs(goal - (current - change));
   return (
-    <View style={[s.avgRow, divider && s.avgDivider]}>
-      <View style={s.avgHead}>
-        <Txt variant="bodyStrong">{title}</Txt>
-        <Txt variant="num" tone={meter === null ? 'muted' : 'text'}>{value}</Txt>
-      </View>
-      {meter !== null && <Meter value={meter} label={`${title} against target`} />}
-      <Txt variant="caption" tone="muted">{note}</Txt>
+    <View>
+      {current !== null && (
+        <View style={s.now}>
+          <Big size={72} black>{short(current)}</Big>
+          <Text maxFontSizeMultiplier={1.3} style={s.change}>
+            {unit}
+            {change === null ? ' now' : change === 0 ? `, the same ${WHEN[range]}` : (
+              <>, <Text style={{ fontFamily: font.bold, color: away ? c.orange : c.accent }}>{change > 0 ? 'up' : 'down'} {short(Math.abs(change))}</Text> {WHEN[range]}</>
+            )}
+          </Text>
+        </View>
+      )}
+      {series.length > 0 ? <WeightChart data={series} goal={goal} unit={unit} /> : (
+        <View style={s.empty}>
+          <Txt variant="bodyStrong">No weigh-ins {WHEN[range]}</Txt>
+          <Txt variant="sub" tone="muted">Add your weight and the line starts here.</Txt>
+          <Button label="Add weight" icon="add" variant="secondary" size="md" onPress={onLogWeight} style={s.emptyBtn} />
+        </View>
+      )}
     </View>
   );
 }
 
-function Averages({ recovery, calories, workouts, kcalTarget }: {
-  recovery: number | null; calories: number | null; workouts: number; kcalTarget: number;
+// ─── Averages ──────────────────────────────────────────────────────────────────
+
+function Average({ title, value, unit, share, note, first }: {
+  title: string; value: string; unit: string; share: number; note: string; first?: boolean;
 }) {
+  const { c } = useTheme();
   const s = useStyles();
-  const nothing = recovery === null && calories === null && workouts === 0;
   return (
-    <Panel>
-      <SectionLabel style={s.panelLabel}>Averages</SectionLabel>
-      {nothing ? (
-        <View style={s.emptyAvg}>
-          <Txt variant="bodyStrong">Nothing logged in this range yet</Txt>
-          <Txt variant="sub" tone="muted">Workouts, meals and check-ins you log are averaged here.</Txt>
+    <View style={[s.average, !first && s.divider]}>
+      <View style={s.averageHead}>
+        <Txt variant="bodyStrong">{title}</Txt>
+        <Big size={40} black line={0.85} color={share > 0 ? statusColor(c, share > 1 ? 1 : share) : c.textMuted} numberOfLines={1}>{value}<Unit>{unit}</Unit></Big>
+      </View>
+      <View style={s.averageBar}><Bar value={share} label={`${title} against your target`} /></View>
+      <Txt variant="sub" tone="soft">{note}</Txt>
+    </View>
+  );
+}
+
+export interface PillarAverages { recovery: number | null; calories: number | null; workouts: number }
+
+const recoveryNote = (n: number | null) =>
+  n === null ? 'No check-ins yet'
+  : n >= RECOVERY_TARGET ? `On target, you aim for ${RECOVERY_TARGET}`
+  : n >= RECOVERY_TARGET - 1 ? `Just under your target of ${RECOVERY_TARGET}` : `Under your target of ${RECOVERY_TARGET}`;
+
+function foodNote(n: number | null, target: number) {
+  if (n === null) return 'No meals logged yet';
+  const pct = Math.round((n / target) * 100);
+  const word = pct > 105 ? 'Over, ' : pct >= 95 ? 'On target, ' : pct >= 80 ? 'Almost there, ' : '';
+  return `${word}${pct}% of your ${target.toLocaleString()} a day`;
+}
+
+const workoutNote = (n: number) =>
+  n >= WORKOUT_TARGET ? `On target, you aim for ${WORKOUT_TARGET}`
+  : n >= WORKOUT_TARGET * 0.8 ? `Almost there, your target is ${WORKOUT_TARGET}` : `Your target is ${WORKOUT_TARGET}`;
+
+function Averages({ averages: { recovery, calories, workouts }, kcalTarget, range }: { averages: PillarAverages; kcalTarget: number; range: Range }) {
+  const s = useStyles();
+  const when = WHEN[range];
+  return (
+    <View>
+      <SectionTitle note={range === '3M' ? '3 months' : when[0].toUpperCase() + when.slice(1)}>Your averages</SectionTitle>
+      {recovery === null && calories === null && workouts === 0 ? (
+        <View style={s.empty}>
+          <Txt variant="bodyStrong">Nothing logged {when}</Txt>
+          <Txt variant="sub" tone="muted">Your workouts, meals and check-ins are averaged here.</Txt>
         </View>
       ) : (
         <>
-          <AverageRow
-            title="Recovery"
-            value={recovery !== null ? `${recovery.toFixed(1)} / 10` : '—'}
-            meter={recovery !== null ? recovery / 10 : null}
-            note={recovery === null ? 'No check-ins in this range'
-              : recovery >= RECOVERY_TARGET ? `At or above the target of ${RECOVERY_TARGET}`
-              : `Below the target of ${RECOVERY_TARGET}`}
-            divider={false}
-          />
-          <AverageRow
-            title="Calories"
-            value={calories !== null ? `${calories.toLocaleString()} kcal` : '—'}
-            meter={calories !== null ? Math.min(calories / kcalTarget, 1) : null}
-            note={calories === null ? 'No meals logged in this range'
-              : `${Math.round((calories / kcalTarget) * 100)}% of your ${kcalTarget.toLocaleString()} kcal daily target`}
-            divider
-          />
-          <AverageRow
-            title="Workouts"
-            value={`${workouts} a week`}
-            meter={workouts > 0 ? Math.min(workouts / WORKOUT_TARGET, 1) : null}
-            note={workouts === 0 ? 'No workouts in this range'
-              : workouts >= WORKOUT_TARGET ? `On track for ${WORKOUT_TARGET} a week`
-              : `Target is ${WORKOUT_TARGET} a week`}
-            divider
-          />
+          <Average first title="Recovery" value={recovery === null ? '–' : recovery.toFixed(1)} unit="of 10" share={(recovery ?? 0) / 10} note={recoveryNote(recovery)} />
+          <Average title="Food" value={calories === null ? '–' : calories.toLocaleString()} unit="cal" share={(calories ?? 0) / kcalTarget} note={foodNote(calories, kcalTarget)} />
+          <Average title="Workouts" value={short(workouts)} unit="a week" share={Math.min(workouts / WORKOUT_TARGET, 1)} note={workoutNote(workouts)} />
         </>
       )}
-    </Panel>
+    </View>
   );
 }
 
@@ -140,38 +125,31 @@ function Averages({ recovery, calories, workouts, kcalTarget }: {
 export function TrendsSection({ range, onRange, weight, averages, kcalTarget, onLogWeight }: {
   range: Range;
   onRange: (r: Range) => void;
-  weight: { series: { label: string; value: number }[]; current: number | null; goal: number | null };
-  averages: { recovery: number | null; calories: number | null; workouts: number };
+  weight: WeightTrend;
+  averages: PillarAverages;
   kcalTarget: number;
   onLogWeight: () => void;
 }) {
-  const s = useStyles();
   return (
     <View>
-      <SectionLabel style={s.sectionLabel}>Trends</SectionLabel>
-      <RangeSwitch options={RANGES} value={range} onChange={onRange} label="Time range for trends" />
-      <Animated.View key={range} entering={fadeIn} style={s.blocks}>
-        <BodyWeight {...weight} onLogWeight={onLogWeight} />
-        <Averages {...averages} kcalTarget={kcalTarget} />
+      <SectionTitle>Trends</SectionTitle>
+      <Segmented options={RANGES} value={range} onChange={onRange} label="Time range for trends" labels={{ '3M': '3 months' }} />
+      <Animated.View key={range} entering={fadeIn}>
+        <BodyWeight weight={weight} range={range} onLogWeight={onLogWeight} />
+        <Averages averages={averages} kcalTarget={kcalTarget} range={range} />
       </Animated.View>
     </View>
   );
 }
 
 const useStyles = makeStyles(c => ({
-  sectionLabel: { marginBottom: space.md },
-  blocks: { gap: space.md, marginTop: space.md },
-  panelLabel: { marginBottom: space.md },
-
-  statRow: { flexDirection: 'row', gap: space.md, marginBottom: space.lg },
-  stat: { flex: 1, gap: 2 },
-  statEmpty: { marginTop: 3 },
-
-  empty: { gap: space.xs, paddingVertical: space.sm },
+  now: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: space.sm, marginTop: 20, marginBottom: 6 },
+  change: { fontFamily: font.semibold, fontSize: 17, lineHeight: 23, color: c.textSoft },
+  empty: { gap: space.xs, paddingVertical: space.md },
   emptyBtn: { alignSelf: 'flex-start', marginTop: space.md },
 
-  avgRow: { gap: space.sm, paddingVertical: space.md },
-  avgDivider: { borderTopWidth: 1, borderTopColor: c.line },
-  avgHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space.md },
-  emptyAvg: { gap: space.xs, paddingVertical: space.sm },
+  average: { paddingTop: 8, paddingBottom: 8 },
+  divider: { borderTopWidth: 1, borderTopColor: c.line },
+  averageHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space.md },
+  averageBar: { marginTop: 9, marginBottom: 8 },
 }));

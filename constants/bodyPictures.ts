@@ -6,13 +6,15 @@ export type BodyColour = 'main' | 'help' | 'few' | 'some' | 'lots';
 export type BodyPart = 'chestUp' | 'chestLow' | 'frontDelt' | 'sideDelt' | 'rearDelt' | 'biceps' | 'triceps' | 'forearm' | 'traps' | 'lats' | 'abs' | 'obliques' | 'glutes' | 'quads' | 'hams' | 'calves';
 /** Where the muscle sits in the picture, as shares of its width and height: left, top, width, height. */
 type Layer = { box: readonly [number, number, number, number] } & Partial<Record<BodyColour, number>>;
-type View = { base: number; parts: Partial<Record<BodyPart, Layer>> };
+/** `aspect` is the picture's width over its height. */
+type View = { base: number; aspect: number; parts: Partial<Record<BodyPart, Layer>> };
 
 export const FIGURE: number = require('@/assets/body/figure.webp');
 
 export const BODY_VIEWS = {
   front: {
     base: require('@/assets/body/front.webp'),
+    aspect: 1,
     parts: {
       chestUp: { box: [0.1648, 0.3157, 0.6704, 0.1852], main: require('@/assets/body/front-chestUp-main.webp'), help: require('@/assets/body/front-chestUp-help.webp'), few: require('@/assets/body/front-chestUp-few.webp'), some: require('@/assets/body/front-chestUp-some.webp'), lots: require('@/assets/body/front-chestUp-lots.webp') },
       chestLow: { box: [0.1667, 0.3944, 0.6667, 0.2648], main: require('@/assets/body/front-chestLow-main.webp'), help: require('@/assets/body/front-chestLow-help.webp'), few: require('@/assets/body/front-chestLow-few.webp'), some: require('@/assets/body/front-chestLow-some.webp'), lots: require('@/assets/body/front-chestLow-lots.webp') },
@@ -28,6 +30,7 @@ export const BODY_VIEWS = {
   },
   chest: {
     base: require('@/assets/body/chest.webp'),
+    aspect: 1,
     parts: {
       chestUp: { box: [0.1648, 0.3148, 0.6648, 0.1861], main: require('@/assets/body/chest-chestUp-main.webp'), help: require('@/assets/body/chest-chestUp-help.webp') },
       chestLow: { box: [0.1667, 0.3944, 0.6602, 0.2667], main: require('@/assets/body/chest-chestLow-main.webp'), help: require('@/assets/body/chest-chestLow-help.webp') },
@@ -43,6 +46,7 @@ export const BODY_VIEWS = {
   },
   back: {
     base: require('@/assets/body/back.webp'),
+    aspect: 1,
     parts: {
       sideDelt: { box: [0, 0.2806, 1, 0.2954], main: require('@/assets/body/back-sideDelt-main.webp'), help: require('@/assets/body/back-sideDelt-help.webp'), few: require('@/assets/body/back-sideDelt-few.webp'), some: require('@/assets/body/back-sideDelt-some.webp'), lots: require('@/assets/body/back-sideDelt-lots.webp') },
       rearDelt: { box: [0.0426, 0.3056, 0.9148, 0.2324], main: require('@/assets/body/back-rearDelt-main.webp'), help: require('@/assets/body/back-rearDelt-help.webp'), few: require('@/assets/body/back-rearDelt-few.webp'), some: require('@/assets/body/back-rearDelt-some.webp'), lots: require('@/assets/body/back-rearDelt-lots.webp') },
@@ -55,6 +59,7 @@ export const BODY_VIEWS = {
   },
   backBiceps: {
     base: require('@/assets/body/backBiceps.webp'),
+    aspect: 1,
     parts: {
       sideDelt: { box: [0, 0.275, 0.9972, 0.3111], main: require('@/assets/body/backBiceps-sideDelt-main.webp'), help: require('@/assets/body/backBiceps-sideDelt-help.webp') },
       rearDelt: { box: [0.0565, 0.3028, 0.9046, 0.2361], main: require('@/assets/body/backBiceps-rearDelt-main.webp'), help: require('@/assets/body/backBiceps-rearDelt-help.webp') },
@@ -67,6 +72,7 @@ export const BODY_VIEWS = {
   },
   legs: {
     base: require('@/assets/body/legs.webp'),
+    aspect: 1,
     parts: {
       abs: { box: [0.4565, 0, 0.1352, 0.1083], main: require('@/assets/body/legs-abs-main.webp'), help: require('@/assets/body/legs-abs-help.webp'), few: require('@/assets/body/legs-abs-few.webp'), some: require('@/assets/body/legs-abs-some.webp'), lots: require('@/assets/body/legs-abs-lots.webp') },
       obliques: { box: [0.3583, 0, 0.2861, 0.0861], main: require('@/assets/body/legs-obliques-main.webp'), help: require('@/assets/body/legs-obliques-help.webp'), few: require('@/assets/body/legs-obliques-few.webp'), some: require('@/assets/body/legs-obliques-some.webp'), lots: require('@/assets/body/legs-obliques-lots.webp') },
@@ -78,6 +84,7 @@ export const BODY_VIEWS = {
   },
   legsBack: {
     base: require('@/assets/body/legsBack.webp'),
+    aspect: 1,
     parts: {
       obliques: { box: [0.3139, 0, 0.3694, 0.1176], main: require('@/assets/body/legsBack-obliques-main.webp'), help: require('@/assets/body/legsBack-obliques-help.webp'), few: require('@/assets/body/legsBack-obliques-few.webp'), some: require('@/assets/body/legsBack-obliques-some.webp'), lots: require('@/assets/body/legsBack-obliques-lots.webp') },
       glutes: { box: [0.2639, 0.0602, 0.4852, 0.3019], main: require('@/assets/body/legsBack-glutes-main.webp'), help: require('@/assets/body/legsBack-glutes-help.webp'), few: require('@/assets/body/legsBack-glutes-few.webp'), some: require('@/assets/body/legsBack-glutes-some.webp'), lots: require('@/assets/body/legsBack-glutes-lots.webp') },
@@ -88,6 +95,7 @@ export const BODY_VIEWS = {
   },
   pairFront: {
     base: require('@/assets/body/pairFront.webp'),
+    aspect: 1,
     parts: {
       abs: { box: [0.4046, 0, 0.1519, 0.2472], main: require('@/assets/body/pairFront-abs-main.webp'), help: require('@/assets/body/pairFront-abs-help.webp'), few: require('@/assets/body/pairFront-abs-few.webp'), some: require('@/assets/body/pairFront-abs-some.webp'), lots: require('@/assets/body/pairFront-abs-lots.webp') },
       obliques: { box: [0.338, 0, 0.3296, 0.2213], main: require('@/assets/body/pairFront-obliques-main.webp'), help: require('@/assets/body/pairFront-obliques-help.webp'), few: require('@/assets/body/pairFront-obliques-few.webp'), some: require('@/assets/body/pairFront-obliques-some.webp'), lots: require('@/assets/body/pairFront-obliques-lots.webp') },
@@ -99,6 +107,7 @@ export const BODY_VIEWS = {
   },
   pairBack: {
     base: require('@/assets/body/pairBack.webp'),
+    aspect: 1,
     parts: {
       traps: { box: [0.5065, 0, 0.0472, 0.025], main: require('@/assets/body/pairBack-traps-main.webp'), help: require('@/assets/body/pairBack-traps-help.webp'), few: require('@/assets/body/pairBack-traps-few.webp'), some: require('@/assets/body/pairBack-traps-some.webp'), lots: require('@/assets/body/pairBack-traps-lots.webp') },
       lats: { box: [0.3398, 0, 0.4259, 0.0519], main: require('@/assets/body/pairBack-lats-main.webp'), help: require('@/assets/body/pairBack-lats-help.webp'), few: require('@/assets/body/pairBack-lats-few.webp'), some: require('@/assets/body/pairBack-lats-some.webp'), lots: require('@/assets/body/pairBack-lats-lots.webp') },
@@ -111,6 +120,7 @@ export const BODY_VIEWS = {
   },
   upper: {
     base: require('@/assets/body/upper.webp'),
+    aspect: 1,
     parts: {
       chestUp: { box: [0.212, 0.3324, 0.5593, 0.1685], main: require('@/assets/body/upper-chestUp-main.webp'), help: require('@/assets/body/upper-chestUp-help.webp'), few: require('@/assets/body/upper-chestUp-few.webp'), some: require('@/assets/body/upper-chestUp-some.webp'), lots: require('@/assets/body/upper-chestUp-lots.webp') },
       chestLow: { box: [0.2083, 0.4056, 0.5602, 0.238], main: require('@/assets/body/upper-chestLow-main.webp'), help: require('@/assets/body/upper-chestLow-help.webp'), few: require('@/assets/body/upper-chestLow-few.webp'), some: require('@/assets/body/upper-chestLow-some.webp'), lots: require('@/assets/body/upper-chestLow-lots.webp') },
@@ -126,6 +136,7 @@ export const BODY_VIEWS = {
   },
   shoulder: {
     base: require('@/assets/body/shoulder.webp'),
+    aspect: 1,
     parts: {
       chestUp: { box: [0.4713, 0.3528, 0.5009, 0.2269], main: require('@/assets/body/shoulder-chestUp-main.webp'), help: require('@/assets/body/shoulder-chestUp-help.webp') },
       chestLow: { box: [0.4759, 0.4519, 0.5241, 0.3148], main: require('@/assets/body/shoulder-chestLow-main.webp'), help: require('@/assets/body/shoulder-chestLow-help.webp') },
@@ -143,6 +154,7 @@ export const BODY_VIEWS = {
   },
   press: {
     base: require('@/assets/body/press.webp'),
+    aspect: 1,
     parts: {
       chestUp: { box: [0.3676, 0.3491, 0.6324, 0.2315], main: require('@/assets/body/press-chestUp-main.webp'), help: require('@/assets/body/press-chestUp-help.webp') },
       chestLow: { box: [0.3713, 0.4491, 0.6287, 0.3259], main: require('@/assets/body/press-chestLow-main.webp'), help: require('@/assets/body/press-chestLow-help.webp') },
@@ -159,6 +171,7 @@ export const BODY_VIEWS = {
   },
   lateral: {
     base: require('@/assets/body/lateral.webp'),
+    aspect: 1,
     parts: {
       chestUp: { box: [0.487, 0.3389, 0.4019, 0.2491], main: require('@/assets/body/lateral-chestUp-main.webp'), help: require('@/assets/body/lateral-chestUp-help.webp') },
       chestLow: { box: [0.4926, 0.4481, 0.4463, 0.3398], main: require('@/assets/body/lateral-chestLow-main.webp'), help: require('@/assets/body/lateral-chestLow-help.webp') },
@@ -176,6 +189,7 @@ export const BODY_VIEWS = {
   },
   triceps: {
     base: require('@/assets/body/triceps.webp'),
+    aspect: 1,
     parts: {
       frontDelt: { box: [0.5843, 0.1963, 0.0898, 0.2194], main: require('@/assets/body/triceps-frontDelt-main.webp'), help: require('@/assets/body/triceps-frontDelt-help.webp') },
       sideDelt: { box: [0.4491, 0.1565, 0.2222, 0.3852], main: require('@/assets/body/triceps-sideDelt-main.webp'), help: require('@/assets/body/triceps-sideDelt-help.webp') },
@@ -190,6 +204,7 @@ export const BODY_VIEWS = {
   },
   biceps: {
     base: require('@/assets/body/biceps.webp'),
+    aspect: 1,
     parts: {
       chestUp: { box: [0, 0.1157, 0.4759, 0.2009], main: require('@/assets/body/biceps-chestUp-main.webp'), help: require('@/assets/body/biceps-chestUp-help.webp') },
       chestLow: { box: [0, 0.2093, 0.4722, 0.2889], main: require('@/assets/body/biceps-chestLow-main.webp'), help: require('@/assets/body/biceps-chestLow-help.webp') },
@@ -207,6 +222,7 @@ export const BODY_VIEWS = {
   },
   squat: {
     base: require('@/assets/body/squat.webp'),
+    aspect: 1,
     parts: {
       abs: { box: [0.3852, 0, 0.1778, 0.1213], main: require('@/assets/body/squat-abs-main.webp'), help: require('@/assets/body/squat-abs-help.webp') },
       obliques: { box: [0.3056, 0, 0.387, 0.0889], main: require('@/assets/body/squat-obliques-main.webp'), help: require('@/assets/body/squat-obliques-help.webp') },
@@ -218,6 +234,7 @@ export const BODY_VIEWS = {
   },
   core: {
     base: require('@/assets/body/core.webp'),
+    aspect: 1,
     parts: {
       chestUp: { box: [0.1676, 0, 0.6565, 0.1676], main: require('@/assets/body/core-chestUp-main.webp'), help: require('@/assets/body/core-chestUp-help.webp'), few: require('@/assets/body/core-chestUp-few.webp'), some: require('@/assets/body/core-chestUp-some.webp'), lots: require('@/assets/body/core-chestUp-lots.webp') },
       chestLow: { box: [0.1694, 0.0454, 0.6509, 0.2639], main: require('@/assets/body/core-chestLow-main.webp'), help: require('@/assets/body/core-chestLow-help.webp'), few: require('@/assets/body/core-chestLow-few.webp'), some: require('@/assets/body/core-chestLow-some.webp'), lots: require('@/assets/body/core-chestLow-lots.webp') },
@@ -234,10 +251,69 @@ export const BODY_VIEWS = {
   },
   calves: {
     base: require('@/assets/body/calves.webp'),
+    aspect: 1,
     parts: {
       quads: { box: [0.3769, 0, 0.0361, 0.062], main: require('@/assets/body/calves-quads-main.webp'), help: require('@/assets/body/calves-quads-help.webp') },
       hams: { box: [0.1713, 0, 0.6167, 0.187], main: require('@/assets/body/calves-hams-main.webp'), help: require('@/assets/body/calves-hams-help.webp') },
       calves: { box: [0.0889, 0.0991, 0.7509, 0.5972], main: require('@/assets/body/calves-calves-main.webp'), help: require('@/assets/body/calves-calves-help.webp') },
+    },
+  },
+  whole: {
+    base: require('@/assets/body/whole.webp'),
+    aspect: 1100 / 1640,
+    parts: {
+      chestUp: { box: [0.3464, 0.1323, 0.3173, 0.0628], main: require('@/assets/body/whole-chestUp-main.webp'), few: require('@/assets/body/whole-chestUp-few.webp'), some: require('@/assets/body/whole-chestUp-some.webp'), lots: require('@/assets/body/whole-chestUp-lots.webp') },
+      chestLow: { box: [0.3473, 0.1567, 0.3155, 0.0841], main: require('@/assets/body/whole-chestLow-main.webp'), few: require('@/assets/body/whole-chestLow-few.webp'), some: require('@/assets/body/whole-chestLow-some.webp'), lots: require('@/assets/body/whole-chestLow-lots.webp') },
+      frontDelt: { box: [0.2782, 0.1201, 0.4418, 0.0909], main: require('@/assets/body/whole-frontDelt-main.webp'), few: require('@/assets/body/whole-frontDelt-few.webp'), some: require('@/assets/body/whole-frontDelt-some.webp'), lots: require('@/assets/body/whole-frontDelt-lots.webp') },
+      sideDelt: { box: [0.2336, 0.1256, 0.5045, 0.1073], main: require('@/assets/body/whole-sideDelt-main.webp'), few: require('@/assets/body/whole-sideDelt-few.webp'), some: require('@/assets/body/whole-sideDelt-some.webp'), lots: require('@/assets/body/whole-sideDelt-lots.webp') },
+      biceps: { box: [0.1982, 0.1872, 0.5891, 0.1146], main: require('@/assets/body/whole-biceps-main.webp'), few: require('@/assets/body/whole-biceps-few.webp'), some: require('@/assets/body/whole-biceps-some.webp'), lots: require('@/assets/body/whole-biceps-lots.webp') },
+      forearm: { box: [0.1009, 0.2793, 0.7991, 0.1524], main: require('@/assets/body/whole-forearm-main.webp'), few: require('@/assets/body/whole-forearm-few.webp'), some: require('@/assets/body/whole-forearm-some.webp'), lots: require('@/assets/body/whole-forearm-lots.webp') },
+      traps: { box: [0.3627, 0.0878, 0.2482, 0.0384], main: require('@/assets/body/whole-traps-main.webp'), few: require('@/assets/body/whole-traps-few.webp'), some: require('@/assets/body/whole-traps-some.webp'), lots: require('@/assets/body/whole-traps-lots.webp') },
+      lats: { box: [0.3055, 0.2024, 0.4, 0.1134], main: require('@/assets/body/whole-lats-main.webp'), few: require('@/assets/body/whole-lats-few.webp'), some: require('@/assets/body/whole-lats-some.webp'), lots: require('@/assets/body/whole-lats-lots.webp') },
+      abs: { box: [0.4373, 0.2171, 0.1564, 0.2201], main: require('@/assets/body/whole-abs-main.webp'), few: require('@/assets/body/whole-abs-few.webp'), some: require('@/assets/body/whole-abs-some.webp'), lots: require('@/assets/body/whole-abs-lots.webp') },
+      obliques: { box: [0.3609, 0.2329, 0.2755, 0.1884], main: require('@/assets/body/whole-obliques-main.webp'), few: require('@/assets/body/whole-obliques-few.webp'), some: require('@/assets/body/whole-obliques-some.webp'), lots: require('@/assets/body/whole-obliques-lots.webp') },
+      glutes: { box: [0.3409, 0.3835, 0.3082, 0.0909], main: require('@/assets/body/whole-glutes-main.webp'), few: require('@/assets/body/whole-glutes-few.webp'), some: require('@/assets/body/whole-glutes-some.webp'), lots: require('@/assets/body/whole-glutes-lots.webp') },
+      quads: { box: [0.3218, 0.4116, 0.35, 0.2268], main: require('@/assets/body/whole-quads-main.webp'), few: require('@/assets/body/whole-quads-few.webp'), some: require('@/assets/body/whole-quads-some.webp'), lots: require('@/assets/body/whole-quads-lots.webp') },
+      hams: { box: [0.3282, 0.5805, 0.3245, 0.0951], main: require('@/assets/body/whole-hams-main.webp'), few: require('@/assets/body/whole-hams-few.webp'), some: require('@/assets/body/whole-hams-some.webp'), lots: require('@/assets/body/whole-hams-lots.webp') },
+      calves: { box: [0.2918, 0.6726, 0.3818, 0.1415], main: require('@/assets/body/whole-calves-main.webp'), few: require('@/assets/body/whole-calves-few.webp'), some: require('@/assets/body/whole-calves-some.webp'), lots: require('@/assets/body/whole-calves-lots.webp') },
+    },
+  },
+  manFront: {
+    base: require('@/assets/body/manFront.webp'),
+    aspect: 780 / 1056,
+    parts: {
+      chestUp: { box: [0.3705, 0.1913, 0.2692, 0.0587], main: require('@/assets/body/manFront-chestUp-main.webp'), few: require('@/assets/body/manFront-chestUp-few.webp'), some: require('@/assets/body/manFront-chestUp-some.webp'), lots: require('@/assets/body/manFront-chestUp-lots.webp') },
+      chestLow: { box: [0.3718, 0.215, 0.2667, 0.0795], main: require('@/assets/body/manFront-chestLow-main.webp'), few: require('@/assets/body/manFront-chestLow-few.webp'), some: require('@/assets/body/manFront-chestLow-some.webp'), lots: require('@/assets/body/manFront-chestLow-lots.webp') },
+      frontDelt: { box: [0.3115, 0.1799, 0.3756, 0.0852], main: require('@/assets/body/manFront-frontDelt-main.webp'), few: require('@/assets/body/manFront-frontDelt-few.webp'), some: require('@/assets/body/manFront-frontDelt-some.webp'), lots: require('@/assets/body/manFront-frontDelt-lots.webp') },
+      sideDelt: { box: [0.2718, 0.1837, 0.4295, 0.1032], main: require('@/assets/body/manFront-sideDelt-main.webp'), few: require('@/assets/body/manFront-sideDelt-few.webp'), some: require('@/assets/body/manFront-sideDelt-some.webp'), lots: require('@/assets/body/manFront-sideDelt-lots.webp') },
+      biceps: { box: [0.2436, 0.2434, 0.5, 0.107], main: require('@/assets/body/manFront-biceps-main.webp'), few: require('@/assets/body/manFront-biceps-few.webp'), some: require('@/assets/body/manFront-biceps-some.webp'), lots: require('@/assets/body/manFront-biceps-lots.webp') },
+      forearm: { box: [0.1615, 0.3295, 0.6795, 0.143], main: require('@/assets/body/manFront-forearm-main.webp'), few: require('@/assets/body/manFront-forearm-few.webp'), some: require('@/assets/body/manFront-forearm-some.webp'), lots: require('@/assets/body/manFront-forearm-lots.webp') },
+      traps: { box: [0.3821, 0.1392, 0.2179, 0.0473], main: require('@/assets/body/manFront-traps-main.webp'), few: require('@/assets/body/manFront-traps-few.webp'), some: require('@/assets/body/manFront-traps-some.webp'), lots: require('@/assets/body/manFront-traps-lots.webp') },
+      lats: { box: [0.3397, 0.2576, 0.3333, 0.107], main: require('@/assets/body/manFront-lats-main.webp'), few: require('@/assets/body/manFront-lats-few.webp'), some: require('@/assets/body/manFront-lats-some.webp'), lots: require('@/assets/body/manFront-lats-lots.webp') },
+      abs: { box: [0.4487, 0.2718, 0.1321, 0.2074], main: require('@/assets/body/manFront-abs-main.webp'), few: require('@/assets/body/manFront-abs-few.webp'), some: require('@/assets/body/manFront-abs-some.webp'), lots: require('@/assets/body/manFront-abs-lots.webp') },
+      obliques: { box: [0.3808, 0.2869, 0.2346, 0.1771], main: require('@/assets/body/manFront-obliques-main.webp'), few: require('@/assets/body/manFront-obliques-few.webp'), some: require('@/assets/body/manFront-obliques-some.webp'), lots: require('@/assets/body/manFront-obliques-lots.webp') },
+      glutes: { box: [0.3641, 0.4242, 0.2628, 0.09], main: require('@/assets/body/manFront-glutes-main.webp'), few: require('@/assets/body/manFront-glutes-few.webp'), some: require('@/assets/body/manFront-glutes-some.webp'), lots: require('@/assets/body/manFront-glutes-lots.webp') },
+      quads: { box: [0.3474, 0.4555, 0.2987, 0.2131], main: require('@/assets/body/manFront-quads-main.webp'), few: require('@/assets/body/manFront-quads-few.webp'), some: require('@/assets/body/manFront-quads-some.webp'), lots: require('@/assets/body/manFront-quads-lots.webp') },
+      hams: { box: [0.3513, 0.6136, 0.2769, 0.0909], main: require('@/assets/body/manFront-hams-main.webp'), few: require('@/assets/body/manFront-hams-few.webp'), some: require('@/assets/body/manFront-hams-some.webp'), lots: require('@/assets/body/manFront-hams-lots.webp') },
+      calves: { box: [0.3205, 0.6989, 0.3256, 0.142], main: require('@/assets/body/manFront-calves-main.webp'), few: require('@/assets/body/manFront-calves-few.webp'), some: require('@/assets/body/manFront-calves-some.webp'), lots: require('@/assets/body/manFront-calves-lots.webp') },
+    },
+  },
+  manBack: {
+    base: require('@/assets/body/manBack.webp'),
+    aspect: 780 / 1056,
+    parts: {
+      sideDelt: { box: [0.2846, 0.1809, 0.4397, 0.1023], main: require('@/assets/body/manBack-sideDelt-main.webp'), few: require('@/assets/body/manBack-sideDelt-few.webp'), some: require('@/assets/body/manBack-sideDelt-some.webp'), lots: require('@/assets/body/manBack-sideDelt-lots.webp') },
+      rearDelt: { box: [0.3154, 0.1884, 0.3936, 0.0814], main: require('@/assets/body/manBack-rearDelt-main.webp'), few: require('@/assets/body/manBack-rearDelt-few.webp'), some: require('@/assets/body/manBack-rearDelt-some.webp'), lots: require('@/assets/body/manBack-rearDelt-lots.webp') },
+      biceps: { box: [0.2462, 0.2831, 0.5, 0.0653], main: require('@/assets/body/manBack-biceps-main.webp'), few: require('@/assets/body/manBack-biceps-few.webp'), some: require('@/assets/body/manBack-biceps-some.webp'), lots: require('@/assets/body/manBack-biceps-lots.webp') },
+      triceps: { box: [0.2731, 0.2443, 0.4744, 0.1155], main: require('@/assets/body/manBack-triceps-main.webp'), few: require('@/assets/body/manBack-triceps-few.webp'), some: require('@/assets/body/manBack-triceps-some.webp'), lots: require('@/assets/body/manBack-triceps-lots.webp') },
+      forearm: { box: [0.1577, 0.3144, 0.6654, 0.1591], main: require('@/assets/body/manBack-forearm-main.webp'), few: require('@/assets/body/manBack-forearm-few.webp'), some: require('@/assets/body/manBack-forearm-some.webp'), lots: require('@/assets/body/manBack-forearm-lots.webp') },
+      traps: { box: [0.3782, 0.1241, 0.2679, 0.2405], main: require('@/assets/body/manBack-traps-main.webp'), few: require('@/assets/body/manBack-traps-few.webp'), some: require('@/assets/body/manBack-traps-some.webp'), lots: require('@/assets/body/manBack-traps-lots.webp') },
+      lats: { box: [0.3205, 0.2216, 0.3705, 0.1515], main: require('@/assets/body/manBack-lats-main.webp'), few: require('@/assets/body/manBack-lats-few.webp'), some: require('@/assets/body/manBack-lats-some.webp'), lots: require('@/assets/body/manBack-lats-lots.webp') },
+      obliques: { box: [0.3897, 0.3532, 0.2167, 0.0881], main: require('@/assets/body/manBack-obliques-main.webp'), few: require('@/assets/body/manBack-obliques-few.webp'), some: require('@/assets/body/manBack-obliques-some.webp'), lots: require('@/assets/body/manBack-obliques-lots.webp') },
+      glutes: { box: [0.3679, 0.4186, 0.2731, 0.1212], main: require('@/assets/body/manBack-glutes-main.webp'), few: require('@/assets/body/manBack-glutes-few.webp'), some: require('@/assets/body/manBack-glutes-some.webp'), lots: require('@/assets/body/manBack-glutes-lots.webp') },
+      quads: { box: [0.3513, 0.5057, 0.3, 0.143], main: require('@/assets/body/manBack-quads-main.webp'), few: require('@/assets/body/manBack-quads-few.webp'), some: require('@/assets/body/manBack-quads-some.webp'), lots: require('@/assets/body/manBack-quads-lots.webp') },
+      hams: { box: [0.3654, 0.5303, 0.2859, 0.1799], main: require('@/assets/body/manBack-hams-main.webp'), few: require('@/assets/body/manBack-hams-few.webp'), some: require('@/assets/body/manBack-hams-some.webp'), lots: require('@/assets/body/manBack-hams-lots.webp') },
+      calves: { box: [0.3462, 0.6884, 0.3372, 0.196], main: require('@/assets/body/manBack-calves-main.webp'), few: require('@/assets/body/manBack-calves-few.webp'), some: require('@/assets/body/manBack-calves-some.webp'), lots: require('@/assets/body/manBack-calves-lots.webp') },
     },
   },
 } satisfies Record<string, View>;

@@ -11,7 +11,7 @@ import { Button, Icon, IconButton, PressableScale, Txt, type IconName } from '@/
 import { Big, Three } from '@/components/ui/figures';
 import { Segmented } from '@/components/ui/Segmented';
 import { Sheet } from '@/components/ui/Sheet';
-import { fitNumber } from '@/lib/bigNumber';
+import { fitLine } from '@/lib/bigNumber';
 import { font, layout, makeStyles, space, useTheme } from '@/theme';
 import { macroList, Split } from './Macros';
 import {
@@ -99,7 +99,7 @@ export function FoodDetailSheet({
   const step = UNIT_STEP[portion.unit];
   const word = unitWord(portion);
   const more = MORE_UNITS.find(u => u === portion.unit);
-  const size = fitNumber(amountText, width - layout.screenPad * 2 - STEP * 2 - 24 - word.length * 10.5, NUMBER);
+  const size = fitLine(amountText, width - layout.screenPad * 2 - STEP * 2 - 24 - word.length * 10.5, NUMBER);
 
   const setAmount = (n: number) => {
     const next = Math.round(n * 1000) / 1000;

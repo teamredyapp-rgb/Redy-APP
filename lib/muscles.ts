@@ -69,10 +69,13 @@ const GROUP_OF: Record<string, string> = {
   Biceps: 'Arms', Triceps: 'Arms', Forearms: 'Arms', Glutes: 'Legs', Quads: 'Legs', Hamstrings: 'Legs', Calves: 'Legs',
 };
 
+/** The muscle group a lift belongs to: Chest, Back, Shoulders, Arms, Legs or Core. */
+export const liftGroup = (muscle: string) => GROUP_OF[muscle] ?? muscle;
+
 export interface NamedLift { name: string; muscle: string }
 
 export function liftMuscles({ name, muscle }: NamedLift): LiftMuscles {
-  const rules = RULES[GROUP_OF[muscle] ?? muscle] ?? RULES.Core;
+  const rules = RULES[liftGroup(muscle)] ?? RULES.Core;
   return rules.find(r => r.name.test(name)) ?? rules[rules.length - 1];
 }
 
@@ -260,4 +263,68 @@ export function heatLook(name: string, lifts: readonly (NamedLift & { sets: numb
   }
   const { view } = workoutLook(name, lifts);
   return { view: HEAT_VIEW[view] ?? view, colours };
+}
+
+// ─── A month and a year ────────────────────────────────────────────────────────
+
+export type HeatStep = keyof typeof HEAT;
+
+/** Sets a week, on Progress. */
+export const WEEK_KEY = [
+  { colour: 'few', from: 1, label: '1' },
+  { colour: 'some', from: 5, label: '5' },
+  { colour: 'lots', from: 10, label: '10' },
+  { colour: 'main', from: 15, label: '15+' },
+] as const satisfies readonly { colour: HeatStep; from: number; label: string }[];
+
+const weekStep = (sets: number): HeatStep | null => [...WEEK_KEY].reverse().find(k => Math.round(sets) >= k.from)?.colour ?? null;
+
+/** The muscles people know by name. The parts of one muscle count as the one that got the most. */
+const BY_NAME: readonly [string, readonly BodyPart[]][] = [
+  ['Chest', CHEST], ['Back', ['lats']], ['Quads', ['quads']], ['Hamstrings', ['hams']], ['Glutes', ['glutes']],
+  ['Shoulders', ['frontDelt', 'sideDelt', 'rearDelt']], ['Biceps', ['biceps']], ['Triceps', ['triceps']],
+  ['Abs', ['abs', 'obliques']], ['Calves', ['calves']], ['Traps', ['traps']], ['Forearms', ['forearm']],
+];
+
+export interface MuscleCount { name: string; sets: number; step: HeatStep | null }
+
+/** Sets a week for every muscle: the colours, the muscle that got the most and the one that got the least. */
+export function weekBalance(lifts: readonly (NamedLift & { sets: number })[], weeks: number): {
+  colours: BodyColours; most: MuscleCount | null; least: MuscleCount | null;
+} {
+  const total = setsByPart(lifts);
+  const colours: BodyColours = {};
+  for (const [part, sets] of Object.entries(total) as [BodyPart, number][]) {
+    const step = weekStep(sets / weeks);
+    if (step) colours[part] = step;
+  }
+  const counts = BY_NAME
+    .map(([name, parts]) => {
+      const sets = Math.round(Math.max(...parts.map(p => total[p] ?? 0)) / weeks);
+      return { name, sets, step: weekStep(sets) };
+    })
+    .sort((a, b) => b.sets - a.sets);
+  const most = counts[0].sets > 0 ? counts[0] : null;
+  const last = counts[counts.length - 1];
+  return { colours, most, least: most && last.sets < most.sets ? last : null };
+}
+
+/** How much a muscle got next to the one that got the most: 1 is that one. */
+export function shareStep(share: number): HeatStep | null {
+  if (share >= 0.9) return 'main';
+  if (share >= 0.65) return 'lots';
+  if (share >= 0.35) return 'some';
+  return share > 0 ? 'few' : null;
+}
+
+/** A year of training: every muscle next to the one that got the most sets. */
+export function yearColours(lifts: readonly (NamedLift & { sets: number })[]): BodyColours {
+  const total = setsByPart(lifts);
+  const top = Math.max(...Object.values(total), 1);
+  const colours: BodyColours = {};
+  for (const [part, sets] of Object.entries(total) as [BodyPart, number][]) {
+    const step = shareStep(sets / top);
+    if (step) colours[part] = step;
+  }
+  return colours;
 }

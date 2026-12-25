@@ -1,28 +1,55 @@
 /**
- * The Wrapped slides. Each is black (or the light twin) with one big mono number
- * in lime where there is one, a headline, and supporting facts grouped on a
- * panel. Slides that depend on data (favourite lift, progress, PRs, Link Up,
- * awards) are only in the list when there is something to show.
+ * The Wrapped slides. Each one says a single thing about the year, as big as the screen
+ * allows. Slides that depend on data (favourite lift, progress, records, Link Up, badges)
+ * are only in the list when there is something to show.
  */
 
-import { Icon } from '@/components/ui/Icon';
-import type { ComponentRef, ReactNode, RefObject } from 'react';
-import { View, useWindowDimensions } from 'react-native';
+import { Image } from 'expo-image';
+import { useMemo, type ComponentRef, type RefObject } from 'react';
+import { StyleSheet, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 
-import { Panel, SectionLabel, Txt } from '@/components/ui';
-import { VoltOrb } from '@/components/VoltOrb';
+import { byWorth, METAL } from '@/components/progress/badges';
+import { PlateGrid } from '@/components/progress/Plate';
+import { Txt } from '@/components/ui';
+import { ArtLayer } from '@/components/ui/ArtPage';
+import { Bar, Big, ColourKey, Three, Unit } from '@/components/ui/figures';
+import type { BodyView } from '@/constants/bodyPictures';
+import { hasFigure } from '@/constants/figures';
 import { LINKUP_NAME } from '@/constants/social';
+import type { BadgeState, UserStats } from '@/lib/achievements';
+import { fitLine, fitName } from '@/lib/bigNumber';
+import { HEAT, liftLook } from '@/lib/muscles';
+import { initials } from '@/lib/social';
 import type { WrappedData } from '@/lib/wrapped';
 import { levelFromXP } from '@/lib/xp';
-import { font, makeStyles, space, useTheme } from '@/theme';
-import { awardIcon, fmt, fmtBig, plural, timeIcon } from './format';
+import { palettes, useTheme } from '@/theme';
+import { countWord, dotsOf, fmt, fmtBig, monthList, plural, shareOf } from './format';
 import { ShareCard } from './ShareCard';
+import { DARK_INK, HugeNumber, PAD, Say, Sheet, SHORT, Title, useStage, Words } from './stage';
+import { StripedYear, YearBodies } from './YearArt';
 
 export type SlideKind =
   | 'intro' | 'showedUp' | 'volume' | 'favorite' | 'progress' | 'prs'
-  | 'rhythm' | 'linkup' | 'level' | 'awards' | 'summary';
+  | 'rhythm' | 'linkup' | 'level' | 'badges' | 'summary';
 
-export function buildSlides(d: WrappedData): SlideKind[] {
+/** Everything the story is told from. */
+export interface Story {
+  d: WrappedData;
+  totalXP: number;
+  /** What the profile says, for the picture on the first slide. */
+  gender: string | null | undefined;
+  /** First name, for the card you share. */
+  name: string;
+  badges: readonly BadgeState[];
+  stats: UserStats;
+}
+
+/** The badges you had by the end of that year. */
+const badgesBy = ({ badges, d }: Story) => badges.filter(b => b.unlocked && (b.unlockedAt ?? '') <= `${d.year}-12-31`);
+
+export function buildSlides(story: Story): SlideKind[] {
+  const { d } = story;
   const s: SlideKind[] = ['intro', 'showedUp', 'volume'];
   if (d.favorite) s.push('favorite');
   if (d.mostProgress) s.push('progress');
@@ -30,325 +57,381 @@ export function buildSlides(d: WrappedData): SlideKind[] {
   s.push('rhythm');
   if (d.linkUps > 0) s.push('linkup');
   s.push('level');
-  if (d.awards.some(a => a.earned)) s.push('awards');
+  if (badgesBy(story).length > 0) s.push('badges');
   s.push('summary');
   return s;
 }
 
-const ORB_MAX = 180;
-const AWARDS_SHOWN = 9;
-const AWARD_COLUMNS = 3;
+/** Slides filled with one colour. Whatever is on top of them turns black. */
+export const FILL: Partial<Record<SlideKind, string>> = { showedUp: palettes.dark.accent, prs: palettes.dark.danger };
 
-// ─── Building blocks ───────────────────────────────────────────────────────────
+// ─── 1. The year ───────────────────────────────────────────────────────────────
 
-function Kicker({ children }: { children: ReactNode }) {
-  const s = useStyles();
-  return <SectionLabel style={s.kicker}>{children}</SectionLabel>;
-}
+const YEAR_KEY = [
+  { color: HEAT.main, label: 'Most sets' }, { color: HEAT.lots, label: 'A lot' },
+  { color: HEAT.some, label: 'Some' }, { color: HEAT.few, label: 'Few' },
+];
 
-/** The slide's one big number, in lime. Shrinks to fit rather than wrap. */
-function Hero({ children, center }: { children: ReactNode; center?: boolean }) {
-  const s = useStyles();
+function Intro({ d, gender }: Story) {
+  const { k, room } = useStage();
+  if (!hasFigure(gender)) {
+    return (
+      <Words art={<StripedYear d={d} />}>
+        <Title size={fitLine('was a big year', room + 2, 59 * k)}>was a big year</Title>
+        <Say style={{ marginTop: 14 * k }}>{d.muscles.length > 0 ? 'One stripe per muscle. Taller means more sets.' : 'What you lifted, where you got stronger, and who you trained with.'}</Say>
+      </Words>
+    );
+  }
   return (
-    <Txt
-      variant="numXl"
-      tone="accent"
-      numberOfLines={1}
-      adjustsFontSizeToFit
-      maxFontSizeMultiplier={1}
-      style={[s.hero, center && s.center]}
-    >
-      {children}
-    </Txt>
+    <Words art={<YearBodies d={d} gender={gender} />}>
+      <Title size={fitLine('was a big', room, 92 * k)} end="year">was a big</Title>
+      <Say style={{ marginTop: 14 * k, marginBottom: 16 * k }}>What you lifted, where you got stronger, and who you trained with.</Say>
+      <ColourKey items={YEAR_KEY} />
+    </Words>
   );
 }
 
-function Head({ children, center }: { children: ReactNode; center?: boolean }) {
-  const s = useStyles();
-  return <Txt variant="display" style={center && s.center}>{children}</Txt>;
-}
+// ─── 2. You showed up ──────────────────────────────────────────────────────────
 
-function Body({ children }: { children: ReactNode }) {
-  const s = useStyles();
-  return <Txt variant="body" tone="muted" style={s.body}>{children}</Txt>;
-}
-
-/** Two or three figures side by side, divided by hairlines. */
-function Stats({ items }: { items: { value: string; label: string }[] }) {
-  const s = useStyles();
+function ShowedUp({ d }: Story) {
+  const { k, room } = useStage();
+  const ink = DARK_INK;
+  const hours = Math.round(d.hours);
   return (
-    <Panel style={s.stats}>
-      {items.map((it, i) => (
-        <View key={it.label} style={[s.stat, i > 0 && s.statDivider]}>
-          <Txt variant="numLg" numberOfLines={1} adjustsFontSizeToFit>{it.value}</Txt>
-          <Txt variant="caption" tone="muted">{it.label}</Txt>
-        </View>
-      ))}
-    </Panel>
+    <Words fill={FILL.showedUp}>
+      <Say color={ink.muted}>You showed up</Say>
+      <HugeNumber n={d.workouts} width={room} maxHeight={308 * k} color={ink.text} style={{ marginTop: 5 * k, marginBottom: 10 * k }} />
+      <Title size={96 * k} color={ink.text}>{plural(d.workouts, 'time', 'times')}</Title>
+      <Say color={ink.muted} style={{ marginTop: 14 * k }}>{hours >= 1 ? `${fmt(hours)} ${plural(hours, 'hour', 'hours')} under the bar.` : 'Every minute counted.'}</Say>
+      <View style={[styles.three, { borderTopColor: ink.line }]}>
+        <Three
+          ink={ink}
+          items={[
+            { value: fmt(d.totalSets), label: 'Sets' },
+            { value: fmt(d.totalReps), label: 'Reps' },
+            { value: `${Math.round((d.activeDays / 365) * 100)}%`, label: 'Of the year' },
+          ]}
+        />
+      </View>
+    </Words>
   );
 }
 
-// ─── Slides ────────────────────────────────────────────────────────────────────
+// ─── 3. All the weight ─────────────────────────────────────────────────────────
 
-function Intro({ d }: { d: WrappedData }) {
+const COLUMNS = 26;
+const DOT_GAP = 3.4;
+/** Dark, middle and light: the first month to the last. */
+const SHADES = [[168, 94, 18], [255, 159, 46], [255, 201, 135]] as const;
+
+function shade(i: number, of: number): string {
+  if (of === 1) return `rgb(${SHADES[1].join(',')})`;
+  const at = (i / (of - 1)) * 2;
+  const from = SHADES[Math.min(Math.floor(at), 1)];
+  const to = SHADES[Math.min(Math.floor(at), 1) + 1];
+  const mix = at - Math.min(Math.floor(at), 1);
+  return `rgb(${from.map((v, j) => Math.round(v + (to[j] - v) * mix)).join(',')})`;
+}
+
+/** One dot for every so many pounds, month after month in its own shade. */
+function Dots({ months, room }: { months: readonly { name: string; dots: number }[]; room: number }) {
+  const r = (room - DOT_GAP * (COLUMNS - 1)) / COLUMNS / 2;
+  const pitch = r * 2 + DOT_GAP;
+  const total = months.reduce((n, m) => n + m.dots, 0);
+  const height = Math.ceil(total / COLUMNS) * pitch - DOT_GAP;
   return (
-    <>
-      <Kicker>Your year in lifting</Kicker>
-      <Hero>{d.year}</Hero>
-      <Head>was a big year.</Head>
-      <Body>Let’s look at what you lifted, where you got stronger, and who you trained with.</Body>
-    </>
+    <Svg width={room} height={height}>
+      {months.map((m, i) => {
+        const before = months.slice(0, i).reduce((n, x) => n + x.dots, 0);
+        const path = Array.from({ length: m.dots }, (_, j) => {
+          const at = before + j;
+          const [x, y] = [(at % COLUMNS) * pitch, Math.floor(at / COLUMNS) * pitch + r];
+          return `M${x.toFixed(1)} ${y.toFixed(1)}a${r} ${r} 0 1 0 ${r * 2} 0a${r} ${r} 0 1 0 ${-r * 2} 0`;
+        }).join('');
+        return <Path key={m.name} d={path} fill={shade(i, months.length)} />;
+      })}
+    </Svg>
   );
 }
 
-function ShowedUp({ d }: { d: WrappedData }) {
-  const time = d.hours >= 1 ? `${fmt(Math.round(d.hours))} hours` : 'every minute counted';
-  return (
-    <>
-      <Kicker>You showed up</Kicker>
-      <Hero>{fmt(d.workouts)}</Hero>
-      <Head>{plural(d.workouts, 'workout', 'workouts')}</Head>
-      <Body>{fmt(d.activeDays)} days in the gym · {time} under the bar.</Body>
-      <Stats
-        items={[
-          { value: fmt(d.totalSets), label: 'sets' },
-          { value: fmtBig(d.totalReps), label: 'reps' },
-          { value: `${Math.round((d.activeDays / 365) * 100)}%`, label: 'of days' },
-        ]}
-      />
-    </>
-  );
-}
-
-function Volume({ d }: { d: WrappedData }) {
-  return (
-    <>
-      <Kicker>Total weight moved</Kicker>
-      <Hero>{fmtBig(d.totalVolume)}</Hero>
-      <Head>pounds</Head>
-      <Body>{d.volumeCompare}</Body>
-    </>
-  );
-}
-
-function Favorite({ fav, muscle }: { fav: NonNullable<WrappedData['favorite']>; muscle: WrappedData['topMuscle'] }) {
+function Volume({ d }: Story) {
   const { c } = useTheme();
-  const s = useStyles();
+  const { k, room } = useStage();
+  const { each, months } = useMemo(() => dotsOf(d.monthVolume), [d.monthVolume]);
+  const total = fmtBig(d.totalVolume);
   return (
-    <>
-      <Kicker>Your go-to lift</Kicker>
-      <Head>{fav.name}</Head>
-      <Stats
-        items={[
-          { value: fmt(fav.sessions), label: 'sessions' },
-          { value: fmt(fav.sets), label: 'sets' },
-          ...(fav.bestWeight ? [{ value: `${fav.bestWeight}×${fav.bestReps}`, label: 'best set' }] : []),
-        ]}
-      />
-      {muscle && (
-        <View style={s.factRow}>
-          <Icon name="body-outline" size={22} color={c.accentFg} />
-          <Txt variant="body" style={s.factText}>
-            Top muscle group: {muscle.name}, {muscle.pct}% of your sets
+    <Words>
+      {months.length > 0 && (
+        <>
+          <Dots months={months} room={Math.min(room, (393 - PAD * 2) * k)} />
+          <Txt variant="numSm" tone="muted" maxFontSizeMultiplier={1.2} style={{ marginTop: 12 * k, marginBottom: 26 * k, lineHeight: 18 }}>
+            One dot is {fmt(each)} lb.{months.length > 1 && ` The shades are ${monthList(months.map(m => m.name))}.`}
           </Txt>
-        </View>
+        </>
       )}
-    </>
+      <Say>All the weight you moved</Say>
+      <View style={{ marginTop: 10 * k, marginBottom: 10 * k }}>
+        <Big size={fitLine(total, room + 2, 184 * k)} black line={0.8} color={c.orange} maxFontSizeMultiplier={1} numberOfLines={1} style={{ letterSpacing: -2 * k }}>{total}</Big>
+      </View>
+      <Title size={96 * k}>pounds</Title>
+      <Say style={{ marginTop: 14 * k }}>{d.volumeCompare}</Say>
+    </Words>
   );
 }
+
+// ─── 4. The favourite ──────────────────────────────────────────────────────────
+
+/** From behind, the arm that works is on the left of its picture. */
+const SHIFT: Partial<Record<BodyView, number>> = { triceps: 42 };
+
+function Favorite({ d, fav }: Story & { fav: NonNullable<WrappedData['favorite']> }) {
+  const { c } = useTheme();
+  const { k, room } = useStage();
+  const look = useMemo(() => liftLook(fav), [fav]);
+  return (
+    <Words art={<ArtLayer art={{ look, width: 500, top: 72, shift: SHIFT[look.view], fade: [[0, 0], [0.38, 0], [0.53, 0.8], [0.6, 1]], softTop: true }} />}>
+      <Say>The lift you kept coming back to</Say>
+      <Title size={fitName(fav.name, room, 80 * k)} style={{ marginTop: 14 * k }}>{fav.name}</Title>
+      <View style={styles.three}>
+        <Three
+          items={[
+            { value: fmt(fav.sessions), label: plural(fav.sessions, 'Workout', 'Workouts'), color: c.accent },
+            { value: fmt(fav.sets), label: plural(fav.sets, 'Set', 'Sets'), color: c.accent },
+            ...(fav.bestWeight ? [{ value: `${fav.bestWeight} × ${fav.bestReps}`, label: 'Best set', color: c.accent }] : []),
+          ]}
+        />
+      </View>
+      {d.topMuscle && <Say size={17} style={{ marginTop: 20 * k }}>{d.topMuscle.name} got the most sets overall, {shareOf(d.topMuscle.pct)}.</Say>}
+    </Words>
+  );
+}
+
+// ─── 5. Stronger ───────────────────────────────────────────────────────────────
+
+const DARK_GREEN = '#24463A';
+const BEST_BAR = 226;
 
 function Progress({ p }: { p: NonNullable<WrappedData['mostProgress']> }) {
   const { c } = useTheme();
-  const s = useStyles();
+  const { k, room } = useStage();
+  const bars = [
+    { value: p.from, label: 'First session, lb', size: 64, color: c.textMuted, fill: DARK_GREEN, tone: 'muted' as const },
+    { value: p.to, label: 'Best so far, lb', size: 96, color: c.good, fill: c.good, tone: 'text' as const },
+  ];
   return (
-    <>
-      <Kicker>Most progress</Kicker>
-      <Head>{p.name}</Head>
-      <View style={s.fromTo} accessible accessibilityLabel={`From ${fmt(p.from)} pounds in your first session to a best of ${fmt(p.to)} pounds`}>
-        <View>
-          <Txt variant="numLg" tone="muted">{fmt(p.from)}</Txt>
-          <Txt variant="caption" tone="muted">first session</Txt>
-        </View>
-        <Icon name="arrow-forward" size={24} color={c.textMuted} />
-        <View>
-          <Txt variant="numLg">{fmt(p.to)}</Txt>
-          <Txt variant="caption" tone="muted">lbs best</Txt>
-        </View>
-      </View>
-      <Hero>+{p.gainPct}%</Hero>
-      <Body>+{fmt(p.gain)} lbs stronger than where you started.</Body>
-    </>
-  );
-}
-
-function Prs({ d }: { d: WrappedData }) {
-  const s = useStyles();
-  return (
-    <>
-      <Kicker>Personal records</Kicker>
-      <Hero>{fmt(d.prCount)}</Hero>
-      <Head>{plural(d.prCount, 'PR this year', 'PRs this year')}</Head>
-      {d.topLifts.length > 0 && (
-        <View style={s.block}>
-          <SectionLabel style={s.blockLabel}>Heaviest lifts</SectionLabel>
-          <Panel style={s.listPanel}>
-            {d.topLifts.map((l, k) => (
-              <View key={l.name} style={[s.listRow, k > 0 && s.listDivider]}>
-                <Txt variant="numSm" tone="muted" style={s.rank}>{k + 1}</Txt>
-                <Txt variant="bodyStrong" numberOfLines={1} style={s.flex}>{l.name}</Txt>
-                <Txt variant="num">{fmt(l.weight)} × {l.reps}</Txt>
-              </View>
-            ))}
-          </Panel>
-        </View>
-      )}
-    </>
-  );
-}
-
-function Rhythm({ d }: { d: WrappedData }) {
-  const { c } = useTheme();
-  const s = useStyles();
-  return (
-    <>
-      <Kicker>Your rhythm</Kicker>
-      {d.timeOfDay && <Icon name={timeIcon(d.timeOfDay.label)} size={32} color={c.accentFg} style={s.icon} />}
-      <Head>{d.favDay ? `${d.favDay} ${d.timeOfDay?.label ?? 'Lifter'}` : 'Steady'}</Head>
-      <Stats
-        items={[
-          { value: `${d.weekStreak}`, label: plural(d.weekStreak, 'week streak', 'weeks in a row') },
-          ...(d.bestMonth
-            ? [{ value: d.bestMonth.name.slice(0, 3), label: `best month · ${d.bestMonth.workouts}` }]
-            : []),
-        ]}
-      />
-    </>
-  );
-}
-
-function LinkUps({ d }: { d: WrappedData }) {
-  const p = d.topPartner;
-  return (
-    <>
-      <Kicker>Better together</Kicker>
-      <Hero>{fmt(d.linkUps)}</Hero>
-      <Head>{LINKUP_NAME}{d.linkUps === 1 ? '' : 's'}</Head>
-      {p && (
-        <Body>
-          Your top training partner: {p.name}, {p.sessions} {plural(p.sessions, 'session', 'sessions')} together.
-        </Body>
-      )}
-    </>
-  );
-}
-
-function Level({ d, totalXP }: { d: WrappedData; totalXP: number }) {
-  const s = useStyles();
-  const { width } = useWindowDimensions();
-  const { progress } = levelFromXP(totalXP);
-  const maxed = d.level >= 100;
-  const pct = Math.round(progress * 100);
-  return (
-    <View style={s.centered}>
-      <VoltOrb
-        size={Math.min(ORB_MAX, width * 0.45)}
-        progress={maxed ? 1 : progress}
-        accessibilityLabel={maxed ? `Level ${d.level}, the top level` : `Level ${d.level}, ${pct} percent of the way to level ${d.level + 1}`}
-      />
-      <Kicker>XP earned</Kicker>
-      <Hero center>+{fmtBig(d.xpEarned)}</Hero>
-      <Head center>Level {d.level} · {d.rank.title}</Head>
-      <Txt variant="numSm" tone="muted" style={s.levelLine}>
-        {maxed ? 'Top level' : `${pct}% of the way to level ${d.level + 1}`}
-      </Txt>
-    </View>
-  );
-}
-
-function Awards({ d }: { d: WrappedData }) {
-  const { c } = useTheme();
-  const s = useStyles();
-  const earned = d.awards.filter(a => a.earned);
-  const shown = earned.slice(0, AWARDS_SHOWN);
-  const rows: (typeof shown)[] = [];
-  for (let i = 0; i < shown.length; i += AWARD_COLUMNS) rows.push(shown.slice(i, i + AWARD_COLUMNS));
-  return (
-    <>
-      <Kicker>Awards unlocked · {earned.length}/{d.awards.length}</Kicker>
-      <View style={s.grid}>
-        {rows.map((row, r) => (
-          <View key={r} style={s.gridRow}>
-            {row.map(a => (
-              <Panel key={a.id} style={s.award}>
-                <Icon name={awardIcon(a.id)} size={22} color={c.accentFg} />
-                <Txt variant="subStrong" numberOfLines={2}>{a.title}</Txt>
-                <Txt variant="caption" tone="muted" numberOfLines={3}>{a.desc}</Txt>
-              </Panel>
-            ))}
-            {/* Keep columns the same width on a short last row. */}
-            {Array.from({ length: AWARD_COLUMNS - row.length }, (_, k) => <View key={`gap${k}`} style={s.flex} />)}
+    <Words>
+      <Say>You got stronger here</Say>
+      <Title size={fitName(p.name, room, 92 * k)} style={{ marginTop: 12 * k }}>{p.name}</Title>
+      <View style={[styles.bars, { marginTop: 34 * k, marginBottom: 24 * k }]}>
+        {bars.map(b => (
+          <View key={b.label} accessible accessibilityLabel={`${b.label}: ${fmt(b.value)}`} style={{ flex: 1 }}>
+            <Big size={fitLine(fmt(b.value), (room - 12) / 2, b.size * k)} black color={b.color} maxFontSizeMultiplier={1} numberOfLines={1}>{fmt(b.value)}</Big>
+            <View style={{ height: Math.max(BEST_BAR * (b.value / p.to), 34) * k, marginTop: 8 * k, borderTopLeftRadius: 14, borderTopRightRadius: 14, backgroundColor: b.fill }} />
+            <Txt variant="numSm" tone={b.tone} maxFontSizeMultiplier={1.2} style={{ fontSize: 16, marginTop: 10 * k }}>{b.label}</Txt>
           </View>
         ))}
       </View>
-    </>
+      <View style={styles.gain}>
+        <Big size={56 * k} black color={c.good} maxFontSizeMultiplier={1}>+{p.gainPct}%</Big>
+        <Say>in {countWord(p.weeks)} {plural(p.weeks, 'week', 'weeks')}</Say>
+      </View>
+    </Words>
+  );
+}
+
+// ─── 6. Records ────────────────────────────────────────────────────────────────
+
+function Prs({ d }: Story) {
+  const { k, room } = useStage();
+  const ink = DARK_INK;
+  return (
+    <Words fill={FILL.prs}>
+      {d.prCount > 0 && <HugeNumber n={d.prCount} width={room} maxHeight={232 * k} color={ink.text} style={{ marginLeft: 3, marginBottom: 10 * k }} />}
+      <Title size={(d.prCount > 0 ? 96 : 80) * k} color={ink.text}>{d.prCount > 0 ? plural(d.prCount, 'record', 'records') : 'Your heaviest'}</Title>
+      <View style={{ height: 22 * k }} />
+      {d.topLifts.map(l => (
+        <View key={l.name} accessible accessibilityLabel={`${l.name}, ${l.weight} pounds for ${l.reps}`} style={[styles.lift, { minHeight: 58 * k, borderTopColor: ink.line }]}>
+          <Txt variant="heading" numberOfLines={2} maxFontSizeMultiplier={1.1} style={{ flex: 1, color: ink.text }}>{l.name}</Txt>
+          <Big size={30} color={ink.text} numberOfLines={1} maxFontSizeMultiplier={1.1}>
+            {fmt(l.weight)}<Unit color={ink.muted}>lb</Unit><Unit color={ink.muted}>× </Unit>{l.reps}<Unit color={ink.muted}>{plural(Number(l.reps), 'rep', 'reps')}</Unit>
+          </Big>
+        </View>
+      ))}
+    </Words>
+  );
+}
+
+// ─── 7. Rhythm ─────────────────────────────────────────────────────────────────
+
+const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const QUIET_DAY = '#4A4018';
+const DAY_BAR = 153;
+
+function Rhythm({ d }: Story) {
+  const { c } = useTheme();
+  const { k, room } = useStage();
+  const kind = (d.timeOfDay?.label ?? 'Lifter').replace(/-/g, ' ');
+  const day = d.favDay ?? 'Any day';
+  const size = Math.min(fitName(day, room, 94 * k, 1), fitName(kind, room, 94 * k, 2));
+  const busiest = Math.max(...d.dayCounts, 1);
+  return (
+    <Words>
+      <Say>Your day, your time</Say>
+      <Title size={size} color={c.warn} style={{ marginTop: 14 * k }}>{day}</Title>
+      <Title size={size}>{kind}</Title>
+      <View style={[styles.week, { marginTop: 34 * k }]}>
+        {d.dayCounts.map((n, i) => {
+          const on = DAYS[i] === d.favDay;
+          return (
+            <View key={DAYS[i]} accessible accessibilityLabel={`${DAYS[i]}: ${n} ${plural(n, 'workout', 'workouts')}`} style={{ flex: 1, alignItems: 'center' }}>
+              <View style={{ alignSelf: 'stretch', height: Math.max((n / busiest) * DAY_BAR, 4) * k, borderRadius: 8, backgroundColor: on ? c.warn : QUIET_DAY }} />
+              <Txt variant="label" maxFontSizeMultiplier={1.2} style={{ marginTop: 8 * k, color: on ? c.warn : c.textMuted }}>{DAYS[i][0]}</Txt>
+            </View>
+          );
+        })}
+      </View>
+      <View style={styles.three}>
+        <Three
+          items={[
+            { value: fmt(d.weekStreak), unit: plural(d.weekStreak, 'week', 'weeks'), label: 'In a row' },
+            ...(d.bestMonth
+              ? [{ value: d.bestMonth.name.slice(0, 3), label: `Best month, ${d.bestMonth.workouts} ${plural(d.bestMonth.workouts, 'workout', 'workouts')}` }]
+              : []),
+          ]}
+        />
+      </View>
+    </Words>
+  );
+}
+
+// ─── 8. Link Ups ───────────────────────────────────────────────────────────────
+
+const FACE = 64;
+
+function LinkUps({ d }: Story) {
+  const { c } = useTheme();
+  const { k, room } = useStage();
+  const p = d.topPartner;
+  return (
+    <Words
+      fill="#0D0A1A"
+      art={
+        <>
+          <Sheet>
+            <Image
+              source={require('@/assets/images/link-up-figure.webp')}
+              contentFit="fill"
+              style={{ position: 'absolute', top: 110 * k, left: 63 * k, width: 440 * k, height: 656 * k }}
+            />
+          </Sheet>
+          <View style={[StyleSheet.absoluteFill, styles.linkUpFade]} />
+        </>
+      }
+    >
+      {p && (
+        <View style={[styles.face, { marginBottom: 26 * k, backgroundColor: c.violetFace }]}>
+          <Big size={54} color={c.violetText} maxFontSizeMultiplier={1}>{initials(p.name)}</Big>
+        </View>
+      )}
+      <HugeNumber n={d.linkUps} width={room} maxHeight={268 * k} color={c.violet} style={{ marginLeft: 8 * k, marginBottom: 10 * k }} />
+      <Title size={fitName(`${LINKUP_NAME}s`, room, 96 * k, 1)}>{plural(d.linkUps, LINKUP_NAME, `${LINKUP_NAME}s`)}</Title>
+      {p && (
+        <Say color={c.violetText} style={{ marginTop: 16 * k }}>
+          {p.name} was your top partner. You trained together {p.sessions === 1 ? 'once' : `${p.sessions} times`}.
+        </Say>
+      )}
+    </Words>
+  );
+}
+
+// ─── 9. Level ──────────────────────────────────────────────────────────────────
+
+const TOP_LEVEL = 100;
+/** Where the number stands behind the words: from the close button down to them. */
+const LEVEL = { top: 113, height: 491, width: 353 };
+
+function Level({ d, totalXP }: Story) {
+  const { c } = useTheme();
+  const { k, room } = useStage();
+  const { progress } = levelFromXP(totalXP);
+  const maxed = d.level >= TOP_LEVEL;
+  const pct = Math.round(progress * 100);
+  const earned = `+${fmtBig(d.xpEarned)} XP`;
+  return (
+    <Words
+      art={
+        <Sheet>
+          <View style={[styles.levelNumber, { top: LEVEL.top * k, height: LEVEL.height * k }]}>
+            <HugeNumber n={d.level} width={LEVEL.width * k} maxHeight={LEVEL.height * k} color={c.violet} />
+          </View>
+          <View style={[StyleSheet.absoluteFill, styles.levelFade]} />
+        </Sheet>
+      }
+    >
+      <Say>You earned</Say>
+      <Title size={fitLine(earned, room, 100 * k)} color={c.accent} style={{ marginTop: 10 * k, marginBottom: 18 * k }}>{earned}</Title>
+      <View style={styles.levelLine}>
+        <Txt variant="numSm" maxFontSizeMultiplier={1.2} style={{ fontSize: 17 }}>Level {d.level}, {d.rank.title}</Txt>
+        <Txt variant="numSm" tone="violet" maxFontSizeMultiplier={1.2} style={{ fontSize: 17 }}>{maxed ? 'Top level' : `${pct}% to level ${d.level + 1}`}</Txt>
+      </View>
+      <Bar value={maxed ? 1 : progress} color={c.violet} />
+    </Words>
+  );
+}
+
+// ─── 10. Badges ────────────────────────────────────────────────────────────────
+
+/** Two rows. A short phone only has room for one. */
+const BIG_ONES = 6;
+
+function Badges(story: Story) {
+  const { k, room } = useStage();
+  const earned = badgesBy(story);
+  // One of each name: the best one
+  const best = [...earned].sort(byWorth).filter((b, i, all) => all.findIndex(x => x.name === b.name) === i).slice(0, k < SHORT ? BIG_ONES / 2 : BIG_ONES);
+  return (
+    <Words>
+      <HugeNumber n={earned.length} width={room} maxHeight={194 * k} color={METAL.Gold[1]} metal={METAL.Gold} style={{ marginBottom: 10 * k }} />
+      <Title size={96 * k}>{plural(earned.length, 'badge', 'badges')}</Title>
+      <Say style={{ marginTop: 10 * k, marginBottom: 26 * k }}>Out of {story.badges.length}. {earned.length > best.length ? 'Here are the big ones.' : 'Here they are.'}</Say>
+      <PlateGrid badges={best} stats={story.stats} gap={28 * k} />
+    </Words>
   );
 }
 
 // ─── Switch ────────────────────────────────────────────────────────────────────
 
-export function Slide({
-  kind, d, totalXP, cardRef,
-}: { kind: SlideKind; d: WrappedData; totalXP: number; cardRef: RefObject<ComponentRef<typeof View> | null> }) {
-  const s = useStyles();
-  let body: ReactNode;
+export function Slide({ kind, story, cardRef }: { kind: SlideKind; story: Story; cardRef: RefObject<ComponentRef<typeof View> | null> }) {
+  const { d } = story;
   switch (kind) {
-    case 'intro': body = <Intro d={d} />; break;
-    case 'showedUp': body = <ShowedUp d={d} />; break;
-    case 'volume': body = <Volume d={d} />; break;
-    case 'favorite': body = d.favorite && <Favorite fav={d.favorite} muscle={d.topMuscle} />; break;
-    case 'progress': body = d.mostProgress && <Progress p={d.mostProgress} />; break;
-    case 'prs': body = <Prs d={d} />; break;
-    case 'rhythm': body = <Rhythm d={d} />; break;
-    case 'linkup': body = <LinkUps d={d} />; break;
-    case 'level': body = <Level d={d} totalXP={totalXP} />; break;
-    case 'awards': body = <Awards d={d} />; break;
-    case 'summary': body = <ShareCard d={d} cardRef={cardRef} />; break;
+    case 'intro': return <Intro {...story} />;
+    case 'showedUp': return <ShowedUp {...story} />;
+    case 'volume': return <Volume {...story} />;
+    case 'favorite': return d.favorite && <Favorite {...story} fav={d.favorite} />;
+    case 'progress': return d.mostProgress && <Progress p={d.mostProgress} />;
+    case 'prs': return <Prs {...story} />;
+    case 'rhythm': return <Rhythm {...story} />;
+    case 'linkup': return <LinkUps {...story} />;
+    case 'level': return <Level {...story} />;
+    case 'badges': return <Badges {...story} />;
+    case 'summary': return <ShareCard d={d} name={story.name} cardRef={cardRef} />;
   }
-  return <View style={s.slide}>{body}</View>;
 }
 
 // ─── Styles ────────────────────────────────────────────────────────────────────
 
-const useStyles = makeStyles(c => ({
-  slide: { flex: 1, justifyContent: 'center', paddingBottom: space.xl },
-  kicker: { marginBottom: space.sm },
-  // Bigger than numXl: the one number each slide is about.
-  hero: { fontFamily: font.display, fontSize: 104, lineHeight: 125, marginVertical: -16 },
-  center: { textAlign: 'center' },
-  centered: { alignItems: 'center', gap: space.xs },
-  body: { marginTop: space.md },
-  icon: { marginBottom: space.sm },
-  flex: { flex: 1 },
-
-  stats: { flexDirection: 'row', padding: 0, marginTop: space.xxl },
-  stat: { flex: 1, padding: space.lg, gap: 2 },
-  statDivider: { borderLeftWidth: 1, borderLeftColor: c.line },
-
-  factRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.xl },
-  factText: { flex: 1 },
-
-  fromTo: { flexDirection: 'row', alignItems: 'center', gap: space.lg, marginTop: space.xl, marginBottom: space.sm },
-
-  block: { marginTop: space.xxl },
-  blockLabel: { marginBottom: space.sm },
-  listPanel: { paddingVertical: 0 },
-  listRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 52 },
-  listDivider: { borderTopWidth: 1, borderTopColor: c.line },
-  rank: { width: 20 },
-
-  levelLine: { marginTop: space.xs, textAlign: 'center' },
-
-  grid: { gap: space.sm, marginTop: space.sm },
-  gridRow: { flexDirection: 'row', gap: space.sm },
-  award: { flex: 1, padding: space.md, gap: space.xs },
-}));
+const styles = StyleSheet.create({
+  three: { marginTop: 22, paddingTop: 18, borderTopWidth: 1, borderTopColor: palettes.dark.meterOff },
+  bars: { flexDirection: 'row', alignItems: 'flex-end', gap: 12 },
+  gain: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
+  lift: { flexDirection: 'row', alignItems: 'center', gap: 12, borderTopWidth: 1 },
+  week: { flexDirection: 'row', alignItems: 'flex-end', gap: 7 },
+  face: {
+    width: FACE, height: FACE, borderRadius: FACE / 2, alignItems: 'center', justifyContent: 'center',
+    boxShadow: `0px 0px 0px 3px #000000, 0px 0px 0px 5.5px ${palettes.dark.violet}`,
+  },
+  linkUpFade: { backgroundImage: 'linear-gradient(180deg, rgba(0,0,0,0.1) 0%, rgba(0,0,0,0.1) 30%, rgba(0,0,0,0.86) 60%, #000000 72%)' },
+  levelNumber: { position: 'absolute', left: 0, right: 0, alignItems: 'center', justifyContent: 'center' },
+  levelFade: { backgroundImage: 'linear-gradient(180deg, rgba(0,0,0,0) 56%, rgba(0,0,0,0.55) 70%, #000000 76%)' },
+  levelLine: { flexDirection: 'row', justifyContent: 'space-between', gap: PAD, marginBottom: 9 },
+});

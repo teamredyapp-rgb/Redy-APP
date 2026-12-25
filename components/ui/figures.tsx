@@ -41,22 +41,27 @@ const WORD_GAP = 0.22;
  * A screen's big name, over as many lines as it needs. Every word is a text of its
  * own, because one text with lines this close together loses the tops of its letters on iPhone.
  */
-export function BigName({ children, end, size, line }: {
+export function BigName({ children, end, size, line, color, endColor, center, maxFontSizeMultiplier }: {
   children: string;
-  /** A word for a line of its own under the name: "Push Day" "done". */
+  /** Words for a line of their own under the name: "Push Day" "done". */
   end?: string;
   size: number;
   line?: number;
+  color?: string;
+  endColor?: string;
+  center?: boolean;
+  maxFontSizeMultiplier?: number;
 }) {
+  const word = { size, black: true, line, maxFontSizeMultiplier };
   return (
     <View
       accessible
       accessibilityRole="header"
       accessibilityLabel={end ? `${children} ${end}` : children}
-      style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: size * WORD_GAP, marginLeft: size * -0.04 }}
+      style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: size * WORD_GAP, ...(center ? { justifyContent: 'center' } : { marginLeft: size * -0.04 }) }}
     >
-      {children.trim().split(/\s+/).map((word, i) => <Big key={i} size={size} black line={line} style={{ maxWidth: '100%' }}>{word}</Big>)}
-      {!!end && <Big size={size} black line={line} style={{ width: '100%' }}>{end}</Big>}
+      {children.trim().split(/\s+/).map((w, i) => <Big key={i} {...word} color={color} style={{ maxWidth: '100%' }}>{w}</Big>)}
+      {!!end && <Big {...word} color={endColor ?? color} style={[{ width: '100%' }, center && { textAlign: 'center' }]}>{end}</Big>}
     </View>
   );
 }
@@ -151,8 +156,11 @@ export function Bar({ value, color, height = 12, label }: {
 
 // ─── Three numbers, and what the colours mean ─────────────────────────────────
 
-/** Three numbers side by side with hairlines between them. */
-export function Three({ items }: { items: readonly { value: string | number; unit?: string; label: string; color?: string }[] }) {
+/** The colours for words on a page filled with one colour. */
+export interface Ink { text: string; muted: string; line: string }
+
+/** Two or three numbers side by side with hairlines between them. */
+export function Three({ items, ink }: { items: readonly { value: string | number; unit?: string; label: string; color?: string }[]; ink?: Ink }) {
   const { c } = useTheme();
   return (
     <View style={{ flexDirection: 'row' }}>
@@ -161,10 +169,10 @@ export function Three({ items }: { items: readonly { value: string | number; uni
           key={x.label}
           accessible
           accessibilityLabel={`${x.label}: ${x.value}${x.unit ? ` ${x.unit}` : ''}`}
-          style={[{ flexGrow: 1, paddingRight: 10 }, i > 0 && { borderLeftWidth: 1, borderLeftColor: c.meterOff, paddingLeft: 14 }]}
+          style={[{ flexGrow: 1, paddingRight: 10 }, i > 0 && { borderLeftWidth: 1, borderLeftColor: ink?.line ?? c.meterOff, paddingLeft: 14 }]}
         >
-          <Big size={34} color={x.color} numberOfLines={1}>{x.value}{!!x.unit && <Unit>{x.unit}</Unit>}</Big>
-          <Txt variant="numSm" tone="muted" style={{ marginTop: 5 }}>{x.label}</Txt>
+          <Big size={34} color={x.color ?? ink?.text} numberOfLines={1}>{x.value}{!!x.unit && <Unit color={ink?.muted}>{x.unit}</Unit>}</Big>
+          <Txt variant="numSm" tone="muted" style={[{ marginTop: 5 }, ink && { color: ink.muted }]}>{x.label}</Txt>
         </View>
       ))}
     </View>
@@ -172,10 +180,12 @@ export function Three({ items }: { items: readonly { value: string | number; uni
 }
 
 /** The key to the colours on a body: a small square and a word for each. */
-export function ColourKey({ items, label, small }: { items: readonly { color: string; label: string }[]; label?: string; small?: boolean }) {
+export function ColourKey({ items, label, small, gap = small ? 12 : 14 }: {
+  items: readonly { color: string; label: string }[]; label?: string; small?: boolean; gap?: number;
+}) {
   const variant = small ? 'caption' : 'numSm';
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: small ? 12 : 14, rowGap: 6 }}>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: gap, rowGap: 6 }}>
       {!!label && <Txt variant={variant} tone="soft">{label}</Txt>}
       {items.map(x => (
         <View key={x.label} style={{ flexDirection: 'row', alignItems: 'center', gap: small ? 5 : 6 }}>

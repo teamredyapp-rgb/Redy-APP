@@ -1,20 +1,24 @@
 /**
- * The summary slide's share card and its actions. The card is always drawn in
- * the dark palette so the shared PNG looks the same from every phone: black,
- * the Redy wordmark, the year and four headline numbers in mono. When an image
- * can't be shared, the same facts go out as text.
+ * The last slide: a card to share, and its buttons. The card is drawn in fixed colours,
+ * so the shared picture looks the same from every phone. When a picture can't be
+ * shared, the same facts go out as text.
  */
 
 import * as Sharing from 'expo-sharing';
-import { useCallback, useRef, useState, type ComponentRef, type RefObject } from 'react';
-import { Share, StyleSheet, Text, View, type TextProps } from 'react-native';
+import { useCallback, useMemo, useRef, useState, type ComponentRef, type RefObject } from 'react';
+import { Share, StyleSheet, View } from 'react-native';
 import { captureRef } from 'react-native-view-shot';
 
-import { Button } from '@/components/ui';
-import { LINKUP_NAME } from '@/constants/social';
+import { BodyArt } from '@/components/BodyArt';
+import { Button, Txt } from '@/components/ui';
+import { Big, BigName } from '@/components/ui/figures';
+import { CARD_EDGE, CARD_GLOSS } from '@/components/WorkoutCard';
+import { fitLine, fitName } from '@/lib/bigNumber';
+import { yearColours } from '@/lib/muscles';
 import type { WrappedData } from '@/lib/wrapped';
-import { palettes, radius, space, type } from '@/theme';
-import { fmt, fmtBig, shareText } from './format';
+import { palettes } from '@/theme';
+import { fmt, fmtBig, plural, shareText } from './format';
+import { useStage } from './stage';
 
 type CardRef = RefObject<ComponentRef<typeof View> | null>;
 
@@ -39,104 +43,78 @@ export function useShareCard(d: WrappedData) {
   return { cardRef, share, sharing };
 }
 
-/** Fixed-palette text: the card must not follow the phone's light/dark setting. */
-function CardText(props: TextProps) {
-  return <Text maxFontSizeMultiplier={1.3} {...props} />;
-}
+const c = palettes.dark;
+/** Space beside the card, and between its edge and its words. */
+const BESIDE = 34;
+const PAD = 20;
+/** Below the bars and the top row. */
+const HEADER = 78;
+const BODY_WIDTH = 312;
 
-function Figure({ value, label }: { value: string; label: string }) {
+export function ShareCard({ d, name, cardRef }: { d: WrappedData; name: string; cardRef: CardRef }) {
+  const { k, width, insets } = useStage();
+  const inside = width - (BESIDE + PAD) * 2;
+  const look = useMemo(() => ({ view: 'whole' as const, colours: yearColours(d.lifts) }), [d.lifts]);
+  const moved = `${fmtBig(d.totalVolume)} lb`;
+  // "Alex", "moved" and the weight, a line each
+  const size = Math.min(fitName(name || 'I', inside, 62 * k, 1), fitLine(moved, inside, 62 * k));
+  const line = { size, line: 0.86, color: c.text, maxFontSizeMultiplier: 1 };
+  const figures = [
+    { value: d.workouts, label: plural(d.workouts, 'workout', 'workouts'), color: c.violet },
+    { value: d.prCount, label: plural(d.prCount, 'record', 'records'), color: c.danger },
+    { value: d.weekStreak, label: 'week streak', color: c.orange },
+  ];
   return (
-    <View style={k.figure}>
-      <CardText style={[type.numXl, k.text]} numberOfLines={1} adjustsFontSizeToFit>{value}</CardText>
-      <CardText style={[type.caption, k.muted]}>{label}</CardText>
+    <View style={[StyleSheet.absoluteFill, { backgroundColor: c.bg, paddingTop: insets.top + HEADER, paddingHorizontal: BESIDE }]}>
+      <View ref={cardRef} collapsable={false} style={styles.card}>
+        <BodyArt look={look} style={{ position: 'absolute', top: 18 * k, left: '50%', marginLeft: (-BODY_WIDTH / 2) * k, width: BODY_WIDTH * k }} />
+        <View style={[StyleSheet.absoluteFill, styles.fade]} />
+        <View style={[StyleSheet.absoluteFill, styles.gloss]} />
+        <View style={styles.brand}>
+          <Big size={32} black color={c.text} maxFontSizeMultiplier={1}>Redy</Big>
+          <Big size={32} black color={c.text} maxFontSizeMultiplier={1}>{d.year}</Big>
+        </View>
+        <View>
+          {name ? <BigName {...line} end="moved">{name}</BigName> : <BigName {...line}>I moved</BigName>}
+          <BigName {...line} color={c.accent}>{moved}</BigName>
+          <View style={styles.figures}>
+            {figures.map(f => (
+              <View key={f.label} style={{ flexGrow: 1 }}>
+                <Big size={44} black color={f.color} maxFontSizeMultiplier={1} numberOfLines={1}>{fmt(f.value)}</Big>
+                <Txt variant="numSm" maxFontSizeMultiplier={1} numberOfLines={1} style={{ color: c.textSoft }}>{f.label}</Txt>
+              </View>
+            ))}
+          </View>
+        </View>
+      </View>
     </View>
   );
 }
 
-export function ShareCard({ d, cardRef }: { d: WrappedData; cardRef: CardRef }) {
-  const rows: [string, string][] = [];
-  if (d.favorite) rows.push(['Go-to lift', d.favorite.name]);
-  if (d.mostProgress) rows.push(['Most progress', `${d.mostProgress.name} +${d.mostProgress.gainPct}%`]);
-  if (d.topPartner) rows.push([`Top ${LINKUP_NAME} partner`, d.topPartner.name]);
-  rows.push(['Level', `${d.level} · ${d.rank.title}`]);
-
+/** Pinned under the card, outside its tap zones. */
+export function ShareActions({ onShare, sharing, onDone }: { onShare: () => void; sharing: boolean; onDone: () => void }) {
   return (
-    <View ref={cardRef} collapsable={false} style={k.card}>
-      <View style={k.brandRow}>
-        <CardText style={[type.title, k.text]}>Redy</CardText>
-        <CardText style={[type.label, k.accent]}>Wrapped {d.year}</CardText>
-      </View>
-      <CardText style={[type.heading, k.text, k.archetype]}>{d.archetype.title}</CardText>
-      <CardText style={[type.sub, k.muted]}>{d.archetype.blurb}</CardText>
-
-      <View style={k.figures}>
-        <View style={k.figureRow}>
-          <Figure value={fmt(d.workouts)} label="workouts" />
-          <Figure value={fmtBig(d.totalVolume)} label="lbs moved" />
-        </View>
-        <View style={k.figureRow}>
-          <Figure value={fmt(d.prCount)} label="PRs" />
-          <Figure value={`${d.weekStreak}`} label="week streak" />
-        </View>
-      </View>
-
-      {rows.map(([label, value]) => (
-        <View key={label} style={k.row}>
-          <CardText style={[type.caption, k.muted]}>{label}</CardText>
-          <CardText style={[type.subStrong, k.text, k.rowValue]} numberOfLines={1}>{value}</CardText>
-        </View>
-      ))}
-    </View>
-  );
-}
-
-/** Pinned under the summary slide, outside its tap zones. One primary: Share. */
-export function ShareActions({
-  onShare, sharing, onDone,
-}: { onShare: () => void; sharing: boolean; onDone: () => void }) {
-  return (
-    <View style={k.actions}>
-      <Button label="Done" variant="secondary" onPress={onDone} haptic="select" style={k.done} />
+    <>
       <Button
         label="Share my year"
         icon="share-outline"
         onPress={onShare}
         loading={sharing}
         haptic="medium"
-        style={k.share}
         accessibilityLabel={sharing ? 'Preparing your share card' : 'Share my year'}
       />
-    </View>
+      <Button label="Done" variant="outline" onPress={onDone} haptic="select" />
+    </>
   );
 }
 
-const dark = palettes.dark;
-
-const k = StyleSheet.create({
+const styles = StyleSheet.create({
   card: {
-    backgroundColor: dark.bg,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: dark.line,
-    padding: space.xl,
+    flex: 1, justifyContent: 'space-between', overflow: 'hidden', borderRadius: 30, paddingHorizontal: PAD, paddingTop: 18, paddingBottom: PAD,
+    backgroundColor: '#0B0B0D', backgroundImage: 'linear-gradient(180deg, #2A1F5C 0%, #15102B 46%, #0B0B0D 72%)',
   },
-  brandRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space.md },
-  text: { color: dark.text },
-  muted: { color: dark.textMuted },
-  accent: { color: dark.accentFg },
-  archetype: { marginTop: space.lg },
-
-  figures: { marginTop: space.lg, marginBottom: space.sm, gap: space.md },
-  figureRow: { flexDirection: 'row', gap: space.md },
-  figure: { flex: 1 },
-
-  row: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md,
-    paddingVertical: space.sm, borderTopWidth: 1, borderTopColor: dark.line,
-  },
-  rowValue: { flexShrink: 1, textAlign: 'right' },
-
-  actions: { flexDirection: 'row', gap: space.sm, paddingTop: space.md },
-  done: { flex: 1 },
-  share: { flex: 2 },
+  fade: { backgroundImage: 'linear-gradient(180deg, rgba(11,11,13,0) 46%, rgba(11,11,13,0.86) 60%, #0B0B0D 70%)' },
+  gloss: { borderRadius: 30, backgroundImage: CARD_GLOSS, boxShadow: CARD_EDGE },
+  brand: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
+  figures: { flexDirection: 'row', gap: 10, marginTop: 16 },
 });

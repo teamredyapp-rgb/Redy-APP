@@ -14,15 +14,15 @@ type Parts = Partial<Record<BodyPart, { box: readonly number[] } & Partial<Recor
 
 const share = (n: number): DimensionValue => `${n * 100}%`;
 
-/** Fills the width it is given and stays square. */
+/** Fills the width it is given and keeps the picture's shape: square, or taller for a whole body. */
 export const BodyArt = memo(function BodyArt({ look, style }: { look: BodyLook; style?: StyleProp<ViewStyle> }) {
-  const { base, parts } = BODY_VIEWS[look.view] as { base: number; parts: Parts };
+  const { base, aspect, parts } = BODY_VIEWS[look.view] as { base: number; aspect: number; parts: Parts };
   return (
     <View
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={[{ width: '100%', aspectRatio: 1 }, style]}
+      style={[{ width: '100%', aspectRatio: aspect }, style]}
     >
       <Image source={base} style={StyleSheet.absoluteFill} contentFit="fill" />
       {(Object.entries(look.colours) as [BodyPart, BodyColour][]).map(([part, colour]) => {
@@ -49,7 +49,7 @@ const ZOOM: Record<BodyView, readonly [number, number, number]> = {
   legs: [1.65, 0.44, 0.22], legsBack: [1.3, 0.5, 0.62], upper: [1.28, 0.55, 0.55], shoulder: [1.4, 0.14, 0.4],
   press: [1.4, 0.1, 0.45], lateral: [1.35, 0.1, 0.45], triceps: [1.5, 0.72, 0.55], biceps: [1.5, 0.78, 0.62],
   squat: [1.35, 0.5, 0.4], core: [1.3, 0.5, 0.5], calves: [1.3, 0.5, 0.35],
-  pairFront: [1.3, 0.5, 0.3], pairBack: [1.3, 0.5, 0.3],
+  pairFront: [1.3, 0.5, 0.3], pairBack: [1.3, 0.5, 0.3], whole: [1, 0.5, 0], manFront: [1, 0.5, 0], manBack: [1, 0.5, 0],
 };
 
 /** The small body picture at the start of a workout's or a lift's row. */

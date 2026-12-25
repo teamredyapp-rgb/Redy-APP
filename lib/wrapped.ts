@@ -9,6 +9,7 @@ import { supabase } from './supabase';
 import { topWeight } from './sets';
 import { levelFromXP, rankForLevel } from './xp';
 import { playerCards } from './social';
+import { liftGroup } from './muscles';
 import type { LogExerciseDetail, WorkoutLog } from './database';
 
 // ─── When Wrapped is "in season" ───────────────────────────────────────────────
@@ -41,9 +42,17 @@ export interface WrappedData {
   totalVolume: number;
   totalSets:   number;
   totalReps:   number;
-  favorite:    { name: string; sessions: number; sets: number; bestWeight: number; bestReps: string } | null;
+  /** Pounds moved in each month, January first. */
+  monthVolume: number[];
+  /** Workouts on each day of the week, Monday first. */
+  dayCounts:   number[];
+  /** Every lift of the year with its sets, for the colours on the body. */
+  lifts:       { name: string; muscle: string; sets: number }[];
+  /** Sets per muscle group, from most to least. */
+  muscles:     { name: string; sets: number }[];
+  favorite:    { name: string; muscle: string; sessions: number; sets: number; bestWeight: number; bestReps: string } | null;
   topMuscle:   { name: string; pct: number } | null;
-  mostProgress:{ name: string; from: number; to: number; gain: number; gainPct: number } | null;
+  mostProgress:{ name: string; from: number; to: number; gain: number; gainPct: number; weeks: number } | null;
   prCount:     number;
   topLifts:    { name: string; weight: number; reps: string }[];
   favDay:      string | null;
@@ -161,7 +170,7 @@ export function compareVolume(lbs: number): string {
   const [w, one, many] = things.find(([w]) => lbs >= w) ?? things[things.length - 1];
   const n = lbs / w;
   const shown = n >= 10 ? Math.round(n).toLocaleString() : n.toFixed(1).replace(/\.0$/, '');
-  return `That's ${shown} ${shown === '1' ? one : many}.`;
+  return `That is ${shown} ${shown === '1' ? one : many}.`;
 }
 
 export function computeWrapped(raw: WrappedRaw, year: number): WrappedData {
@@ -174,11 +183,12 @@ export function computeWrapped(raw: WrappedRaw, year: number): WrappedData {
   const dayCount = new Array(7).fill(0);
   const hourCount = new Map<string, number>();
   const monthCount = new Array(12).fill(0);
+  const monthVolume: number[] = new Array(12).fill(0);
   const weeks = new Set<number>();
   let early = 0, late = 0, weekend = 0;
 
   // Per exercise
-  type ExAgg = { name: string; sessions: number; sets: number; bests: number[]; best: { weight: number; reps: string } | null };
+  type ExAgg = { name: string; muscle: string; sessions: number; sets: number; bests: { weight: number; at: Date }[]; best: { weight: number; reps: string } | null };
   const exAgg = new Map<string, ExAgg>();
   const muscleSets = new Map<string, number>();
 
@@ -198,20 +208,23 @@ export function computeWrapped(raw: WrappedRaw, year: number): WrappedData {
     let logVol = 0;
     for (const ex of (w.sets_detail ?? []) as LogExerciseDetail[]) {
       const key = ex.name.toLowerCase();
-      const agg = exAgg.get(key) ?? { name: ex.name, sessions: 0, sets: 0, bests: [], best: null };
+      const agg = exAgg.get(key) ?? { name: ex.name, muscle: ex.muscle, sessions: 0, sets: 0, bests: [], best: null };
       agg.sessions++;
       agg.sets += ex.sets.length;
       const bs = bestSet(ex);
       if (bs) {
-        agg.bests.push(bs.weight);
+        agg.bests.push({ weight: bs.weight, at: d });
         if (!agg.best || bs.weight > agg.best.weight) agg.best = bs;
       }
       exAgg.set(key, agg);
-      muscleSets.set(ex.muscle, (muscleSets.get(ex.muscle) ?? 0) + ex.sets.length);
+      const group = liftGroup(ex.muscle);
+      muscleSets.set(group, (muscleSets.get(group) ?? 0) + ex.sets.length);
       totalSets += ex.sets.length;
       for (const s of ex.sets) { totalReps += reps(s.reps) + reps(s.r_reps); logVol += setVol(s); }
     }
-    totalVolume += Number(w.total_volume) || logVol;
+    const volume = Number(w.total_volume) || logVol;
+    totalVolume += volume;
+    monthVolume[d.getMonth()] += volume;
   }
 
   // PRs this year: a session that beats everything you'd logged before it
@@ -232,24 +245,26 @@ export function computeWrapped(raw: WrappedRaw, year: number): WrappedData {
   // Favorite exercise
   const favAgg = [...exAgg.values()].sort((a, b) => b.sessions - a.sessions || b.sets - a.sets)[0];
   const favorite = favAgg
-    ? { name: favAgg.name, sessions: favAgg.sessions, sets: favAgg.sets, bestWeight: favAgg.best?.weight ?? 0, bestReps: favAgg.best?.reps ?? '' }
+    ? { name: favAgg.name, muscle: favAgg.muscle, sessions: favAgg.sessions, sets: favAgg.sets, bestWeight: favAgg.best?.weight ?? 0, bestReps: favAgg.best?.reps ?? '' }
     : null;
 
   const muscleTotal = [...muscleSets.values()].reduce((a, b) => a + b, 0);
-  const [topM, topMSets] = [...muscleSets].sort((a, b) => b[1] - a[1])[0] ?? [null, 0];
-  const topMuscle = topM && muscleTotal ? { name: topM, pct: Math.round((topMSets / muscleTotal) * 100) } : null;
+  const muscles = [...muscleSets].map(([name, sets]) => ({ name, sets })).filter(m => m.sets > 0).sort((a, b) => b.sets - a.sets);
+  const topMuscle = muscleTotal ? { name: muscles[0].name, pct: Math.round((muscles[0].sets / muscleTotal) * 100) } : null;
 
   // Most progress: first session vs best since (3+ sessions, +5 lbs at least)
   let mostProgress: WrappedData['mostProgress'] = null;
   for (const a of exAgg.values()) {
     if (a.bests.length < 3) continue;
-    const from = a.bests[0];
-    const to = Math.max(...a.bests.slice(1));
+    const { weight: from, at: start } = a.bests[0];
+    const top = a.bests.slice(1).reduce((x, y) => (y.weight > x.weight ? y : x));
+    const to = top.weight;
     const gain = to - from;
     if (from <= 0 || gain < 5) continue;
     const gainPct = Math.round((gain / from) * 100);
     if (!mostProgress || gainPct > mostProgress.gainPct || (gainPct === mostProgress.gainPct && gain > mostProgress.gain)) {
-      mostProgress = { name: a.name, from, to, gain, gainPct };
+      const weeks = Math.max(1, Math.round((top.at.getTime() - start.getTime()) / (7 * 86_400_000)));
+      mostProgress = { name: a.name, from, to, gain, gainPct, weeks };
     }
   }
 
@@ -313,6 +328,8 @@ export function computeWrapped(raw: WrappedRaw, year: number): WrappedData {
 
   return {
     year, workouts: n, activeDays: days.size, hours, totalVolume: Math.round(totalVolume), totalSets, totalReps,
+    monthVolume, dayCounts: [...dayCount.slice(1), dayCount[0]], muscles,
+    lifts: [...exAgg.values()].map(({ name, muscle, sets }) => ({ name, muscle, sets })),
     favorite, topMuscle, mostProgress, prCount, topLifts,
     favDay: n ? DAYS[favDayIdx] : null, timeOfDay, weekStreak, bestMonth,
     xpEarned, level, rank: rankForLevel(level),

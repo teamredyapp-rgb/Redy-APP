@@ -52,13 +52,16 @@ export default function LinkUpSummary() {
   const [addStates, setAddStates] = useState<Record<string, AddState>>({});
   const [safetyTarget, setSafetyTarget] = useState<SafetyTarget | null>(null);
 
+  const me = members.find(m => m.user_id === userId);
   // Claim on open and every time someone else finishes
   const finishedKey = members.filter(m => m.finished_at).map(m => m.user_id).sort().join(',');
+  /** Your own finish has not arrived: claiming sends it again, so do that after every look at the group. */
+  const unsent = me && !me.finished_at ? members : null;
   const prevTotal = useRef(0);
   useEffect(() => {
     if (!id || !userId) return;
     void (async () => {
-      const counted = await claimLinkUpXP(id).then(() => true, () => false);
+      const counted = await claimLinkUpXP(id, userId).then(() => true, () => false);
       const r = await fetchMyLinkUpXP(id, userId).catch(() => null);
       if (!r) return;
       setRewards(r);
@@ -70,13 +73,12 @@ export default function LinkUpSummary() {
         void refreshProgress(userId);
       }
     })();
-  }, [id, userId, finishedKey]);
+  }, [id, userId, finishedKey, unsent]);
 
   useEffect(() => {
     fetchFriends().then(l => setFriendIds(new Set(l.map(f => f.id)))).catch(() => {});
   }, []);
 
-  const me = members.find(m => m.user_id === userId);
   const others = members.filter(m => m.user_id !== userId);
   const doublePR = !!me && me.pr_count > 0 && others.some(o => o.pr_count > 0);
   const waiting = others.filter(o => !o.finished_at);
@@ -85,7 +87,7 @@ export default function LinkUpSummary() {
   const firstName = (uid: string) => (uid === userId ? 'You' : firstWord(cards.get(uid)?.display_name) ?? 'your partner');
   // The bonus needs a partner's saved workout too. If you leave first, Today claims it for you.
   const bonusNote = others.length === 0 ? 'Bonus XP needs at least one partner who logs sets.'
-    : waiting.length === others.length ? `Your bonus comes when ${waiting.map(w => firstName(w.user_id)).join(' or ')} finishes.`
+    : waiting.length === others.length ? `Your bonus comes when ${waiting.map(w => firstName(w.user_id)).join(' or ')} finishes, if this is your first ${LINKUP_NAME} today.`
     : countedFor === finishedKey ? `No bonus for this one. ${LINKUP_NAME}s pay once a day, when you and a partner both save a workout.`
     : 'Adding it up';
   const doublePRHint = waiting.length > 0 && me && me.pr_count > 0 && !rewards.double_pr

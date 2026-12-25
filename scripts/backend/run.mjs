@@ -1,8 +1,8 @@
-import { execFileSync, execSync } from 'node:child_process';
-import { copyFileSync, cpSync, mkdtempSync, rmSync } from 'node:fs';
+import { execFileSync, execSync, spawnSync } from 'node:child_process';
+import { copyFileSync, cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 // The CLI uses the directory name as the project ID. Keep tests separate
 // from any linked project and its Docker volumes.
@@ -34,6 +34,18 @@ try {
         '--allow-env=LOCAL_ANON_KEY', '--allow-net=127.0.0.1:54321',
         'scripts/backend/backend.test.mjs',
       ], options);
+
+      // First what the README says to do after running 003 again, so the rules must survive that too.
+      const input = [
+        'lib/migrations/003_friends_and_link_up.sql', 'lib/migrations/004_reports_and_blocks.sql',
+        'lib/migrations/010_link_up_xp_from_saved_workouts.sql', 'scripts/backend/rules.sql',
+      ].map(file => readFileSync(file, 'utf8')).join('\n');
+      const { stderr } = spawnSync('docker', [
+        'exec', '-i', `supabase_db_${basename(project)}`, 'psql', '-qU', 'postgres', '-v', 'ON_ERROR_STOP=1',
+      ], { input, encoding: 'utf8' });
+      const result = /PURPOSE\. (\d+ checks, 0 bad)/.exec(stderr);
+      if (!result) throw new Error(`Database rules failed\n${stderr}`);
+      console.log(`Database rules: ${result[1]}`);
     }
   } finally {
     execSync('supabase stop --no-backup', local);

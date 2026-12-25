@@ -85,6 +85,7 @@ $$;
 -- ─── 4. The weekly board ─────────────────────────────────────────────────────
 
 -- The week starts on Monday where you are: utc_offset is your clock's minutes ahead of UTC.
+-- Phones date workouts and finishes: one more than a day ahead would be on the board every week until then.
 CREATE OR REPLACE FUNCTION weekly_board(utc_offset INTEGER DEFAULT 0)
 RETURNS TABLE (
   id UUID, handle TEXT, display_name TEXT, total_xp BIGINT,
@@ -102,7 +103,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
          t.seconds, t.workouts,
          -- Trained together: both of you did at least one set
          (SELECT COUNT(*)::INTEGER FROM linkup_members a
-           WHERE a.user_id = c.id AND a.finished_at >= week.began AND a.sets_done > 0
+           WHERE a.user_id = c.id AND a.finished_at >= week.began AND a.finished_at < now() + interval '1 day' AND a.sets_done > 0
              AND EXISTS (SELECT 1 FROM linkup_members b
                           WHERE b.session_id = a.session_id AND b.user_id <> a.user_id AND b.sets_done > 0))
     FROM my_circle() AS m(id)
@@ -110,7 +111,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
     CROSS JOIN LATERAL card_for(m.id) c
     CROSS JOIN LATERAL (
       SELECT COALESCE(SUM(w.duration), 0)::BIGINT AS seconds, COUNT(*)::INTEGER AS workouts
-        FROM workout_logs w WHERE w.user_id = c.id AND w.logged_at >= week.began
+        FROM workout_logs w WHERE w.user_id = c.id AND w.logged_at >= week.began AND w.logged_at < now() + interval '1 day'
     ) t;
 $$;
 

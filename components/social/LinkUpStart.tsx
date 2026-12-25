@@ -53,7 +53,7 @@ function Pitch({ onBonus }: { onBonus: () => void }) {
 function BonusSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const { c } = useTheme();
   return (
-    <Sheet visible={visible} onClose={onClose} title="Bonus XP" sub="On top of what the workout gives you.">
+    <Sheet visible={visible} onClose={onClose} title="Bonus XP" sub="Once a day, on top of what the workout gives you.">
       {LINKUP_XP_RULES.map((r, i) => (
         <Row key={r.label} first={i === 0} title={r.label} right={<Big size={26} color={c.violet}>{r.xp}</Big>} accessibilityLabel={`${r.label}: ${r.xp} XP`} />
       ))}

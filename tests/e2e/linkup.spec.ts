@@ -127,7 +127,7 @@ test('two people: each sees the other set by set, then the finish', async ({ bro
   await expect(ana.app.getByText('You trained with Ben.')).toBeVisible();
   await seeFinish([ben], ana, 1);
   await expect(ana.app.getByText('Still lifting')).toHaveCount(1);
-  await expect(ana.app.getByText('Your bonus comes when Ben finishes.')).toBeVisible();
+  await expect(ana.app.getByText('Your bonus comes when Ben finishes, if this is your first Link Up today.')).toBeVisible();
   await finish(ben);
   await expect(ben.app.getByText('You trained with Ana.')).toBeVisible();
   for (const person of [ana, ben]) {
@@ -150,11 +150,13 @@ test('a second Link Up on the same day pays nothing, and says why', async ({ bro
   await ben.db.rpc('join_linkup', { p_code: first.code }).throwOnError();
   for (const { db, id } of group) {
     const sets_detail = [{ exercise_id: 'row', name: 'Barbell Row', muscle: 'Back', sets: [{ type: 'WS', weight: '95', reps: '8' }] }];
-    await db.from('workout_logs').insert({ user_id: id, workout_name: 'Push', sets_detail }).throwOnError();
+    // Dated here, like the finish: the clock of the database can be a few ms ahead of this one
+    await db.from('workout_logs').insert({ user_id: id, workout_name: 'Push', sets_detail, logged_at: new Date().toISOString() }).throwOnError();
     await db.from('linkup_members').update({ sets_done: 1, finished_at: new Date().toISOString() })
       .eq('session_id', first.id).eq('user_id', id).throwOnError();
   }
-  for (const { db } of group) expect((await db.rpc('claim_linkup_xp', { sid: first.id }).throwOnError()).data).toBe(150);
+  const utc_offset = -new Date().getTimezoneOffset(); // the day where the phones are
+  for (const { db } of group) expect((await db.rpc('claim_linkup_xp', { sid: first.id, utc_offset }).throwOnError()).data).toBe(150);
 
   await startTogether(ana, [ben]);
   for (const person of group) await person.addBench();
@@ -163,6 +165,45 @@ test('a second Link Up on the same day pays nothing, and says why', async ({ bro
     await expect(person.app.getByText('No bonus for this one. Link Ups pay once a day, when you and a partner both save a workout.')).toBeVisible(live);
   }
 });
+
+for (const where of ['on the summary', 'when Today opens again']) {
+  test(`a finish that got lost is sent again ${where}, and pays both`, async ({ browser }) => {
+    const [ana, ben] = await people(browser, ['Ana', 'Ben']);
+    let lost = 0, signal = false;
+    await ana.page.context().route(/\/rest\/v1\/linkup_members/, async route => {
+      if (signal || !route.request().postData()?.includes('finished_at')) return route.fallback();
+      lost += 1;
+      await route.abort('internetdisconnected');
+    });
+    const code = await startTogether(ana, [ben]);
+    for (const person of [ana, ben]) await person.addBench();
+
+    await finish(ana);
+    const finishedBy = Date.now();
+    expect(lost).toBeGreaterThan(0);
+    if (where === 'on the summary') {
+      signal = true; // she just stays on it
+      await seeFinish([ben], ana, 1);
+      await finish(ben);
+      await expect(ana.app.getByLabel('You earned 150 XP')).toBeVisible(live);
+    } else {
+      await ana.button('Done').click();
+      await finish(ben);
+      await expect(ben.app.getByText('Your bonus comes when Ana finishes, if this is your first Link Up today.')).toBeVisible(live);
+      signal = true;
+      await ana.app.getByRole('tab', { name: 'Train' }).click();
+      await ana.app.getByRole('tab', { name: 'Today' }).click();
+    }
+    await expect(ben.app.getByLabel('You earned 150 XP')).toBeVisible(live);
+
+    const { id: sid, finishes } = await rows(ana, code);
+    expect(finishes).toBe(2);
+    for (const person of [ana, ben]) await expect.poll(() => ownRows(person, sid), live).toEqual({ workouts: [760], xp: { together: 150 } });
+    // With the time she finished, not the time it arrived: the workout is looked up by it
+    const { data: row } = await ana.db.from('linkup_members').select('finished_at').eq('session_id', sid).eq('user_id', ana.id).single().throwOnError();
+    expect(Date.parse(row!.finished_at)).toBeLessThanOrEqual(finishedBy);
+  });
+}
 
 test('three people: each sees both of the others, and all three finish', async ({ browser }) => {
   test.slow();

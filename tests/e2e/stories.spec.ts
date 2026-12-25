@@ -53,6 +53,18 @@ test('a workout goes on a story, a friend sees it, and it comes down again', asy
   expect(await storiesFor(ben)).toHaveLength(1);
 });
 
+test('a story is over after 24 hours, also on a Today that was left open', async ({ browser }) => {
+  const [ana, ben] = await Promise.all([person(browser, 'Ana'), person(browser, 'Ben')]);
+  await befriend(ana, ben);
+  const { data: workout } = await ana.db.from('workout_logs').insert({ user_id: ana.id, workout_name: 'Legs' }).select('id').single().throwOnError();
+  await ana.db.from('workout_stories').insert({ workout_log_id: workout!.id }).throwOnError();
+  await today(ben);
+  await expect(ben.button('Ana’s story')).toBeVisible();
+  await ben.page.clock.setFixedTime(Date.now() + 25 * 3_600_000);
+  await ben.button('Ana’s story').click();
+  await expect(ben.app.getByText('This story is over')).toBeVisible();
+});
+
 test('the weekly board puts you and your friends in order, and the week before does not count', async ({ browser }) => {
   const [ana, ben] = await Promise.all([person(browser, 'Ana'), person(browser, 'Ben')]);
   await befriend(ana, ben);

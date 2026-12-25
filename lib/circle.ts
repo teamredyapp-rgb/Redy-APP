@@ -10,7 +10,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useMemo, useSyncExternalStore } from 'react';
 
-import type { LogExerciseDetail } from './database';
+import { utcOffset, type LogExerciseDetail } from './database';
 import { supabase } from './supabase';
 
 /** How long a workout stays on a story. The database keeps to it too. */
@@ -136,7 +136,7 @@ export async function refreshCircle(uid: string | null | undefined): Promise<voi
   if (state.uid !== uid) setState({ ...EMPTY, uid, seen: await readSeen(uid) });
   const [stories, board] = await Promise.all([
     supabase.rpc('friend_stories'),
-    supabase.rpc('weekly_board', { utc_offset: -new Date().getTimezoneOffset() }),
+    supabase.rpc('weekly_board', { utc_offset: utcOffset() }),
   ]);
   if (state.uid !== uid) return; // somebody else signed in meanwhile
   setState({
@@ -161,6 +161,11 @@ export function firstUnseen(person: Storyteller): number {
   const from = seenUpTo(state.seen, person.id);
   return Math.max(0, person.stories.findIndex(s => Date.parse(s.postedAt) > from));
 }
+
+/** Without what came down since the last load: a screen that stayed open still has it. */
+export const stillUp = (people: readonly Storyteller[]): Storyteller[] => people
+  .map(p => ({ ...p, stories: p.stories.filter(s => Date.now() - Date.parse(s.postedAt) < STORY_HOURS * 3_600_000) }))
+  .filter(p => p.stories.length > 0);
 
 export function useCircle(uid: string | null | undefined) {
   const all = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);

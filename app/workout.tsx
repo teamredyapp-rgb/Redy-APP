@@ -344,6 +344,8 @@ export default function WorkoutScreen() {
       if (!lsid) setSummary({ id, name: given, lifts, seconds, totalVolume, done: setsDone, total: setsTotal });
       endWorkout(draftId);
       setFinishOpen(false);
+      // Link Up: report in and claim the bonus XP. First, so closing the app here can't lose it
+      if (lsid) await finishLinkUp(lsid, uid, liveStats(exs, prHistory)).catch(() => 0);
       if (templateId) {
         const updates = lifts.map(({ ex: e }) => {
           const best = bestSet(e)!;
@@ -354,9 +356,8 @@ export default function WorkoutScreen() {
       }
       haptic('success');
 
-      // Link Up: report in, claim the bonus XP and show the group summary instead
+      // Link Up: show the group summary instead
       if (lsid) {
-        await finishLinkUp(lsid, uid, liveStats(exs, prHistory)).catch(() => 0);
         setActiveLinkUp(null);
         router.replace({ pathname: '/partner/summary', params: { id: lsid } });
       }

@@ -17,7 +17,7 @@ import type { RealtimeChannel } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import { playerCards, type PlayerCard } from './social';
 import { topWeight } from './sets';
-import type { LogExerciseDetail, WorkoutLog } from './database';
+import { utcOffset, type LogExerciseDetail, type WorkoutLog } from './database';
 import type { TemplateRef, WorkoutExercise } from './workoutContext';
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
@@ -170,25 +170,50 @@ export async function updateMyStats(sid: string, userId: string, stats: MemberSt
   if (error) throw error;
 }
 
-/** Marks you finished, tells the group, and claims your bonus XP. Save the workout first: the XP is counted from it. */
-export async function finishLinkUp(sid: string, userId: string, stats: MemberStats): Promise<number> {
+// A finish waits on this phone until it has arrived: without it nobody in the Link Up gets the bonus.
+type Finish = MemberStats & { finished_at: string };
+const finishKey = (userId: string, sid: string) => `redy_linkup_finish_${userId}_${sid}`;
+const sending = new Map<string, Promise<void>>();
+
+async function sendFinish(sid: string, userId: string, finish: Finish): Promise<void> {
   const { error } = await supabase.from('linkup_members')
-    .update({ ...stats, finished_at: new Date().toISOString() })
-    .eq('session_id', sid).eq('user_id', userId);
+    .update(finish).eq('session_id', sid).eq('user_id', userId);
   if (error) throw error;
-  postLinkUpEvent(sid, userId, 'finish', { sets: stats.sets_done, prs: stats.pr_count }).catch(() => {});
-  return claimLinkUpXP(sid);
+  await AsyncStorage.removeItem(finishKey(userId, sid)).catch(() => {});
+  postLinkUpEvent(sid, userId, 'finish', { sets: finish.sets_done, prs: finish.pr_count }).catch(() => {});
 }
 
-export async function claimLinkUpXP(sid: string): Promise<number> {
-  const { data, error } = await supabase.rpc('claim_linkup_xp', { sid });
+/** Sends a finish that never arrived, with the time it had: your workout is looked up by it. */
+function resendFinish(sid: string, userId: string): Promise<void> {
+  const key = finishKey(userId, sid);
+  const now = sending.get(key) ?? AsyncStorage.getItem(key).catch(() => null)
+    .then(raw => (raw ? sendFinish(sid, userId, JSON.parse(raw) as Finish) : undefined))
+    .finally(() => { sending.delete(key); });
+  sending.set(key, now);
+  return now;
+}
+
+/** Marks you finished, tells the group, and claims your bonus XP. Save the workout first: the XP is counted from it. */
+export async function finishLinkUp(sid: string, userId: string, stats: MemberStats): Promise<number> {
+  const finish = { ...stats, finished_at: new Date().toISOString() };
+  await AsyncStorage.setItem(finishKey(userId, sid), JSON.stringify(finish)).catch(() => {});
+  await sendFinish(sid, userId, finish);
+  return claimLinkUpXP(sid, userId);
+}
+
+export async function claimLinkUpXP(sid: string, userId: string): Promise<number> {
+  await resendFinish(sid, userId);
+  const { data, error } = await supabase.rpc('claim_linkup_xp', { sid, utc_offset: utcOffset() });
   if (error) throw error;
   return Number(data ?? 0);
 }
 
 /** Rewards that unlocked after you left (a partner finished later). Silent on failure. */
-export async function claimRecentLinkUpXP(): Promise<number> {
-  const { data, error } = await supabase.rpc('claim_recent_linkup_xp');
+export async function claimRecentLinkUpXP(userId: string): Promise<number> {
+  const prefix = finishKey(userId, '');
+  const lost = (await AsyncStorage.getAllKeys().catch(() => [])).filter(k => k.startsWith(prefix));
+  await Promise.all(lost.map(k => resendFinish(k.slice(prefix.length), userId).catch(() => {})));
+  const { data, error } = await supabase.rpc('claim_recent_linkup_xp', { utc_offset: utcOffset() });
   return error ? 0 : Number(data ?? 0);
 }
 

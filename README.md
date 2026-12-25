@@ -90,9 +90,9 @@ In the Supabase dashboard, open **SQL Editor → New query** and run these files
 8. `lib/migrations/007_daily_goal_xp.sql`: adds the function that pays a daily goal's 100 XP, once a day and only for something logged that day.
 9. `lib/migrations/008_xp_from_the_database_only.sql`: stops phones writing XP themselves. An app from before 007 can no longer save daily goal XP.
 10. `lib/migrations/009_friend_requests_accept_only.sql`: accepting a friend request can no longer change who it came from.
-11. `lib/migrations/010_link_up_xp_from_saved_workouts.sql`: pays Link Up XP from the workouts people saved, once a day.
+11. `lib/migrations/010_link_up_xp_from_saved_workouts.sql`: pays Link Up XP from the workouts people saved, for one Link Up per calendar day.
 
-Each file is safe to run more than once. If you run 003 again, run 010 after it: 003 brings the old Link Up XP rule back.
+Each file is safe to run more than once. If you run 003 again, run 004 and then 010 after it: 003 brings back the functions that do not know about blocking, and the old Link Up XP rules.
 
 ### 3. Point the app at your Supabase project
 

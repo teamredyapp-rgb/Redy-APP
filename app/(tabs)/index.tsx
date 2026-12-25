@@ -147,7 +147,7 @@ export default function TodayScreen() {
       .then(raw => { if (!cancelled) setGoalDone(raw ? JSON.parse(raw) : [false, false, false]); })
       .catch(() => {});
     // Link Up rewards that unlocked after you left (for example a partner hit a record later)
-    void claimRecentLinkUpXP().then(got => { if (got > 0) void refreshProgress(uid); });
+    void claimRecentLinkUpXP(uid).then(got => { if (got > 0) void refreshProgress(uid); });
     return () => { cancelled = true; };
   }, [uid]));
 

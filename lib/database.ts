@@ -152,6 +152,9 @@ export async function insertWorkoutLog(
   if (error) throw error;
 }
 
+/** Your clock's minutes ahead of UTC, so the database knows which day it is where you are. */
+export const utcOffset = () => -new Date().getTimezoneOffset();
+
 export type DailyGoal = 'recovery' | 'nutrition' | 'training';
 
 /**
@@ -159,9 +162,7 @@ export type DailyGoal = 'recovery' | 'nutrition' | 'training';
  * something was logged for it today. Returns the XP it paid: 0 if it already had.
  */
 export async function claimDailyGoal(goal: DailyGoal): Promise<number> {
-  const { data, error } = await supabase.rpc('claim_daily_goal', {
-    goal, utc_offset: -new Date().getTimezoneOffset(),
-  });
+  const { data, error } = await supabase.rpc('claim_daily_goal', { goal, utc_offset: utcOffset() });
   if (error) throw error;
   return Number(data ?? 0);
 }

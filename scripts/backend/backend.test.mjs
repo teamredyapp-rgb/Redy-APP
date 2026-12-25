@@ -215,7 +215,7 @@ const linkUp = async (host, ...guests) => {
   for (const guest of guests) await guest.db.rpc('join_linkup', { p_code: data.code }).throwOnError();
   return data.id;
 };
-const claimLinkUp = async ({ db }, sid) => (await db.rpc('claim_linkup_xp', { sid }).throwOnError()).data;
+const claimLinkUp = async ({ db }, sid, utc_offset = 0) => (await db.rpc('claim_linkup_xp', { sid, utc_offset }).throwOnError()).data;
 const rewardsOf = async ({ db }, sid) => Object.fromEntries((await xpOf(db))
   .filter(x => x.source.startsWith(`linkup:${sid}:`)).map(x => [x.source.split(':')[2], x.amount]));
 
@@ -273,6 +273,28 @@ Deno.test('One Link Up a day pays, and a workout counts for one Link Up', async 
       assert.deepEqual([await claimLinkUp(ana, sid), await claimLinkUp(ben, sid)], [expected, expected]);
     }
     assert.equal((await ana.db.rpc('claim_recent_linkup_xp').throwOnError()).data, 0, 'Not later either');
+  });
+  await t.step('it goes by the calendar day where you are', async () => {
+    const day = offset => new Date(Date.now() + offset * 60_000).toISOString().slice(0, 10);
+    // Somewhere on earth it is always another day than in London
+    const elsewhere = [-720, 840].find(offset => day(offset) !== day(0));
+    const [fay, gus] = [await account(), await account()];
+    const finishTogether = async () => {
+      const sid = await linkUp(fay, gus);
+      for (const person of [fay, gus]) {
+        await saveWorkout(person, bench(95));
+        await report(person, sid);
+      }
+      return sid;
+    };
+    const [first, second, third] = [await finishTogether(), await finishTogether(), await finishTogether()];
+    assert.equal(await claimLinkUp(fay, first), 150);
+    assert.equal(await claimLinkUp(fay, second), 0, 'The same day');
+    assert.equal(await claimLinkUp(fay, second, elsewhere), 150, 'Another day');
+    assert.equal(await claimLinkUp(fay, third, elsewhere), 0, 'That day is taken too');
+    // Both phones of one person, with one Link Up each
+    const both = await Promise.all([first, second, third].flatMap(sid => [claimLinkUp(gus, sid), claimLinkUp(gus, sid)]));
+    assert.equal(both.reduce((a, b) => a + b, 0), 150);
   });
   await t.step('one workout in two sessions, or one from before', async () => {
     const [dee, eli] = [await account(), await account()];

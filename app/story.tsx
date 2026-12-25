@@ -15,7 +15,7 @@ import { WorkoutStoryPage } from '@/components/story/WorkoutStory';
 import { Button } from '@/components/ui';
 import { EmptyState, LoadingState } from '@/components/ui/Screen';
 import { useAuth } from '@/lib/authContext';
-import { firstUnseen, markSeen, refreshCircle, STORY_HOURS, takeOffStory, useCircle, type Storyteller } from '@/lib/circle';
+import { firstUnseen, markSeen, refreshCircle, STORY_HOURS, stillUp, takeOffStory, useCircle, type Storyteller } from '@/lib/circle';
 
 function ago(iso: string): string {
   const min = Math.floor((Date.now() - Date.parse(iso)) / 60_000);
@@ -34,7 +34,8 @@ export default function StoryScreen() {
   const [people, setPeople] = useState<readonly Storyteller[] | null>(null);
   if (!people && !waiting) {
     const from = friends.findIndex(f => f.id === who);
-    setPeople(who === uid ? (mine ? [mine] : []) : from < 0 ? [] : friends.slice(from));
+    const up = stillUp(who === uid ? (mine ? [mine] : []) : from < 0 ? [] : friends.slice(from));
+    setPeople(up[0]?.id === who ? up : []);
   }
 
   // The end can come twice while the page is leaving; going back must not

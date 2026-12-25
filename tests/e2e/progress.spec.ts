@@ -92,6 +92,13 @@ test('the story goes forward and back, ends in the card to share, and closes', a
   await expect(ui.app.getByLabel('3', { exact: true })).toBeVisible(); // workouts
   await tap('left');
   await expect(bar).toHaveAccessibleName(`Slide 1 of ${count}`);
+  // A second tap counts from where the first one went, also before that slide is on screen
+  await tap('right');
+  await tap('right');
+  await expect(bar).toHaveAccessibleName(`Slide 3 of ${count}`);
+  await tap('left');
+  await tap('left');
+  await expect(bar).toHaveAccessibleName(`Slide 1 of ${count}`);
   for (let slide = 2; slide <= count; slide++) {
     await tap('right');
     await expect(bar).toHaveAccessibleName(`Slide ${slide} of ${count}`);

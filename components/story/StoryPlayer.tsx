@@ -99,6 +99,8 @@ export function StoryPlayer({ count, start = 0, part, label, note, closeLabel, f
   const stop = onEnd ? -1 : count - 1;
 
   const [index, setIndex] = useState(start);
+  /** The same slide, known at once: a quick tap comes before the gestures have heard of the new one. */
+  const at = useRef(start);
   const [paused, setPaused] = useState(false);
   const [held, setHeld] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -111,15 +113,18 @@ export function StoryPlayer({ count, start = 0, part, label, note, closeLabel, f
   const running = !reduceMotion && !last && !paused && !held && !dragging && focused && appActive;
 
   const go = useCallback((dir: 1 | -1) => {
-    const next = Math.min(Math.max(index + dir, 0), count - 1);
-    if (next === index) {
+    const next = Math.min(Math.max(at.current + dir, 0), count - 1);
+    if (next === at.current) {
       if (dir === 1) onEnd?.();
       return;
     }
+    at.current = next;
     progress.set(reduceMotion || next === stop ? 1 : 0);
     setIndex(next);
     haptic('select');
-  }, [index, count, stop, onEnd, progress, reduceMotion]);
+  }, [count, stop, onEnd, progress, reduceMotion]);
+  /** Not when a tap already moved on from the slide whose time is up. */
+  const timeUp = useCallback((slide: number) => { if (slide === at.current) go(1); }, [go]);
 
   useEffect(() => { onShow?.(index); }, [index, onShow]);
 
@@ -134,14 +139,15 @@ export function StoryPlayer({ count, start = 0, part, label, note, closeLabel, f
     timedIndex.current = index;
     const remaining = Math.max(0, 1 - from) * SLIDE_MS;
     progress.set(withTiming(1, { duration: remaining, easing: Easing.linear }, (finished) => {
-      if (finished) scheduleOnRN(go, 1);
+      if (finished) scheduleOnRN(timeUp, index);
     }));
     return () => cancelAnimation(progress);
-  }, [running, index, go, progress]);
+  }, [running, index, timeUp, progress]);
 
   const tap = Gesture.Tap()
     .runOnJS(true)
     .maxDistance(TAP_SLOP)
+    // eslint-disable-next-line react-hooks/refs -- `at` is read when you tap, not while drawing
     .onEnd((e, success) => {
       if (success) go(e.absoluteX < width * BACK_ZONE ? -1 : 1);
     });

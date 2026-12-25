@@ -13,24 +13,29 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { KeyboardDoneBar } from '@/components/KeyboardDoneBar';
-import { layout, radius, space, spring, useTheme } from '@/theme';
+import { layout, radius, space, spring, type, useTheme } from '@/theme';
+import { BigName } from './figures';
 import { IconButton, Txt } from './index';
 
 export const CLOSE_MS = 320;
 /** The grab bar is lighter than any line inside the sheet, so it reads as something to hold. */
 const HANDLE = '#45454D';
+/** A name this long could need a third line, so it is cut off instead. */
+const LONG_TITLE = 32;
 
 export function Sheet({
-  visible, onClose, title, titleLines = 2, sub, onBack, children, footer,
+  visible, onClose, title, titleLines = 2, sub, onBack, action, children, footer,
 }: {
   visible: boolean;
   onClose: () => void;
   title: string;
   titleLines?: number;
-  /** One line right under the title. */
+  /** A line or two right under the title. */
   sub?: string;
   /** When set, a back arrow before the title calls this, in place of the close button. */
   onBack?: () => void;
+  /** A round button before the close button. */
+  action?: ReactNode;
   children: ReactNode;
   /** Pinned under the scrolling content (usually the sheet's main button). */
   footer?: ReactNode;
@@ -96,10 +101,15 @@ export function Sheet({
                 <View style={[styles.handle, { backgroundColor: HANDLE }]} />
                 <View style={[styles.header, !!sub && { paddingBottom: 0 }]}>
                   {onBack && <IconButton icon="chevron-back" label="Go back" onPress={onBack} />}
-                  <Txt variant="sheet" numberOfLines={titleLines} style={styles.title} accessibilityRole="header">{title}</Txt>
+                  <View style={styles.title}>
+                    {title.length > LONG_TITLE || titleLines === 1
+                      ? <Txt variant="sheet" numberOfLines={titleLines} accessibilityRole="header">{title}</Txt>
+                      : <BigName size={type.sheet.fontSize}>{title}</BigName>}
+                  </View>
+                  {!!action && <View style={styles.action}>{action}</View>}
                   {!onBack && <IconButton icon="close" label="Close" onPress={onClose} />}
                 </View>
-                {!!sub && <Txt tone="muted" numberOfLines={1} style={styles.sub}>{sub}</Txt>}
+                {!!sub && <Txt tone="muted" numberOfLines={2} style={styles.sub}>{sub}</Txt>}
               </View>
             </GestureDetector>
             <ScrollView
@@ -129,6 +139,7 @@ const styles = StyleSheet.create({
   handle: { width: 40, height: 5, borderRadius: 3, alignSelf: 'center', marginTop: 10, marginBottom: 10 },
   header: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44, paddingBottom: space.sm },
   title: { flex: 1 },
+  action: { marginRight: space.sm - space.md },
   sub: { fontSize: 16, lineHeight: 20, marginTop: 4, marginBottom: 8 },
   // As wide as the sheet, so a ruler can reach its edges
   list: { marginHorizontal: -layout.screenPad },

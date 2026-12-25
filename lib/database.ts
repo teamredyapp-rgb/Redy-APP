@@ -493,14 +493,15 @@ export async function fetchWeightLogsSince(userId: string, days: number): Promis
   return (data ?? []).map(r => ({ ...r, user_id: userId, weight_lbs: Number(r.weight_lbs) }));
 }
 
+/** Oldest first. Read newest first, so the server's row limit only ever drops the oldest. */
 export async function fetchFoodLogsSince(userId: string, days: number): Promise<FoodLog[]> {
   const { data, error } = await supabase
-    .from('food_logs').select('calories, protein, carbs, fat, meal_type, logged_at')
+    .from('food_logs').select('food_name, calories, protein, carbs, fat, meal_type, logged_at')
     .eq('user_id', userId).gte('logged_at', sinceIso(days))
-    .order('logged_at', { ascending: true });
+    .order('logged_at', { ascending: false });
   if (error) throw error;
-  return (data ?? []).map(r => ({
-    ...r, user_id: userId, food_name: '',
+  return (data ?? []).reverse().map(r => ({
+    ...r, user_id: userId,
     protein: Number(r.protein), carbs: Number(r.carbs), fat: Number(r.fat),
   })) as FoodLog[];
 }

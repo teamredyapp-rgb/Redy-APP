@@ -1,30 +1,25 @@
 /**
- * One food before it is logged: portion (minus / number / plus and a unit),
- * the nutrition for that portion, the meal, and "Add to <meal>" in the footer.
- * Photo results are labelled as an AI estimate to check here first.
+ * One food before it is logged: how much of it, what that comes to, and which meal it
+ * goes to. A food read from a photo says so, so it gets checked here first.
  */
 
-import { Icon } from '@/components/ui/Icon';
 import { useState } from 'react';
-import { TextInput, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import { TextInput, useWindowDimensions, View } from 'react-native';
 
 import { DONE_BAR_ID } from '@/components/KeyboardDoneBar';
-import { Button, IconButton, PressableScale, SectionLabel, Txt } from '@/components/ui';
-import { Chip, ChipWrap } from '@/components/ui/forms';
+import { Button, Icon, IconButton, PressableScale, Txt, type IconName } from '@/components/ui';
+import { Big, Three } from '@/components/ui/figures';
 import { Segmented } from '@/components/ui/Segmented';
 import { Sheet } from '@/components/ui/Sheet';
-import { font, makeStyles, minHit, radius, space, useTheme } from '@/theme';
-import { FoodThumb } from './FoodRows';
+import { fitNumber } from '@/lib/bigNumber';
+import { font, layout, makeStyles, space, useTheme } from '@/theme';
+import { macroList, Split } from './Macros';
 import {
-  FOOD_UNITS,
-  MEAL_ORDER,
   ONE_SERVING,
   UNIT_DEFAULT,
-  UNIT_LABEL,
   UNIT_STEP,
   macrosFor,
-  portionGrams,
+  unitWord,
   type FoodResult,
   type FoodUnit,
   type MealType,
@@ -35,15 +30,33 @@ const CONFIDENCE: Record<'high' | 'medium' | 'low', string> = {
   high: 'fairly sure', medium: 'not fully sure', low: 'unsure',
 };
 
+const MEALS: readonly MealType[] = ['Breakfast', 'Lunch', 'Dinner', 'Snack'];
+const UNITS = ['oz', 'g', 'serving', 'more'] as const;
+const MORE_UNITS = ['cup', 'tbsp', 'tsp', 'ml'] as const;
+const UNIT_NAMES = { oz: 'Ounces', g: 'Grams', serving: 'Servings', more: 'More' };
+const MORE_NAMES = { cup: 'Cups', tbsp: 'Tbsp', tsp: 'Tsp', ml: 'ml' };
+
+const NUMBER = 124;
+const STEP = 56;
+
 function StepButton({ icon, label, onPress, disabled }: {
   icon: 'add' | 'remove'; label: string; onPress: () => void; disabled?: boolean;
 }) {
   const { c } = useTheme();
   const s = useStyles();
   return (
-    <PressableScale onPress={onPress} disabled={disabled} accessibilityLabel={label} style={[s.step, disabled && s.stepOff]}>
-      <Icon name={icon} size={22} color={c.text} />
+    <PressableScale onPress={onPress} disabled={disabled} haptic="select" accessibilityLabel={label} style={[s.step, disabled && { opacity: 0.4 }]}>
+      <Icon name={icon} size={24} color={c.text} />
     </PressableScale>
+  );
+}
+
+function Note({ icon, color, children }: { icon: IconName; color: string; children: string }) {
+  return (
+    <View style={{ flexDirection: 'row', gap: space.sm, marginBottom: space.sm }}>
+      <Icon name={icon} size={20} color={color} />
+      <Txt variant="sub" tone="soft" style={{ flex: 1 }}>{children}</Txt>
+    </View>
   );
 }
 
@@ -63,8 +76,10 @@ export function FoodDetailSheet({
 }) {
   const s = useStyles();
   const { c } = useTheme();
+  const { width } = useWindowDimensions();
   const [portion, setPortion] = useState<Portion>(ONE_SERVING);
   const [amountText, setAmountText] = useState('1');
+  const [typing, setTyping] = useState(false);
   const [meal, setMeal] = useState<MealType>(initialMeal);
 
   // Start from the food's last portion (or one serving) each time the sheet opens
@@ -81,9 +96,10 @@ export function FoodDetailSheet({
   if (!food) return null;
 
   const m = macrosFor(food, portion);
-  const grams = Math.round(portionGrams(food, portion));
   const step = UNIT_STEP[portion.unit];
-  const canLower = portion.amount > step;
+  const word = unitWord(portion);
+  const more = MORE_UNITS.find(u => u === portion.unit);
+  const size = fitNumber(amountText, width - layout.screenPad * 2 - STEP * 2 - 24 - word.length * 10.5, NUMBER);
 
   const setAmount = (n: number) => {
     const next = Math.round(n * 1000) / 1000;
@@ -95,147 +111,114 @@ export function FoodDetailSheet({
     const n = parseFloat(t.replace(',', '.'));
     if (!isNaN(n) && n > 0) setPortion(p => ({ ...p, amount: n }));
   };
-  const pickUnit = (u: FoodUnit) => {
-    if (u === portion.unit) return;
-    setPortion({ unit: u, amount: UNIT_DEFAULT[u] });
-    setAmountText(String(UNIT_DEFAULT[u]));
+  const pickUnit = (unit: FoodUnit) => {
+    if (unit === portion.unit) return;
+    setPortion({ unit, amount: UNIT_DEFAULT[unit] });
+    setAmountText(String(UNIT_DEFAULT[unit]));
   };
 
   const footer = (
-    <View style={s.footer}>
-      {guest && (
-        <Txt variant="sub" tone="muted" style={s.center}>
-          Saving needs a free account. This food stays here while you sign up.
-        </Txt>
-      )}
+    <>
+      {guest && <Txt variant="sub" tone="muted" style={s.hint}>Saving needs a free account. This food stays here while you sign up.</Txt>}
+      {!!dayNote && <Txt variant="sub" tone="muted" style={s.hint}>{dayNote}</Txt>}
       <Button
-        label={`Add to ${meal.toLowerCase()} · ${m.kcal} cal`}
+        label={`Add ${m.kcal.toLocaleString()} cal`}
         accessibilityLabel={`Add ${food.name} to ${meal.toLowerCase()}, ${m.kcal} calories`}
-        icon="add"
         haptic={guest ? 'light' : 'success'}
         onPress={() => onAdd(food, portion, meal)}
       />
-    </View>
+    </>
   );
 
   return (
-    <Sheet visible={visible} onClose={onClose} title="Add food" footer={footer}>
-      <View style={s.head}>
-        <FoodThumb uri={food.imageUrl} />
-        <View style={s.flex}>
-          <Txt variant="bodyStrong" numberOfLines={2}>{food.name}</Txt>
-          {!!food.brand && <Txt variant="sub" tone="muted" numberOfLines={1}>{food.brand}</Txt>}
-        </View>
+    <Sheet
+      visible={visible}
+      onClose={onClose}
+      title={food.name}
+      sub={`${food.brand ? `${food.brand}. ` : ''}${food.serving} is ${food.kcalPerServing.toLocaleString()} cal.`}
+      footer={footer}
+      action={(
         <IconButton
-          icon={isFavorite ? 'star' : 'star-outline'}
-          tone={isFavorite ? 'accent' : 'muted'}
+          icon={isFavorite ? 'heart' : 'heart-outline'}
+          tone={isFavorite ? 'danger' : 'text'}
           label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
           haptic="select"
           onPress={() => onToggleFavorite(food)}
         />
-      </View>
-
+      )}
+    >
       {food.ai && (
-        <View style={s.note} accessibilityLiveRegion="polite">
-          <Icon name="sparkles-outline" size={20} color={c.warn} />
-          <Txt variant="sub" style={s.flex}>
-            AI estimate from your photo ({CONFIDENCE[food.ai.confidence]}). Check the name, portion and numbers before adding.
-          </Txt>
-        </View>
-      )}
-      {!!dayNote && (
-        <View style={s.note}>
-          <Icon name="calendar-outline" size={20} color={c.textMuted} />
-          <Txt variant="sub" style={s.flex}>{dayNote}</Txt>
-        </View>
+        <Note icon="camera-outline" color={c.warn}>
+          {`An AI estimate from your photo, ${CONFIDENCE[food.ai.confidence]}. Check the name, the portion and the numbers.`}
+        </Note>
       )}
 
-      {/* ── Portion ─────────────────────────────────────────────────────────── */}
-      <SectionLabel style={s.label}>Portion</SectionLabel>
-      <View style={s.portion}>
-        <StepButton icon="remove" label="Less" disabled={!canLower} onPress={() => setAmount(Math.max(step, portion.amount - step))} />
-        <View style={s.amountWrap}>
-          <View style={s.amountRow}>
-            <TextInput
-              value={amountText}
-              onChangeText={onType}
-              keyboardType="decimal-pad"
-              inputAccessoryViewID={DONE_BAR_ID}
-              selectTextOnFocus
-              selectionColor={c.accentFg}
-              accessibilityLabel={`Amount in ${UNIT_LABEL[portion.unit].toLowerCase()}`}
-              maxFontSizeMultiplier={1.3}
-              style={s.amount}
-            />
-            <Txt variant="sub" tone="muted">{portion.unit === 'serving' ? (portion.amount === 1 ? 'serving' : 'servings') : portion.unit}</Txt>
+      <View style={s.amount}>
+        <StepButton icon="remove" label="Less" disabled={portion.amount <= step} onPress={() => setAmount(Math.max(step, portion.amount - step))} />
+        <View style={s.middle}>
+          <View style={s.number}>
+            <Big size={size} black line={0.8} maxFontSizeMultiplier={1}>{amountText || ' '}</Big>
+            {typing && <View style={{ width: 3, height: size * 0.72, marginLeft: 4, marginBottom: size * 0.04, backgroundColor: c.accent, alignSelf: 'flex-end' }} />}
+            <Txt tone="soft" maxFontSizeMultiplier={1} style={s.unit}>{word}</Txt>
           </View>
-          <Txt variant="caption" tone="muted" numberOfLines={1}>
-            {portion.unit === 'serving' ? `1 serving = ${food.serving} · ` : ''}{grams} g total
-          </Txt>
+          {/* The field itself is see-through, and its letters too small to see selected: a phone
+              cuts the top off letters this big in a text field */}
+          <TextInput
+            value={amountText}
+            onChangeText={onType}
+            onFocus={() => setTyping(true)}
+            onBlur={() => { setTyping(false); setAmountText(String(portion.amount)); }}
+            keyboardType="decimal-pad"
+            inputAccessoryViewID={DONE_BAR_ID}
+            selectTextOnFocus
+            caretHidden
+            selectionColor="transparent"
+            maxLength={6}
+            accessibilityLabel={`Amount in ${word}`}
+            style={s.input}
+          />
         </View>
         <StepButton icon="add" label="More" onPress={() => setAmount(portion.amount + step)} />
       </View>
-      <View style={s.units}>
-        <ChipWrap>
-          {FOOD_UNITS.map(u => (
-            <Chip key={u} label={UNIT_LABEL[u]} selected={portion.unit === u} onPress={() => pickUnit(u)} />
-          ))}
-        </ChipWrap>
+
+      <Segmented
+        options={UNITS}
+        labels={UNIT_NAMES}
+        value={more ? 'more' : portion.unit as (typeof UNITS)[number]}
+        onChange={u => pickUnit(u === 'more' ? 'cup' : u)}
+        label="Unit"
+      />
+      {more && (
+        <View style={{ marginTop: space.sm }}>
+          <Segmented options={MORE_UNITS} labels={MORE_NAMES} value={more} onChange={pickUnit} label="More units" />
+        </View>
+      )}
+
+      <View style={s.macros}>
+        <Three items={macroList(c).map(x => ({ value: m[x.key], unit: 'g', label: x.label, color: x.color }))} />
+        <View style={{ marginTop: 14 }}><Split of={m} height={9} /></View>
       </View>
 
-      {/* ── Nutrition for this portion ──────────────────────────────────────── */}
-      <SectionLabel style={s.label}>Nutrition</SectionLabel>
-      <Animated.View entering={FadeIn} style={s.nutrition} accessible accessibilityLabel={`${m.kcal} calories, protein ${m.protein} grams, carbs ${m.carbs} grams, fat ${m.fat} grams`}>
-        <View style={s.nutriCell}>
-          <Txt variant="numLg">{m.kcal}</Txt>
-          <Txt variant="caption" tone="muted">cal</Txt>
-        </View>
-        {([['Protein', m.protein], ['Carbs', m.carbs], ['Fat', m.fat]] as const).map(([label, v]) => (
-          <View key={label} style={s.nutriCell}>
-            <Txt variant="num">{v}<Txt variant="caption" tone="muted"> g</Txt></Txt>
-            <Txt variant="caption" tone="muted">{label}</Txt>
-          </View>
-        ))}
-      </Animated.View>
-
-      {/* ── Meal ────────────────────────────────────────────────────────────── */}
-      <SectionLabel style={s.label}>Meal</SectionLabel>
-      <Segmented
-        options={MEAL_ORDER}
-        value={meal}
-        onChange={setMeal}
-        label="Meal"
-      />
+      <Txt variant="label" style={s.label}>Meal</Txt>
+      <Segmented options={MEALS} value={meal} onChange={setMeal} label="Meal" />
     </Sheet>
   );
 }
 
 const useStyles = makeStyles(c => ({
-  flex: { flex: 1 },
-  center: { textAlign: 'center' },
-  head: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingBottom: space.sm },
-  note: {
-    flexDirection: 'row', alignItems: 'flex-start', gap: space.sm,
-    padding: space.md, marginTop: space.sm, borderRadius: radius.md, backgroundColor: c.panelHi,
-  },
-  label: { marginTop: space.xl, marginBottom: space.sm },
-  portion: {
-    flexDirection: 'row', alignItems: 'center', gap: space.sm,
-    padding: space.xs, borderRadius: radius.md, backgroundColor: c.panelHi,
-  },
+  hint: { textAlign: 'center', paddingHorizontal: 12, paddingBottom: 10 },
+  amount: { flexDirection: 'row', alignItems: 'center', marginTop: 14, marginBottom: 16 },
   step: {
-    width: minHit + 4, height: minHit + 4, borderRadius: radius.sm,
-    alignItems: 'center', justifyContent: 'center', backgroundColor: c.panel,
+    width: STEP, height: STEP, borderRadius: STEP / 2, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: c.panelHi, borderWidth: 1.5, borderColor: c.border, boxShadow: 'inset 0px 1.5px 0px rgba(255,255,255,0.14)',
   },
-  stepOff: { opacity: 0.4 },
-  amountWrap: { flex: 1, alignItems: 'center' },
-  amountRow: { flexDirection: 'row', alignItems: 'baseline', gap: space.xs },
-  amount: {
-    fontFamily: font.display, fontSize: 34, color: c.text,
-    minWidth: 64, minHeight: 48, textAlign: 'center', padding: 0,
+  middle: { flex: 1, minHeight: NUMBER * 0.8, alignItems: 'center', justifyContent: 'center' },
+  number: { flexDirection: 'row', alignItems: 'baseline' },
+  unit: { fontFamily: font.bold, fontSize: 20, lineHeight: 24, marginLeft: 6 },
+  input: {
+    position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, textAlign: 'center', fontSize: 1,
+    color: 'transparent', backgroundColor: 'transparent', outlineStyle: 'solid', outlineWidth: 0,
   },
-  units: { marginTop: space.md },
-  nutrition: { flexDirection: 'row', alignItems: 'flex-end', gap: space.md },
-  nutriCell: { flex: 1, gap: 2 },
-  footer: { gap: space.sm },
+  macros: { marginTop: 20, paddingTop: 16, borderTopWidth: 1, borderTopColor: c.meterOff },
+  label: { marginTop: 20, marginBottom: 7 },
 }));

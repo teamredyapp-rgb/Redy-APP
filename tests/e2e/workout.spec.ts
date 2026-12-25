@@ -7,7 +7,7 @@ const doneTitle = (app: Awaited<ReturnType<typeof openPhone>>['app'], name = 'Ra
 test.afterEach(({ context }) => context.unrouteAll({ behavior: 'ignoreErrors' }));
 
 test('edit a set, leave, resume, finish once and undo or commit history deletion', async ({ page }) => {
-  const { app, button, type, log, resume, reload } = await openPhone(page);
+  const { app, heading, button, type, log, resume, reload } = await openPhone(page);
   await log();
   await button('Set 1 done, 95 pounds for 8 reps').click();
   await button('Change weight or reps').click();
@@ -21,7 +21,7 @@ test('edit a set, leave, resume, finish once and undo or commit history deletion
   await expect(button('1 set of 3 done. All 1 lift')).toBeVisible();
 
   await button('Leave workout').click();
-  const title = app.getByText('Leave the workout running?');
+  const title = heading('Leave the workout running?');
   await expect(title).toBeVisible();
   await expect.poll(() => title.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await button('Stay').click();
@@ -107,13 +107,13 @@ test('Back and Forward during Undo keep a deleted set out of totals', async ({ p
 });
 
 test('a competing start offers cancel, resume and explicit discard', async ({ page }) => {
-  const { app, button, log, resume } = await openPhone(page);
+  const { app, heading, button, log, resume } = await openPhone(page);
   await log();
   await page.evaluate(() => history.back());
   await expect(resume).toBeVisible();
   const replace = button('Start empty workout');
   await replace.click();
-  await expect(app.getByText('Workout in progress', { exact: true })).toBeVisible();
+  await expect(heading('Workout in progress')).toBeVisible();
   await button('Cancel').click();
   await replace.click();
   await button('Resume Current').click();
@@ -125,7 +125,7 @@ test('a competing start offers cancel, resume and explicit discard', async ({ pa
 });
 
 test('a workout with nothing in it just ends, and one with no set done asks first', async ({ page }) => {
-  const { app, button, start, addLift, resume } = await openPhone(page);
+  const { app, heading, button, start, addLift, resume } = await openPhone(page);
   await start.click();
   await button('End workout').click();
   await expect(app.getByText(/^Finish your first workout/)).toBeVisible();
@@ -134,7 +134,7 @@ test('a workout with nothing in it just ends, and one with no set done asks firs
   await start.click();
   await addLift('Bench Press');
   await button('Finish and save workout').click();
-  await expect(app.getByText('End it here?')).toBeVisible();
+  await expect(heading('End it here?')).toBeVisible();
   await button('Keep going').click();
   await expect(button('Log set 1')).toBeVisible();
   await button('Finish and save workout').click();
@@ -200,12 +200,12 @@ test('a saved summary never resumes as a draft after reload', async ({ page }) =
 });
 
 test('retry after a lost save response produces one session', async ({ page }) => {
-  const { app, button, log, net, reload } = await openPhone(page);
+  const { app, heading, button, log, net, reload } = await openPhone(page);
   await log();
   net.loseNextReply = true;
   await button('Finish and save workout').click();
   await button('Save and finish').click();
-  await expect(app.getByText("Couldn't save it")).toBeVisible();
+  await expect(heading("Couldn't save it")).toBeVisible();
   expect(net.loseNextReply).toBe(false);
   await button('Try again').click();
   await expect(doneTitle(app)).toBeVisible();
@@ -316,7 +316,7 @@ test('a finished workout can be saved to My workouts and started again', async (
 });
 
 test('with no signal a set survives a reload, the save fails, and Try again online saves once', async ({ page }) => {
-  const { app, button, type, log, net, db, id, ready, reload, resume } = await openPhone(page);
+  const { app, heading, button, type, log, net, db, id, ready, reload, resume } = await openPhone(page);
   const saved = async () => (await db.from('workout_logs').select('total_volume, sets_detail').eq('user_id', id)
     .throwOnError()).data ?? [];
   await log();
@@ -334,7 +334,7 @@ test('with no signal a set survives a reload, the save fails, and Try again onli
 
   await button('Finish and save workout').click();
   await button('Save and finish').click();
-  await expect(app.getByText("Couldn't save it")).toBeVisible();
+  await expect(heading("Couldn't save it")).toBeVisible();
   expect(await saved()).toHaveLength(0);
 
   net.offline = false;

@@ -194,7 +194,7 @@ test('three people: one leaves mid-session and the other two carry on and finish
   await cam.button('Leave').click();
   await cam.button('Open session').click();
   await cam.button('Leave Link Up').click();
-  await expect(cam.app.getByText('Leave this Link Up?')).toBeVisible();
+  await expect(cam.heading('Leave this Link Up?')).toBeVisible();
   await cam.button('Leave').click();
   await expect(cam.button('Start a Link Up')).toBeVisible();
   await expect.poll(async () => sorted((await rows(ana, code)).members), live)

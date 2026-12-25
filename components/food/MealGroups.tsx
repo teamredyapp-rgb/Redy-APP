@@ -1,83 +1,50 @@
 /**
- * The day's log by meal (Breakfast, Lunch, Snack, Dinner). Every meal can add
- * a food (search opens with that meal chosen) or copy the meal from another day.
+ * The day's food by meal. The plus on a meal opens search with that meal chosen; a meal
+ * with nothing in it can be copied from another day.
  */
 
-import { Icon } from '@/components/ui/Icon';
 import { View } from 'react-native';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 
-import { Panel, PressableScale, Txt, type IconName } from '@/components/ui';
-import { makeStyles, minHit, space, spring, useTheme } from '@/theme';
-import { MEAL_ICON, MEAL_ORDER, macroLine, type LoggedFood, type MealType } from './types';
+import { IconButton, Txt } from '@/components/ui';
+import { Big, Row, RowIcon } from '@/components/ui/figures';
+import { layout, spring } from '@/theme';
+import { Cal } from './FoodRows';
+import { MacroLetters, Split } from './Macros';
+import { MEAL_ORDER, totalsOf, type LoggedFood, type MealType } from './types';
 
 const listLayout = LinearTransition.springify().duration(spring.smooth.duration).dampingRatio(1);
 
-function EntryRow({ entry, onEdit, divider }: { entry: LoggedFood; onEdit: (e: LoggedFood) => void; divider: boolean }) {
-  const { c } = useTheme();
-  const s = useStyles();
+function EntryRow({ entry, first, onEdit }: { entry: LoggedFood; first: boolean; onEdit: (e: LoggedFood) => void }) {
   const saving = !entry.dbId;
   return (
-    <PressableScale
-      onPress={() => onEdit(entry)}
+    <Row
+      first={first}
+      minHeight={58}
+      title={entry.name}
+      sub={saving ? 'Saving…' : <MacroLetters of={entry} />}
+      right={<Cal value={entry.kcal} />}
+      whole
       disabled={saving}
+      onPress={() => onEdit(entry)}
       accessibilityLabel={`${entry.name}, ${entry.kcal} calories${saving ? ', saving' : ''}`}
-      accessibilityHint={saving ? undefined : 'Edit or delete this entry'}
-      style={[s.entry, divider && s.divider]}
-    >
-      <View style={s.flex}>
-        <Txt variant="bodyStrong" numberOfLines={1}>{entry.name}</Txt>
-        <Txt variant="sub" tone="muted" numberOfLines={1}>
-          {saving ? 'Saving…' : [entry.time, macroLine(entry)].filter(Boolean).join(' · ')}
-        </Txt>
-      </View>
-      <View style={s.kcal}>
-        <Txt variant="num">{entry.kcal}</Txt>
-        <Txt variant="caption" tone="muted">cal</Txt>
-      </View>
-      <Icon name="chevron-forward" size={18} color={c.textMuted} />
-    </PressableScale>
+      accessibilityHint={saving ? undefined : 'Change or delete it'}
+    />
   );
 }
 
-function TextAction({ icon, label, a11y, onPress }: { icon: IconName; label: string; a11y: string; onPress: () => void }) {
-  const { c } = useTheme();
-  const s = useStyles();
+/** Takes a meal over from another day. */
+export function CopyRow({ meal, onCopy }: { meal: MealType; onCopy: (m: MealType) => void }) {
   return (
-    <PressableScale onPress={onPress} haptic="select" accessibilityLabel={a11y} style={s.action}>
-      <Icon name={icon} size={20} color={c.accentFg} />
-      <Txt variant="subStrong">{label}</Txt>
-    </PressableScale>
-  );
-}
-
-function MealGroup({ meal, entries, onEdit, onAdd, onCopy }: {
-  meal: MealType; entries: LoggedFood[];
-  onEdit: (e: LoggedFood) => void; onAdd: (m: MealType) => void; onCopy: (m: MealType) => void;
-}) {
-  const { c } = useTheme();
-  const s = useStyles();
-  const kcal = entries.reduce((a, e) => a + e.kcal, 0);
-  const name = meal.toLowerCase();
-  return (
-    <Animated.View layout={listLayout}>
-      <Panel style={s.panel}>
-        <View style={s.head} accessible accessibilityRole="header" accessibilityLabel={`${meal}, ${entries.length ? `${kcal} calories` : 'nothing logged'}`}>
-          <Icon name={MEAL_ICON[meal]} size={22} color={c.accentFg} />
-          <Txt variant="bodyStrong" style={s.flex}>{meal}</Txt>
-          <Txt variant="numSm" tone="muted">{entries.length ? `${kcal.toLocaleString()} cal` : '—'}</Txt>
-        </View>
-        {entries.map((e, i) => (
-          <Animated.View key={e.key} entering={FadeIn} exiting={FadeOut} layout={listLayout}>
-            <EntryRow entry={e} onEdit={onEdit} divider={i < entries.length - 1} />
-          </Animated.View>
-        ))}
-        <View style={[s.actions, entries.length > 0 && s.actionsTop]}>
-          <TextAction icon="add" label="Add food" a11y={`Add food to ${name}`} onPress={() => onAdd(meal)} />
-          <TextAction icon="copy-outline" label="Copy from a day" a11y={`Copy ${name} from another day`} onPress={() => onCopy(meal)} />
-        </View>
-      </Panel>
-    </Animated.View>
+    <Row
+      first
+      lead={<RowIcon name="copy-outline" />}
+      title="Copy from another day"
+      onPress={() => onCopy(meal)}
+      chevron
+      minHeight={layout.buttonMd}
+      accessibilityLabel={`Copy ${meal.toLowerCase()} from another day`}
+    />
   );
 }
 
@@ -87,34 +54,38 @@ export function MealGroups({ entries, onEdit, onAdd, onCopy }: {
   onAdd: (m: MealType) => void;
   onCopy: (m: MealType) => void;
 }) {
-  const s = useStyles();
   return (
-    <View style={s.list}>
-      {MEAL_ORDER.map(meal => (
-        <MealGroup
-          key={meal}
-          meal={meal}
-          entries={entries.filter(e => e.meal === meal)}
-          onEdit={onEdit}
-          onAdd={onAdd}
-          onCopy={onCopy}
-        />
-      ))}
+    <View style={{ marginTop: 22 }}>
+      {MEAL_ORDER.map(meal => {
+        const foods = entries.filter(e => e.meal === meal);
+        const total = totalsOf(foods);
+        return (
+          <Animated.View key={meal} layout={listLayout} style={{ paddingBottom: 14 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingTop: 4, paddingBottom: 6 }}>
+              <View
+                accessible
+                accessibilityRole="header"
+                accessibilityLabel={`${meal}, ${foods.length ? `${total.kcal} calories` : 'nothing logged'}`}
+                style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8, flexShrink: 1 }}
+              >
+                <Big size={30}>{meal}</Big>
+                {foods.length > 0 && <Txt variant="numSm" tone="muted">{total.kcal.toLocaleString()} cal</Txt>}
+              </View>
+              <IconButton icon="add" label={`Add food to ${meal.toLowerCase()}`} haptic="select" onPress={() => onAdd(meal)} />
+            </View>
+            {foods.length > 0 ? (
+              <>
+                <View style={{ marginBottom: 7 }}><Split of={total} height={7} /></View>
+                {foods.map((e, i) => (
+                  <Animated.View key={e.key} entering={FadeIn} exiting={FadeOut} layout={listLayout}>
+                    <EntryRow entry={e} first={i === 0} onEdit={onEdit} />
+                  </Animated.View>
+                ))}
+              </>
+            ) : <CopyRow meal={meal} onCopy={onCopy} />}
+          </Animated.View>
+        );
+      })}
     </View>
   );
 }
-
-const useStyles = makeStyles(c => ({
-  list: { gap: space.md },
-  panel: { paddingVertical: space.sm },
-  flex: { flex: 1 },
-  head: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: minHit },
-  entry: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 56, paddingVertical: space.sm },
-  divider: { borderBottomWidth: 1, borderBottomColor: c.line },
-  kcal: { alignItems: 'flex-end' },
-  actions: { flexDirection: 'row', gap: space.sm },
-  actionsTop: { borderTopWidth: 1, borderTopColor: c.line },
-  action: {
-    flex: 1, minHeight: minHit, flexDirection: 'row', alignItems: 'center', gap: space.sm,
-  },
-}));

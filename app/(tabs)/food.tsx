@@ -5,22 +5,23 @@
  * year can be opened, filled in or copied from.
  */
 
-import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Keyboard, ScrollView, TextInput, View } from 'react-native';
-import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useFocusEffect, useNavigation } from 'expo-router';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { BackHandler, Keyboard, ScrollView, View } from 'react-native';
 
-import { AddAgain } from '@/components/food/AddAgain';
 import { CameraModal, type CameraMode } from '@/components/food/CameraModal';
-import { DayPickerSheet, DayStrip, type PickerNotice } from '@/components/food/Days';
+import { DayPickerSheet, DayStrip, STRIP_DAYS, type PickerNotice } from '@/components/food/Days';
 import { DaySummary } from '@/components/food/DaySummary';
 import { EditEntrySheet } from '@/components/food/EditEntrySheet';
 import { FoodDetailSheet } from '@/components/food/FoodDetailSheet';
-import { LogTools } from '@/components/food/LogTools';
+import { AgainRow } from '@/components/food/FoodRows';
+import { MacroKey } from '@/components/food/Macros';
 import { MealGroups } from '@/components/food/MealGroups';
-import { SearchBar } from '@/components/food/SearchBar';
-import { SearchPanel } from '@/components/food/SearchPanel';
+import { PhotoConsentSheet } from '@/components/food/PhotoConsentSheet';
+import { SearchPage } from '@/components/food/SearchPage';
 import {
+  AI_CONSENT_KEY,
   keepGuestPick,
   loadFavorites,
   loadRecents,
@@ -30,8 +31,10 @@ import {
   takeGuestPick,
 } from '@/components/food/storage';
 import {
+  addDays,
   dateKey,
   dayLabel,
+  eatenText,
   longDate,
   loggedAtFor,
   macrosFor,
@@ -48,25 +51,25 @@ import {
   type MealType,
   type Portion,
 } from '@/components/food/types';
-import { useFoodSearch } from '@/components/food/useFoodSearch';
 import { SaveToast, type ToastStatus } from '@/components/SaveToast';
-import { IconButton, Panel } from '@/components/ui';
+import { Icon, IconButton, PressableScale, Txt } from '@/components/ui';
+import { SectionTitle } from '@/components/ui/figures';
 import { EmptyState, ErrorState, LoadingState, Screen, TabHeader } from '@/components/ui/Screen';
 import { useUndoToast } from '@/components/ui/UndoToast';
 import { requireAccount } from '@/lib/accountGate';
 import { useAuth } from '@/lib/authContext';
 import { deleteFoodLog, fetchFoodLogsForDate, insertFoodLog, updateFoodLog, type FoodLog } from '@/lib/database';
 import { DEFAULT_TARGETS } from '@/lib/nutritionTargets';
-import { refreshProgress, useProgress } from '@/lib/progressData';
+import { dayKey, refreshProgress, useProgress } from '@/lib/progressData';
 import { onUIEvent } from '@/lib/uiEvents';
-import { haptic, layout, makeStyles, space, spring } from '@/theme';
+import { haptic, layout, makeStyles, radius, space, useTheme } from '@/theme';
 
 /** Time for a sheet or the camera to slide away before the next one opens. */
 const SWAP_MS = 380;
 const TOAST_MS = 2400;
-
-const swapIn = FadeIn.springify().duration(spring.smooth.duration).dampingRatio(1);
-const swapOut = FadeOut.duration(120);
+/** "Eat it again" on the page itself: this many favorites first, then what you had lately. The rest is in search. */
+const AGAIN_FAVORITES = 3;
+const AGAIN_ROWS = 4;
 
 interface DayData {
   key: string;
@@ -78,6 +81,7 @@ type DayStatus = 'guest' | 'loading' | 'error' | 'ready';
 
 export default function FoodScreen() {
   const s = useStyles();
+  const { c } = useTheme();
   const { userId } = useAuth();
   const uid = userId ?? '';
   const showUndo = useUndoToast();
@@ -85,7 +89,13 @@ export default function FoodScreen() {
   // Personal targets (defaults until the profile has enough to calculate them)
   const { data: progress } = useProgress();
   const targets = progress?.targets ?? DEFAULT_TARGETS;
-  useFocusEffect(useCallback(() => { void refreshProgress(userId); }, [userId]));
+  /** What the days changed on this visit came to, until the history is read again. */
+  const [changed, setChanged] = useState<Record<string, number>>({});
+  useFocusEffect(useCallback(() => {
+    let live = true;
+    void refreshProgress(userId).then(() => { if (live) setChanged({}); });
+    return () => { live = false; };
+  }, [userId]));
 
   // ── Which day ──────────────────────────────────────────────────────────────
   const [today, setToday] = useState(() => startOfDay(new Date()));
@@ -122,6 +132,31 @@ export default function FoodScreen() {
   const dayStatus: DayStatus = !uid ? 'guest' : !day || day.key !== key ? 'loading' : day.status;
   const entries = useMemo(() => (dayStatus === 'ready' && day ? day.entries : []), [dayStatus, day]);
   const totals = totalsOf(entries);
+  const loaded = dayStatus === 'ready';
+
+  // How close each day came to its target, and when you last had each food
+  const history = useMemo(() => {
+    const kcal = new Map<string, number>();
+    const last = new Map<string, string>();
+    for (const f of progress?.foods ?? []) {
+      if (!f.logged_at) continue;
+      const d = dayKey(f.logged_at);
+      kcal.set(d, (kcal.get(d) ?? 0) + f.calories);
+      const name = f.food_name.toLowerCase();
+      if (f.logged_at > (last.get(name) ?? '')) last.set(name, f.logged_at);
+    }
+    return { kcal, last };
+  }, [progress?.foods]);
+  const share = (d: Date) => {
+    if (!uid) return null;
+    const k = dayKey(d);
+    const kcal = loaded && sameDay(d, selected) ? totals.kcal : changed[k] ?? history.kcal.get(k) ?? 0;
+    return kcal > 0 && targets.kcal > 0 ? kcal / targets.kcal : null;
+  };
+  const eaten = (name: string) => {
+    const at = history.last.get(name.toLowerCase());
+    return uid && at ? eatenText(new Date(at), today) : undefined;
+  };
 
   const retryDay = useCallback(() => { setDay(null); setLoadAttempt(n => n + 1); }, []);
 
@@ -151,9 +186,12 @@ export default function FoodScreen() {
     });
     return () => { live = false; };
   }, [uid]);
-  // A guest has none; never show a previous account's lists
-  const favs = uid ? favorites : [];
-  const recentFoods = uid ? recents : [];
+  // A guest has none; never show a previous account's lists.
+  // A recent food carries its last portion; favorites pick it up from there.
+  const lastPortion = new Map(recents.map(r => [r.id, r.last]));
+  const favs = uid ? favorites.map(f => ({ ...f, last: lastPortion.get(f.id) ?? f.last })) : [];
+  const lately = uid ? recents.filter(r => !favorites.some(f => f.id === r.id)) : [];
+  const again = [...favs.slice(0, AGAIN_FAVORITES), ...lately].slice(0, AGAIN_ROWS);
 
   const rememberRecent = useCallback((food: FoodResult, portion: Portion) => {
     if (!uid) return;
@@ -165,36 +203,39 @@ export default function FoodScreen() {
   }, [uid]);
 
   // ── Search ─────────────────────────────────────────────────────────────────
-  const searchRef = useRef<ComponentRef<typeof TextInput>>(null);
-  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
-  const searchY = useRef(0);
-  const [query, setQuery] = useState('');
-  const [searchFocused, setSearchFocused] = useState(false);
-  /** Set when search was opened from a meal's "Add food", so that meal is preselected. */
+  const [searching, setSearching] = useState(false);
+  /** Set when search was opened from a meal's plus, so that meal is preselected. */
   const [targetMeal, setTargetMeal] = useState<MealType | null>(null);
-  const search = useFoodSearch(query);
-  const searching = searchFocused || query.length > 0;
   const quickMeal = targetMeal ?? mealNow();
 
-  const focusSearch = useCallback((meal?: MealType) => {
+  const openSearch = useCallback((meal?: MealType) => {
     setTargetMeal(meal ?? null);
-    scrollRef.current?.scrollTo({ y: searchY.current, animated: true });
-    setTimeout(() => searchRef.current?.focus(), 150);
+    setSearching(true);
   }, []);
   // Today and the + menu send people here to search
-  useEffect(() => onUIEvent('food:search', () => focusSearch()), [focusSearch]);
+  useEffect(() => onUIEvent('food:search', () => openSearch()), [openSearch]);
 
   const endSearch = useCallback(() => {
-    setQuery('');
+    setSearching(false);
     setTargetMeal(null);
-    searchRef.current?.blur();
     Keyboard.dismiss();
   }, []);
 
-  const selectDay = useCallback((d: Date) => {
+  // Search takes the whole screen, so the tab bar goes and Android's back button closes it
+  const navigation = useNavigation();
+  useLayoutEffect(() => {
+    navigation.setOptions({ tabBarStyle: searching ? { display: 'none' } : undefined });
+  }, [navigation, searching]);
+  useEffect(() => {
+    if (!searching) return;
+    const back = BackHandler.addEventListener('hardwareBackPress', () => { endSearch(); return true; });
+    return () => back.remove();
+  }, [searching, endSearch]);
+
+  const selectDay = (d: Date) => {
+    if (loaded) setChanged(prev => ({ ...prev, [dayKey(selected)]: totals.kcal }));
     setSelected(startOfDay(d));
-    endSearch();
-  }, [endSearch]);
+  };
 
   // ── Food sheet ─────────────────────────────────────────────────────────────
   const [detail, setDetail] = useState<{ food: FoodResult; meal: MealType } | null>(null);
@@ -357,12 +398,13 @@ export default function FoodScreen() {
 
   const openCopy = useCallback((meal: MealType) => {
     if (!requireAccount(uid, 'food')) return;
+    endSearch();
     copyRun.current += 1;
     setCopyMeal(meal);
     setCopyBusy(null);
     setCopyNotice(null);
     setCopyOpen(true);
-  }, [uid]);
+  }, [uid, endSearch]);
 
   const closeCopy = useCallback(() => {
     copyRun.current += 1;
@@ -414,132 +456,111 @@ export default function FoodScreen() {
 
   // ── History and camera ─────────────────────────────────────────────────────
   const [historyOpen, setHistoryOpen] = useState(false);
-  const pickHistoryDay = useCallback((d: Date) => { setHistoryOpen(false); selectDay(d); }, [selectDay]);
+  const pickHistoryDay = (d: Date) => { setHistoryOpen(false); selectDay(d); };
 
   const [cameraMode, setCameraMode] = useState<CameraMode>(null);
   const openBarcode = useCallback(() => { Keyboard.dismiss(); setCameraMode('barcode'); }, []);
-  const openPhoto = useCallback(() => {
-    if (requireAccount(uid, 'scan')) { Keyboard.dismiss(); setCameraMode('photo'); }
-  }, [uid]);
+  // The photo goes to another company, so each account is asked once
+  const [consentOpen, setConsentOpen] = useState(false);
+  const consentKey = `${AI_CONSENT_KEY}_${uid}`;
+  const openPhoto = async () => {
+    if (!requireAccount(uid, 'scan')) return;
+    const answer = await AsyncStorage.getItem(consentKey).catch(() => null);
+    if (answer === 'true') setCameraMode('photo');
+    else setConsentOpen(true);
+  };
+  const agreeToPhotos = () => {
+    AsyncStorage.setItem(consentKey, 'true').catch(() => {});
+    setConsentOpen(false);
+    setTimeout(() => setCameraMode('photo'), SWAP_MS);
+  };
   const onCameraResult = useCallback((food: FoodResult) => {
     setCameraMode(null);
     setTimeout(() => openDetail(food), SWAP_MS);
   }, [openDetail]);
   const onSearchInstead = useCallback(() => {
     setCameraMode(null);
-    setTimeout(() => focusSearch(), SWAP_MS);
-  }, [focusSearch]);
+    setTimeout(() => openSearch(targetMeal ?? undefined), SWAP_MS);
+  }, [openSearch, targetMeal]);
 
   // ── Layout ─────────────────────────────────────────────────────────────────
-  const shortDate = selected.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-  const headerLabel = rel === 'Today' || rel === 'Yesterday' ? `${rel} · ${shortDate}` : longDate(selected);
-  const searchContext = [targetMeal?.toLowerCase(), isToday ? null : rel].filter(Boolean).join(' · ');
-
-  let dayBody: ReactNode;
-  if (dayStatus === 'loading') {
-    dayBody = <Panel><LoadingState label="Loading your meals…" /></Panel>;
-  } else if (dayStatus === 'error') {
-    dayBody = (
-      <Panel>
-        <ErrorState title={isToday ? "Couldn't load today's meals" : "Couldn't load this day's meals"} onRetry={retryDay} />
-      </Panel>
-    );
-  } else {
-    dayBody = (
-      <>
-        <DaySummary totals={totals} targets={targets} isToday={isToday} />
-        <AddAgain
-          favorites={favs}
-          recents={recentFoods}
-          meal={quickMeal}
-          onOpen={openDetail}
-          onAdd={addAgain}
-          favoritesMax={3}
-          recentsMax={4}
-        />
-        {dayStatus === 'guest' ? (
-          <Panel>
-            <EmptyState
-              icon="restaurant-outline"
-              title="Log meals with a free account"
-              body="Search and barcode lookups work without one. An account keeps your meals and targets."
-              actionLabel="Create a free account"
-              onAction={() => requireAccount(uid, 'food')}
-            />
-          </Panel>
-        ) : (
-          <MealGroups entries={entries} onEdit={openEdit} onAdd={focusSearch} onCopy={openCopy} />
-        )}
-      </>
-    );
-  }
+  const inStrip = selected >= addDays(today, 1 - STRIP_DAYS);
 
   return (
     <Screen>
-      <TabHeader
-        title="Food"
-        label={headerLabel}
-        right={<IconButton icon="calendar-outline" label="Pick a day from your food history" onPress={() => setHistoryOpen(true)} />}
-      />
+      <View style={s.flex} aria-hidden={searching} importantForAccessibility={searching ? 'no-hide-descendants' : 'auto'}>
+        <TabHeader
+          title="Food"
+          label={inStrip ? undefined : longDate(selected)}
+          right={<IconButton icon="calendar-outline" label="Pick a day from your food history" onPress={() => setHistoryOpen(true)} />}
+        />
 
-      <View style={s.flex}>
-        <ScrollView
-          ref={scrollRef}
-          style={s.flex}
-          contentContainerStyle={s.content}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          automaticallyAdjustKeyboardInsets
-          showsVerticalScrollIndicator={false}
-        >
-          <DayStrip today={today} selected={selected} onSelect={selectDay} />
+        <View style={s.flex}>
+          <ScrollView style={s.flex} contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+            <DayStrip today={today} selected={selected} share={share} onSelect={selectDay} />
 
-          <View onLayout={e => { searchY.current = Math.max(0, e.nativeEvent.layout.y - space.sm); }}>
-            <SearchBar
-              inputRef={searchRef}
-              value={query}
-              onChangeText={setQuery}
-              onFocus={() => setSearchFocused(true)}
-              onBlur={() => {
-                setSearchFocused(false);
-                // Leaving an empty search drops the meal it was opened for
-                if (!query) setTargetMeal(null);
-              }}
-              active={searching}
-              loading={search.status === 'loading'}
-              onCancel={endSearch}
-            />
-          </View>
+            {dayStatus === 'error' ? (
+              <ErrorState title={isToday ? "Couldn't load today's food" : "Couldn't load this day's food"} onRetry={retryDay} />
+            ) : (
+              <DaySummary totals={dayStatus === 'loading' ? null : totals} targets={targets} />
+            )}
 
-          {searching ? (
-            <Animated.View key="search" entering={swapIn} exiting={swapOut}>
-              <SearchPanel
-                query={query}
-                status={search.status}
-                results={search.results}
-                error={search.error}
-                onRetry={search.retry}
-                onOpen={openDetail}
-                onAddAgain={addAgain}
-                onBarcode={openBarcode}
-                favorites={favs}
-                recents={recentFoods}
-                meal={quickMeal}
-                context={searchContext ? `Adding to ${searchContext}` : undefined}
+            <View style={s.tools}>
+              <PressableScale onPress={() => openSearch()} accessibilityLabel="Search foods" style={[s.tool, s.search]}>
+                <Icon name="search-outline" size={22} color={c.textMuted} />
+                <Txt tone="muted" numberOfLines={1} style={s.flex}>Search foods</Txt>
+              </PressableScale>
+              <PressableScale onPress={openBarcode} haptic="select" accessibilityLabel="Scan a barcode" style={[s.tool, s.square]}>
+                <Icon name="barcode-outline" size={22} color={c.text} />
+              </PressableScale>
+              <PressableScale onPress={() => { void openPhoto(); }} haptic="select" accessibilityLabel="Snap a photo of your food" style={[s.tool, s.square]}>
+                <Icon name="camera-outline" size={22} color={c.text} />
+              </PressableScale>
+            </View>
+
+            {again.length > 0 && (
+              <View>
+                <SectionTitle note={<MacroKey />}>Eat it again</SectionTitle>
+                {again.map((f, i) => (
+                  <AgainRow key={f.id} food={f} meal={quickMeal} first={i === 0} onOpen={openDetail} onAdd={addAgain} />
+                ))}
+              </View>
+            )}
+
+            {dayStatus === 'guest' && (
+              <EmptyState
+                icon="restaurant-outline"
+                title="Log meals with a free account"
+                body="Search and barcodes work without one. An account keeps your meals and targets."
+                actionLabel="Create a free account"
+                onAction={() => requireAccount(uid, 'food')}
               />
-            </Animated.View>
-          ) : (
-            <Animated.View key="day" entering={swapIn} exiting={swapOut} style={s.section}>
-              <LogTools onBarcode={openBarcode} onPhoto={openPhoto} />
-              {dayBody}
-            </Animated.View>
-          )}
-        </ScrollView>
+            )}
+            {dayStatus === 'loading' && <LoadingState label="Loading your meals" />}
+            {loaded && <MealGroups entries={entries} onEdit={openEdit} onAdd={openSearch} onCopy={openCopy} />}
+          </ScrollView>
 
-        <View pointerEvents="none" style={s.toastDock}>
-          <SaveToast key={toast.seq} status={toast.status} message={toast.message} />
+          <View pointerEvents="none" style={s.toastDock}>
+            <SaveToast key={toast.seq} status={toast.status} message={toast.message} />
+          </View>
         </View>
       </View>
+
+      {searching && (
+        <SearchPage
+          favorites={favs}
+          recents={lately}
+          meal={quickMeal}
+          forMeal={targetMeal}
+          day={isToday ? undefined : rel}
+          eaten={eaten}
+          onOpen={openDetail}
+          onAddAgain={addAgain}
+          onBarcode={openBarcode}
+          onCopy={openCopy}
+          onClose={endSearch}
+        />
+      )}
 
       <FoodDetailSheet
         food={detail?.food ?? null}
@@ -564,10 +585,10 @@ export default function FoodScreen() {
       <DayPickerSheet
         visible={historyOpen}
         onClose={() => setHistoryOpen(false)}
-        title="Food history"
-        intro="Pick a day to see or fill in its meals."
+        title="Pick a day"
         today={today}
         current={selected}
+        share={share}
         onPick={pickHistoryDay}
       />
 
@@ -575,13 +596,16 @@ export default function FoodScreen() {
         visible={copyOpen}
         onClose={closeCopy}
         title={`Copy ${copyMeal?.toLowerCase() ?? 'a meal'}`}
-        intro={`Pick a day to copy ${copyMeal?.toLowerCase() ?? 'the meal'} from. Its foods are added to ${isToday ? 'today' : longDate(selected)}.`}
+        intro={`Pick a day. What you had is added to ${isToday ? 'today' : longDate(selected)}.`}
         today={today}
+        share={share}
         disabled={selected}
         busy={copyBusy}
         notice={copyNotice}
         onPick={pickCopyDay}
       />
+
+      <PhotoConsentSheet visible={consentOpen} onAgree={agreeToPhotos} onClose={() => setConsentOpen(false)} />
 
       <CameraModal
         mode={cameraMode}
@@ -594,9 +618,15 @@ export default function FoodScreen() {
   );
 }
 
-const useStyles = makeStyles(() => ({
+const useStyles = makeStyles(c => ({
   flex: { flex: 1 },
-  content: { paddingHorizontal: layout.screenPad, paddingBottom: space.xxxl, gap: space.md },
-  section: { gap: space.md },
+  content: { paddingHorizontal: layout.screenPad, paddingBottom: space.xxxl },
+  tools: { flexDirection: 'row', gap: space.sm, marginTop: 14 },
+  tool: {
+    minHeight: layout.field, flexDirection: 'row', alignItems: 'center',
+    borderRadius: radius.md, borderWidth: 1.5, borderColor: c.panelHiBorder, backgroundColor: c.field,
+  },
+  search: { flex: 1, gap: 10, paddingHorizontal: space.lg },
+  square: { width: layout.field, justifyContent: 'center' },
   toastDock: { position: 'absolute', top: space.sm, left: 0, right: 0, alignItems: 'center' },
 }));

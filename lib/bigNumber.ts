@@ -85,3 +85,12 @@ export const numberWidth = (n: number, size: number) =>
 
 /** How tall its digits stand. */
 export const numberHeight = (size: number) => 0.8 * size;
+
+/** A comma or a point next to the digits, as a share of the size. */
+const MARK = 0.22;
+
+/** The size at which a written number ("3,340", "0.25") fits in `room`, never above `max`. */
+export function fitNumber(text: string, room: number, max: number): number {
+  const wide = [...text].reduce((w, ch) => w + (BIG_DIGITS[+ch] ? BIG_DIGITS[+ch].width / UNITS : MARK), 0);
+  return Math.min(max, Math.floor(room / Math.max(wide, MARK)));
+}

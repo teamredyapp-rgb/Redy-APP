@@ -1,252 +1,131 @@
 /**
- * Full-screen camera for scanning a barcode or snapping a photo of food.
- * Camera access is asked for here, when the person chose to use it, with the
- * reason on screen. Controls over the camera feed always use the dark palette
- * so they stay readable on any picture.
+ * Full-screen camera for scanning a barcode or snapping a photo of food. Camera access
+ * is asked for here, when the person chose to use it, with the reason on screen.
  */
 
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Icon } from '@/components/ui/Icon';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
-import { router } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Linking, Modal, StyleSheet, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import { ActivityIndicator, Linking, Modal, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button, IconButton, PressableScale, Txt } from '@/components/ui';
-import { useAuth } from '@/lib/authContext';
+import { Button, Icon, IconButton, PressableScale, Txt } from '@/components/ui';
+import { BigName } from '@/components/ui/figures';
 import { identifyFoodFromImage } from '@/lib/claude';
-import { haptic, layout, minHit, palettes, radius, space, useTheme } from '@/theme';
+import { font, haptic, layout, minHit, useTheme } from '@/theme';
 import { lookupBarcode } from './api';
 import type { FoodResult } from './types';
 
 export type CameraMode = 'barcode' | 'photo' | null;
 
-/** Over the camera feed: always the dark palette. */
-const onFeed = palettes.dark;
-
+const ASK = 'Let Redy use the camera';
 const COPY = {
   barcode: {
-    title: 'Scan a barcode',
-    ask: 'Use your camera to scan barcodes',
-    why: 'Redy reads the barcode on a package to look up the product and its nutrition. Nothing is recorded.',
+    title: 'Scan',
+    icon: 'barcode-outline',
+    why: 'Redy reads the barcode on a package to look up the food. Nothing is recorded.',
   },
   photo: {
-    title: 'Snap your food',
-    ask: 'Use your camera to snap your food',
-    why: 'Redy sends the photo to an AI service (Anthropic) to estimate what the food is and its nutrition. You check the estimate before adding it.',
+    title: 'Snap it',
+    icon: 'camera-outline',
+    why: 'You take one photo of your food, and Redy estimates what is in it. You check the numbers before you add them.',
   },
 } as const;
 
-export function CameraModal({ mode, guest, onClose, onResult, onSearchInstead }: {
-  mode: CameraMode;
-  guest: boolean;
+/** The screen the pictures were drawn on. */
+const DRAWN = { width: 393, height: 852 };
+
+interface Handlers {
   onClose: () => void;
   onResult: (food: FoodResult) => void;
   onSearchInstead: () => void;
-}) {
+}
+
+export function CameraModal({ mode, guest, ...on }: Handlers & { mode: CameraMode; guest: boolean }) {
   if (!mode) return null;
   return (
-    <Modal visible animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <CameraBody mode={mode} guest={guest} onClose={onClose} onResult={onResult} onSearchInstead={onSearchInstead} />
+    <Modal visible animationType="slide" onRequestClose={on.onClose} statusBarTranslucent>
+      <CameraBody mode={mode} guest={guest} {...on} />
     </Modal>
   );
 }
 
-function CameraBody({ mode, guest, onClose, onResult, onSearchInstead }: {
-  mode: Exclude<CameraMode, null>;
-  guest: boolean;
-  onClose: () => void;
-  onResult: (food: FoodResult) => void;
-  onSearchInstead: () => void;
-}) {
-  const { c } = useTheme();
+function CameraBody({ mode, guest, ...on }: Handlers & { mode: Exclude<CameraMode, null>; guest: boolean }) {
   const [permission, requestPermission] = useCameraPermissions();
-  // Photo scanning sends the picture to a third party, so each account is asked once
-  const { userId } = useAuth();
-  const consentKey = `${AI_CONSENT_KEY}_${userId}`;
-  const [answer, setAnswer] = useState<{ key: string; agreed: boolean } | null>(null);
-  useEffect(() => {
-    if (mode !== 'photo') return;
-    let stale = false;
-    AsyncStorage.getItem(consentKey)
-      .then(v => { if (!stale) setAnswer({ key: consentKey, agreed: v === 'true' }); })
-      .catch(() => { if (!stale) setAnswer({ key: consentKey, agreed: false }); });
-    return () => { stale = true; };
-  }, [mode, consentKey]);
-  // An answer read for another account doesn't count
-  const aiConsent = mode !== 'photo' ? true : answer?.key === consentKey ? answer.agreed : null;
-
-  if (aiConsent === null) {
-    return (
-      <View style={[st.fill, st.center, { backgroundColor: c.bg }]}>
-        <ActivityIndicator color={c.accentFg} accessibilityLabel="Loading" />
-      </View>
-    );
-  }
-  if (!aiConsent) {
-    return (
-      <AiConsentScreen
-        onAgree={() => {
-          AsyncStorage.setItem(consentKey, 'true').catch(() => {});
-          setAnswer({ key: consentKey, agreed: true });
-        }}
-        onClose={onClose}
-      />
-    );
-  }
-
-  if (!permission) {
-    return (
-      <View style={[st.fill, st.center, { backgroundColor: c.bg }]}>
-        <ActivityIndicator color={c.accentFg} accessibilityLabel="Checking camera access" />
-      </View>
-    );
-  }
+  if (!permission) return <Stage title={COPY[mode].title} onClose={on.onClose} />;
   if (!permission.granted) {
-    return (
-      <PermissionScreen
-        mode={mode}
-        blocked={!permission.canAskAgain}
-        onAllow={() => { void requestPermission(); }}
-        onClose={onClose}
-      />
-    );
+    return <PermissionPage mode={mode} blocked={!permission.canAskAgain} onAllow={() => { void requestPermission(); }} {...on} />;
   }
-  return mode === 'barcode'
-    ? <BarcodeScanner guest={guest} onClose={onClose} onResult={onResult} onSearchInstead={onSearchInstead} />
-    : <PhotoCapture onClose={onClose} onResult={onResult} />;
+  return mode === 'barcode' ? <BarcodeScanner guest={guest} {...on} /> : <PhotoCapture {...on} />;
 }
 
-// ─── AI consent ────────────────────────────────────────────────────────────────
+// ─── What every camera screen is made of ───────────────────────────────────────
 
-const AI_CONSENT_KEY = 'redy_ai_photo_consent';
-
-function AiConsentScreen({ onAgree, onClose }: { onAgree: () => void; onClose: () => void }) {
-  const { c } = useTheme();
-  const insets = useSafeAreaInsets();
-  return (
-    <View
-      style={[st.fill, {
-        backgroundColor: c.bg,
-        paddingTop: insets.top + space.sm,
-        paddingBottom: Math.max(insets.bottom, space.lg) + space.md,
-        paddingHorizontal: layout.screenPad,
-      }]}
-    >
-      <IconButton icon="close" label="Close" onPress={onClose} />
-      <View style={[st.flex, st.center, { gap: space.md, paddingHorizontal: space.sm }]}>
-        <View style={[st.badge, { backgroundColor: c.panelHi }]}>
-          <Icon name="sparkles-outline" size={30} color={c.accentFg} />
-        </View>
-        <Txt variant="title" style={st.centerText} accessibilityRole="header">Send photos to an AI service?</Txt>
-        <Txt variant="body" tone="muted" style={st.centerText}>
-          To estimate your food, Redy sends the photo to Anthropic, an AI company. Only the picture is sent, not your name
-          or email, and Redy does not keep it. Estimates can be wrong, so check them before you add them.
-        </Txt>
-        <Txt variant="sub" tone="muted" style={st.centerText}>
-          You can search or scan a barcode instead, with no photo sent. Details are in the{' '}
-          <Txt
-            variant="sub" tone="accent" accessibilityRole="link" style={{ textDecorationLine: 'underline' }}
-            onPress={() => {
-              onClose();
-              // Navigate once the modal has finished sliding away
-              setTimeout(() => router.push('/privacy'), 400);
-            }}
-          >Privacy Policy</Txt>.
-        </Txt>
-      </View>
-      <View style={{ gap: space.sm }}>
-        <Button label="Agree and continue" icon="checkmark" onPress={onAgree} />
-        <Button label="Not now" variant="outline" onPress={onClose} haptic="select" />
-      </View>
-    </View>
-  );
-}
-
-// ─── Permission ────────────────────────────────────────────────────────────────
-
-function PermissionScreen({ mode, blocked, onAllow, onClose }: {
-  mode: Exclude<CameraMode, null>; blocked: boolean; onAllow: () => void; onClose: () => void;
+/** The name and buttons over whatever the camera sees, dark at the top and bottom so they stay readable. */
+function Stage({ title, onClose, light, feed, children }: {
+  title: string;
+  onClose: () => void;
+  /** The flash, on or off. */
+  light?: { on: boolean; toggle: () => void };
+  feed?: ReactNode;
+  children?: ReactNode;
 }) {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
-  const copy = COPY[mode];
   return (
-    <View
-      style={[st.fill, {
-        backgroundColor: c.bg,
-        paddingTop: insets.top + space.sm,
-        paddingBottom: Math.max(insets.bottom, space.lg) + space.md,
-        paddingHorizontal: layout.screenPad,
-      }]}
-    >
-      <IconButton icon="close" label="Close" onPress={onClose} />
-      <View style={[st.flex, st.center, { gap: space.md, paddingHorizontal: space.sm }]}>
-        <View style={[st.badge, { backgroundColor: c.panelHi }]}>
-          <Icon name={mode === 'barcode' ? 'barcode-outline' : 'camera-outline'} size={30} color={c.accentFg} />
-        </View>
-        <Txt variant="title" style={st.centerText} accessibilityRole="header">{copy.ask}</Txt>
-        <Txt variant="body" tone="muted" style={st.centerText}>{copy.why}</Txt>
-        {blocked && (
-          <Txt variant="sub" tone="warn" style={st.centerText}>
-            Camera access is turned off for Redy. Turn it on in Settings, then come back.
-          </Txt>
-        )}
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
+      {feed}
+      <View pointerEvents="none" style={[st.topShade, { height: insets.top + 110 }]} />
+      <View style={[st.top, { paddingTop: insets.top + 2 }]}>
+        <IconButton icon="close" label="Close camera" onPress={onClose} />
+        <Txt variant="nav" accessibilityRole="header" numberOfLines={1} style={{ flex: 1, textAlign: 'center' }}>{title}</Txt>
+        {light ? (
+          <IconButton
+            icon="flash-outline"
+            label={light.on ? 'Turn the flash off' : 'Turn the flash on'}
+            tone={light.on ? 'onAccent' : 'text'}
+            haptic="select"
+            onPress={light.toggle}
+            style={light.on ? { backgroundColor: c.accent, borderColor: c.accent } : undefined}
+          />
+        ) : <View style={{ width: minHit }} />}
       </View>
-      <View style={{ gap: space.sm }}>
-        <Button
-          label={blocked ? 'Open Settings' : 'Allow camera'}
-          icon={blocked ? 'settings-outline' : 'camera-outline'}
-          onPress={blocked ? () => { void Linking.openSettings().catch(() => {}); } : onAllow}
-        />
-        <Button label="Not now" variant="outline" onPress={onClose} haptic="select" />
-      </View>
+      {children}
     </View>
   );
 }
 
-// ─── Shared camera chrome ──────────────────────────────────────────────────────
-
-function TopBar({ title, onClose }: { title: string; onClose: () => void }) {
+/** What is written under the camera, and the buttons below it. */
+function Below({ children, buttons }: { children: ReactNode; buttons: ReactNode }) {
   const insets = useSafeAreaInsets();
   return (
-    <View style={[st.topBar, { paddingTop: insets.top + space.sm, backgroundColor: onFeed.scrim }]}>
-      <PressableScale onPress={onClose} accessibilityLabel="Close camera" style={[st.roundBtn, { backgroundColor: onFeed.panelHi }]}>
-        <Icon name="close" size={24} color={onFeed.text} />
-      </PressableScale>
-      <Txt variant="heading" style={[st.flex, st.centerText, { color: onFeed.text }]} accessibilityRole="header">{title}</Txt>
-      <View style={st.roundSpacer} />
+    <View style={[st.below, { paddingBottom: Math.max(insets.bottom + 8, 16) }]}>
+      <View accessibilityLiveRegion="polite" style={{ paddingHorizontal: layout.screenPad - layout.dockPad, paddingBottom: 18 }}>{children}</View>
+      <View style={{ gap: 10 }}>{buttons}</View>
     </View>
   );
 }
 
-function Bubble({ children }: { children: ReactNode }) {
+/** Four lime corners around the place to hold the food. */
+function Frame({ side, top, height }: { side: number; top: number; height?: number }) {
+  const { c } = useTheme();
+  const screen = useWindowDimensions();
+  const left = (side * screen.width) / DRAWN.width;
+  const corner = { borderColor: c.accent };
   return (
-    <Animated.View
-      entering={FadeIn}
-      accessibilityLiveRegion="polite"
-      style={[st.bubble, { backgroundColor: onFeed.panel, borderColor: onFeed.line }]}
+    <View
+      pointerEvents="none"
+      style={{ position: 'absolute', left, right: left, top: (top * screen.height) / DRAWN.height, height: height ?? screen.width - left * 2 }}
     >
-      {children}
-    </Animated.View>
+      <View style={[st.corner, corner, { top: 0, left: 0, borderBottomWidth: 0, borderRightWidth: 0, borderTopLeftRadius: 26 }]} />
+      <View style={[st.corner, corner, { top: 0, right: 0, borderBottomWidth: 0, borderLeftWidth: 0, borderTopRightRadius: 26 }]} />
+      <View style={[st.corner, corner, { bottom: 0, left: 0, borderTopWidth: 0, borderRightWidth: 0, borderBottomLeftRadius: 26 }]} />
+      <View style={[st.corner, corner, { bottom: 0, right: 0, borderTopWidth: 0, borderLeftWidth: 0, borderBottomRightRadius: 26 }]} />
+    </View>
   );
 }
 
-function FeedButton({ label, onPress, primary }: { label: string; onPress: () => void; primary?: boolean }) {
-  return (
-    <PressableScale
-      onPress={onPress}
-      haptic="select"
-      accessibilityLabel={label}
-      style={[st.feedBtn, primary
-        ? { backgroundColor: onFeed.accent, borderColor: onFeed.accentBorder }
-        : { backgroundColor: onFeed.panelHi, borderColor: onFeed.border }]}
-    >
-      <Txt variant="subStrong" style={{ color: primary ? onFeed.onAccent : onFeed.text }}>{label}</Txt>
-    </PressableScale>
-  );
+function SearchInstead({ onPress }: { onPress: () => void }) {
+  return <Button label="Search by name instead" icon="search-outline" variant="secondary" haptic="select" onPress={onPress} />;
 }
 
 /** Cleared when the camera closes, so a late answer never opens the food sheet. */
@@ -259,17 +138,56 @@ function useAlive() {
   return alive;
 }
 
+// ─── Permission ────────────────────────────────────────────────────────────────
+
+function PermissionPage({ mode, blocked, onAllow, onClose, onSearchInstead }: Handlers & {
+  mode: Exclude<CameraMode, null>; blocked: boolean; onAllow: () => void;
+}) {
+  const { c } = useTheme();
+  const { height } = useWindowDimensions();
+  const copy = COPY[mode];
+  return (
+    <Stage title={copy.title} onClose={onClose}>
+      <Frame side={46} top={220} height={230} />
+      <View pointerEvents="none" style={[st.middle, { top: (220 * height) / DRAWN.height }]}>
+        <Icon name={copy.icon} size={64} color={c.text} />
+      </View>
+      <Below
+        buttons={(
+          <>
+            {blocked
+              ? <Button label="Open Settings" onPress={() => { void Linking.openSettings().catch(() => {}); }} />
+              : <Button label="Allow camera" onPress={onAllow} />}
+            <SearchInstead onPress={onSearchInstead} />
+          </>
+        )}
+      >
+        <BigName size={44}>{ASK}</BigName>
+        <Txt tone="soft" style={st.text}>
+          {blocked ? 'The camera is turned off for Redy. Turn it on in Settings, then come back.' : copy.why}
+        </Txt>
+      </Below>
+    </Stage>
+  );
+}
+
 // ─── Barcode ───────────────────────────────────────────────────────────────────
 
 type ScanPhase = 'ready' | 'busy' | 'missing' | 'error';
 
-function BarcodeScanner({ guest, onClose, onResult, onSearchInstead }: {
-  guest: boolean; onClose: () => void; onResult: (f: FoodResult) => void; onSearchInstead: () => void;
-}) {
-  const insets = useSafeAreaInsets();
+const SCAN_COPY: Record<ScanPhase, { title: string; text: string }> = {
+  ready: { title: 'Line up the barcode', text: 'It scans by itself. Hold still for a second.' },
+  busy: { title: 'Got it', text: 'Looking it up.' },
+  missing: { title: 'Not in the list', text: 'The food database does not have this one. Scan it again, or search for it by name.' },
+  error: { title: 'No answer', text: 'Redy could not reach the food database. Check your connection, then try again.' },
+};
+
+function BarcodeScanner({ guest, onClose, onResult, onSearchInstead }: Handlers & { guest: boolean }) {
+  const { c } = useTheme();
   const alive = useAlive();
   const lock = useRef(false);
   const [phase, setPhase] = useState<ScanPhase>('ready');
+  const [torch, setTorch] = useState(false);
 
   const onScanned = async ({ data }: BarcodeScanningResult) => {
     if (lock.current) return;
@@ -283,73 +201,61 @@ function BarcodeScanner({ guest, onClose, onResult, onSearchInstead }: {
       return;
     }
     haptic('warning');
-    setPhase(found.kind === 'missing' ? 'missing' : 'error');
+    setPhase(found.kind);
   };
 
   const scanAgain = () => { lock.current = false; setPhase('ready'); };
+  const failed = phase === 'missing' || phase === 'error';
 
   return (
-    <View style={[st.fill, { backgroundColor: onFeed.bg }]}>
-      <CameraView
-        style={StyleSheet.absoluteFill}
-        facing="back"
-        barcodeScannerSettings={{ barcodeTypes: ['ean13', 'ean8', 'upc_a', 'upc_e', 'qr'] }}
-        onBarcodeScanned={phase === 'ready' ? onScanned : undefined}
-      />
-      <TopBar title={COPY.barcode.title} onClose={onClose} />
-      <View style={[st.flex, st.center, { gap: space.xxl, paddingHorizontal: layout.screenPad }]} pointerEvents="box-none">
-        <View style={st.frame} pointerEvents="none" accessible={false}>
-          <View style={[st.corner, st.tl, { borderColor: onFeed.accent }]} />
-          <View style={[st.corner, st.tr, { borderColor: onFeed.accent }]} />
-          <View style={[st.corner, st.bl, { borderColor: onFeed.accent }]} />
-          <View style={[st.corner, st.br, { borderColor: onFeed.accent }]} />
-        </View>
-        <Bubble key={phase}>
-          {phase === 'ready' && <Txt variant="sub" style={[st.centerText, { color: onFeed.text }]}>Line up the barcode inside the frame</Txt>}
-          {phase === 'busy' && (
-            <View style={st.busyRow}>
-              <ActivityIndicator size="small" color={onFeed.accent} />
-              <Txt variant="sub" style={{ color: onFeed.text }}>Looking up the product…</Txt>
-            </View>
-          )}
-          {(phase === 'missing' || phase === 'error') && (
-            <View style={{ gap: space.md }}>
-              <Txt variant="sub" style={[st.centerText, { color: onFeed.text }]}>
-                {phase === 'missing'
-                  ? 'Product not found. Try scanning again or search for it by name.'
-                  : "Couldn't reach the food database. Check your connection, then try again."}
-              </Txt>
-              <View style={st.btnRow}>
-                <FeedButton label="Search by name" onPress={onSearchInstead} />
-                <FeedButton label={phase === 'missing' ? 'Scan again' : 'Try again'} onPress={scanAgain} primary />
-              </View>
-            </View>
-          )}
-        </Bubble>
-      </View>
-      {guest && (
-        <View style={[st.guestNote, { paddingBottom: Math.max(insets.bottom, space.lg) + space.sm }]}>
-          <Bubble>
-            <Txt variant="sub" style={[st.centerText, { color: onFeed.text }]}>
-              Scanning works without an account. Saving a food needs a free one, and we keep the food while you sign up.
-            </Txt>
-          </Bubble>
-        </View>
+    <Stage
+      title={COPY.barcode.title}
+      onClose={onClose}
+      light={{ on: torch, toggle: () => setTorch(t => !t) }}
+      feed={(
+        <CameraView
+          style={StyleSheet.absoluteFill}
+          facing="back"
+          enableTorch={torch}
+          barcodeScannerSettings={{ barcodeTypes: ['ean13', 'ean8', 'upc_a', 'upc_e', 'qr'] }}
+          onBarcodeScanned={phase === 'ready' ? onScanned : undefined}
+        />
       )}
-    </View>
+    >
+      <Frame side={46} top={220} height={230} />
+      <Below
+        buttons={(
+          <>
+            {failed && <Button label={phase === 'missing' ? 'Scan again' : 'Try again'} onPress={scanAgain} />}
+            <SearchInstead onPress={onSearchInstead} />
+          </>
+        )}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <BigName size={44}>{SCAN_COPY[phase].title}</BigName>
+          {phase === 'busy' && <ActivityIndicator color={c.accent} accessibilityLabel="Looking it up" />}
+        </View>
+        <Txt tone="soft" style={st.text}>
+          {SCAN_COPY[phase].text}
+          {guest && phase === 'ready' && ' Saving a food needs a free account, and it stays here while you sign up.'}
+        </Txt>
+      </Below>
+    </Stage>
   );
 }
 
 // ─── Photo ─────────────────────────────────────────────────────────────────────
 
-const SHUTTER = 76;
+const SHUTTER = 88;
 
-function PhotoCapture({ onClose, onResult }: { onClose: () => void; onResult: (f: FoodResult) => void }) {
+function PhotoCapture({ onClose, onResult }: Handlers) {
+  const { c } = useTheme();
   const insets = useSafeAreaInsets();
   const alive = useAlive();
   const camera = useRef<CameraView>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [flash, setFlash] = useState(false);
 
   const capture = async () => {
     if (busy || !camera.current) return;
@@ -382,80 +288,52 @@ function PhotoCapture({ onClose, onResult }: { onClose: () => void; onResult: (f
   };
 
   return (
-    <View style={[st.fill, { backgroundColor: onFeed.bg }]}>
-      <CameraView ref={camera} style={StyleSheet.absoluteFill} facing="back" />
-      <TopBar title={COPY.photo.title} onClose={onClose} />
-      <View
-        style={[st.flex, st.capture, { paddingBottom: Math.max(insets.bottom, space.lg) + space.xl }]}
-        pointerEvents="box-none"
-      >
-        {(busy || !!error) && (
-          <Bubble key={busy ? 'busy' : 'error'}>
-            {busy ? (
-              <View style={st.busyRow}>
-                <ActivityIndicator size="small" color={onFeed.accent} />
-                <Txt variant="sub" style={{ color: onFeed.text }}>Estimating your food…</Txt>
-              </View>
-            ) : (
-              <Txt variant="sub" style={[st.centerText, { color: onFeed.text }]}>{error}</Txt>
-            )}
-          </Bubble>
-        )}
+    <Stage
+      title={COPY.photo.title}
+      onClose={onClose}
+      light={{ on: flash, toggle: () => setFlash(f => !f) }}
+      feed={<CameraView ref={camera} style={StyleSheet.absoluteFill} facing="back" flash={flash ? 'on' : 'off'} />}
+    >
+      <Frame side={36} top={196} />
+      <View style={[st.below, { alignItems: 'center', paddingBottom: insets.bottom + 24 }]}>
+        <Txt accessibilityLiveRegion="polite" tone={error ? 'warn' : 'text'} style={st.hint}>
+          {busy ? 'Working out what it is' : error || 'Fill the frame with the food, in good light'}
+        </Txt>
         <PressableScale
           onPress={capture}
           disabled={busy}
           accessibilityLabel="Take photo"
-          style={[st.shutter, { borderColor: onFeed.text, opacity: busy ? 0.6 : 1 }]}
+          accessibilityState={{ busy }}
+          style={[st.shutter, { borderColor: c.text }]}
         >
-          <View style={[st.shutterInner, { backgroundColor: onFeed.text }]}>
-            {busy && <ActivityIndicator color={onFeed.onAccent} />}
+          <View style={[st.shutterInner, { backgroundColor: c.accent }]}>
+            {busy && <ActivityIndicator color={c.onAccent} />}
           </View>
         </PressableScale>
-        {!busy && <Txt variant="sub" style={[st.centerText, { color: onFeed.text }]}>Fill the frame with the food, in good light</Txt>}
       </View>
-    </View>
+    </Stage>
   );
 }
 
-const CORNER = 28;
-
 const st = StyleSheet.create({
-  fill: { flex: 1 },
-  flex: { flex: 1 },
-  center: { alignItems: 'center', justifyContent: 'center' },
-  centerText: { textAlign: 'center' },
-  badge: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', marginBottom: space.sm },
-
-  topBar: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingBottom: space.md },
-  roundBtn: { width: minHit, height: minHit, borderRadius: minHit / 2, alignItems: 'center', justifyContent: 'center' },
-  roundSpacer: { width: minHit },
-
-  frame: { width: 280, height: 176 },
-  corner: { position: 'absolute', width: CORNER, height: CORNER, borderWidth: 4 },
-  tl: { top: 0, left: 0, borderBottomWidth: 0, borderRightWidth: 0, borderTopLeftRadius: radius.sm },
-  tr: { top: 0, right: 0, borderBottomWidth: 0, borderLeftWidth: 0, borderTopRightRadius: radius.sm },
-  bl: { bottom: 0, left: 0, borderTopWidth: 0, borderRightWidth: 0, borderBottomLeftRadius: radius.sm },
-  br: { bottom: 0, right: 0, borderTopWidth: 0, borderLeftWidth: 0, borderBottomRightRadius: radius.sm },
-
-  bubble: {
-    alignSelf: 'stretch', borderRadius: radius.md, borderWidth: 1,
-    paddingHorizontal: space.lg, paddingVertical: space.md,
+  top: {
+    position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1, flexDirection: 'row', alignItems: 'center',
+    paddingHorizontal: 14, paddingBottom: 10,
   },
-  busyRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm },
-  btnRow: { flexDirection: 'row', gap: space.sm },
-  feedBtn: {
-    flex: 1, minHeight: layout.buttonMd, borderRadius: radius.md, borderWidth: 1,
-    alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.md,
+  topShade: {
+    position: 'absolute', top: 0, left: 0, right: 0,
+    backgroundImage: 'linear-gradient(180deg, rgba(0,0,0,0.8) 0%, rgba(0,0,0,0) 100%)',
   },
-  guestNote: { paddingHorizontal: layout.screenPad },
-
-  capture: { justifyContent: 'flex-end', alignItems: 'center', gap: space.lg, paddingHorizontal: layout.screenPad },
-  shutter: {
-    width: SHUTTER, height: SHUTTER, borderRadius: SHUTTER / 2, borderWidth: 4,
-    alignItems: 'center', justifyContent: 'center',
+  below: {
+    position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 90, paddingHorizontal: layout.dockPad,
+    backgroundImage: 'linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,0.85) 45%, #000000 100%)',
   },
+  middle: { position: 'absolute', left: 0, right: 0, height: 230, alignItems: 'center', justifyContent: 'center' },
+  corner: { position: 'absolute', width: 54, height: 54, borderWidth: 4 },
+  text: { fontSize: 16, lineHeight: 21, marginTop: 8 },
+  hint: { fontFamily: font.semibold, textAlign: 'center', paddingHorizontal: 6, paddingBottom: 20 },
+  shutter: { width: SHUTTER, height: SHUTTER, borderRadius: SHUTTER / 2, borderWidth: 5, alignItems: 'center', justifyContent: 'center' },
   shutterInner: {
-    width: SHUTTER - 16, height: SHUTTER - 16, borderRadius: (SHUTTER - 16) / 2,
-    alignItems: 'center', justifyContent: 'center',
+    width: SHUTTER - 20, height: SHUTTER - 20, borderRadius: SHUTTER / 2 - 10, alignItems: 'center', justifyContent: 'center',
   },
 });

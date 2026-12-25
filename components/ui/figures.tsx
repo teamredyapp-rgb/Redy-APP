@@ -100,7 +100,7 @@ export function SectionTitle({ children, note, noteColor, first, style }: {
   return (
     <View style={[{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 10, marginTop: first ? 0 : 22, marginBottom: 6 }, style]}>
       <Txt variant="title" accessibilityRole="header" style={{ flexShrink: 1 }}>{children}</Txt>
-      {!!note && <Txt variant="numSm" style={{ color: noteColor ?? c.textMuted }}>{note}</Txt>}
+      {typeof note === 'string' ? <Txt variant="numSm" style={{ color: noteColor ?? c.textMuted }}>{note}</Txt> : note}
     </View>
   );
 }

@@ -109,9 +109,10 @@ export function PressableScale({
 
 /**
  * primary: the one next thing to do on a screen. secondary: everything else.
- * violet: anything done with other people.
+ * violet: anything done with other people. danger: the way out that cannot be undone.
+ * remove: the same, where it can be undone.
  */
-export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'violet' | 'danger';
+export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'violet' | 'danger' | 'remove';
 export type ButtonSize = 'lg' | 'md';
 
 /** How a button looks: its box, its label and the colour of its icon. */
@@ -122,6 +123,7 @@ export function buttonLook(c: Palette, variant: ButtonVariant, size: ButtonSize)
     outline: ['transparent', c.border, c.text],
     violet: [c.violetFill, c.violet, c.violetText],
     danger: ['transparent', c.danger, c.danger],
+    remove: [c.panelHi, c.panelHiBorder, c.danger],
   }[variant];
   const lime = variant === 'primary' && size === 'lg';
   const box: ViewStyle = {

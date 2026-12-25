@@ -2,8 +2,9 @@
 
 import { Text, View } from 'react-native';
 
+import { MacroBars, macroList } from '@/components/food/Macros';
 import { StepsRow } from '@/components/today/StepsRow';
-import { Button, buttonLook, Icon, PressableScale, Txt } from '@/components/ui';
+import { Button, buttonLook, Icon, PressableScale } from '@/components/ui';
 import { Bar, Big, Row, RowIcon, SectionTitle, statusColor, Unit } from '@/components/ui/figures';
 import type { RecoveryLog } from '@/lib/database';
 import type { NutritionTargets } from '@/lib/nutritionTargets';
@@ -34,17 +35,12 @@ export function FoodToday({ food, targets, onPress }: { food: DayFood; targets: 
   const s = useStyles();
   const over = food.kcal - targets.kcal;
   const note = over > 0 ? `${over.toLocaleString()} cal over` : `${(-over).toLocaleString()} cal left`;
-  const macros = [
-    { label: 'Protein', value: food.protein, target: targets.protein, color: c.violet },
-    { label: 'Carbs', value: food.carbs, target: targets.carbs, color: c.sky },
-    { label: 'Fat', value: food.fat, target: targets.fat, color: c.orange },
-  ];
   return (
     <PressableScale
       onPress={onPress}
       haptic="select"
       accessibilityLabel={`Food: ${food.kcal.toLocaleString()} of ${targets.kcal.toLocaleString()} calories, ${note}. ${
-        macros.map(m => `${m.label} ${m.value} of ${m.target} grams`).join(', ')}`}
+        macroList(c).map(m => `${m.label} ${Math.round(food[m.key])} of ${targets[m.key]} grams`).join(', ')}`}
       accessibilityHint="Opens Food"
     >
       <SectionTitle first note={note} noteColor={over > 0 ? c.danger : undefined}>Food</SectionTitle>
@@ -53,15 +49,7 @@ export function FoodToday({ food, targets, onPress }: { food: DayFood; targets: 
         <Text maxFontSizeMultiplier={1.3} style={s.bigUnit}>of {targets.kcal.toLocaleString()} cal</Text>
       </View>
       <View style={{ marginTop: 12, marginBottom: 14 }}><Bar value={food.kcal / targets.kcal} /></View>
-      <View style={{ flexDirection: 'row' }}>
-        {macros.map((m, i) => (
-          <View key={m.label} style={[s.macro, i > 0 && s.macroLine]}>
-            <Big size={34} numberOfLines={1}>{m.value}<Unit>/{m.target} g</Unit></Big>
-            <View style={{ marginTop: 7 }}><Bar height={7} value={m.target > 0 ? m.value / m.target : 0} color={m.color} /></View>
-            <Txt variant="numSm" tone="muted" style={{ marginTop: 5 }}>{m.label}</Txt>
-          </View>
-        ))}
-      </View>
+      <MacroBars food={food} targets={targets} />
     </PressableScale>
   );
 }
@@ -188,6 +176,4 @@ export function DailyGoals({ goals }: { goals: readonly GoalPill[] }) {
 const useStyles = makeStyles(c => ({
   bigLine: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: space.sm },
   bigUnit: { fontFamily: font.semibold, fontSize: 17, lineHeight: 23, color: c.textSoft },
-  macro: { flexGrow: 1, paddingRight: 10 },
-  macroLine: { borderLeftWidth: 1, borderLeftColor: c.meterOff, paddingLeft: 14 },
 }));

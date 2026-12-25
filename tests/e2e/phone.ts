@@ -8,6 +8,8 @@ export function phone(page: Page) {
   const app = page.frameLocator('iframe[title="Redy"]');
   const button = (name: string | RegExp) => app.getByRole('button', { name, exact: true });
   const input = (name: string) => app.getByRole('textbox', { name, exact: true });
+  /** The title of a sheet or page. Each word is drawn on its own, so its text alone is not found. */
+  const heading = (name: string) => app.getByRole('heading', { name, exact: true });
   const train = async () => {
     await app.getByRole('tab', { name: 'Train' }).click();
     await expect(app.getByText('Done lately', { exact: true })).toBeVisible();
@@ -58,7 +60,7 @@ export function phone(page: Page) {
     await button('Finish and save workout').click();
     await button('Save and finish').click();
   };
-  return { page, app, button, input, type, train, ready, reload, resume, start, addLift, addBench, log, finish };
+  return { page, app, button, input, heading, type, train, ready, reload, resume, start, addLift, addBench, log, finish };
 }
 
 export async function openPhone(page: Page, { profile = true, name = 'Runner' } = {}) {

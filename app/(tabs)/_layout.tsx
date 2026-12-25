@@ -1,6 +1,6 @@
 import { Tabs } from 'expo-router';
 import { Fragment, useEffect, useState } from 'react';
-import { Easing, StyleSheet, View, type LayoutRectangle } from 'react-native';
+import { Easing, StyleSheet, View, type LayoutRectangle, type ViewStyle } from 'react-native';
 import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -17,6 +17,7 @@ interface TabRoute { name: string; key: string }
 /** What the navigator hands the tab bar (the parts used here). */
 interface TabBarProps {
   state: { index: number; routes: TabRoute[] };
+  descriptors: Record<string, { options: { tabBarStyle?: unknown } }>;
   emitter?: { emit: (e: { type: 'tabPress'; target: string; canPreventDefault: true }) => { defaultPrevented?: boolean } | undefined };
   navigateToTab: (key: string) => void;
 }
@@ -79,7 +80,7 @@ function Tile({ box }: { box: LayoutRectangle }) {
  * the screens instead of floating over them, so nothing is hidden behind it.
  * + Log opens the same menu on every tab.
  */
-function TabBar({ state, emitter, navigateToTab }: TabBarProps) {
+function TabBar({ state, descriptors, emitter, navigateToTab }: TabBarProps) {
   const { c } = useTheme();
   const { openMenu } = useLogSheets();
   const bottom = Math.max(useSafeAreaInsets().bottom, space.xs);
@@ -94,6 +95,10 @@ function TabBar({ state, emitter, navigateToTab }: TabBarProps) {
     haptic('light');
     navigateToTab(route.key);
   };
+
+  // A screen that takes over, such as food search, asks for the bar to go
+  const asked = StyleSheet.flatten(descriptors[activeKey]?.options.tabBarStyle as ViewStyle | undefined);
+  if (asked?.display === 'none') return null;
 
   return (
     <View style={{ backgroundColor: c.bg, borderTopWidth: 1, borderTopColor: EDGE, paddingBottom: bottom }}>

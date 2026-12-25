@@ -2,7 +2,6 @@
  * Food tab: shared types, portion maths and date helpers.
  */
 
-import type { IconName } from '@/components/ui';
 import type { FoodLog } from '@/lib/database';
 
 // ─── Foods and portions ────────────────────────────────────────────────────────
@@ -30,12 +29,6 @@ export interface FoodResult {
   /** The portion logged last time, so "Add again" repeats it. */
   last?: Portion;
 }
-
-export const FOOD_UNITS: readonly FoodUnit[] = ['serving', 'g', 'oz', 'cup', 'tbsp', 'tsp', 'ml'];
-
-export const UNIT_LABEL: Record<FoodUnit, string> = {
-  serving: 'Serving', g: 'g', oz: 'oz', cup: 'Cup', tbsp: 'tbsp', tsp: 'tsp', ml: 'ml',
-};
 
 const UNIT_TO_GRAMS: Record<FoodUnit, number> = {
   serving: 0, g: 1, oz: 28.35, cup: 240, tbsp: 15, tsp: 5, ml: 1,
@@ -82,29 +75,18 @@ export function macrosFor(food: FoodResult, p: Portion): Macros {
   };
 }
 
-/** "1 serving", "1.5 servings", "150 g", "2 tbsp". */
-export function portionText(p: Portion): string {
-  if (p.unit === 'serving') return `${p.amount} ${p.amount === 1 ? 'serving' : 'servings'}`;
-  if (p.unit === 'cup') return `${p.amount} ${p.amount === 1 ? 'cup' : 'cups'}`;
-  return `${p.amount} ${p.unit}`;
-}
+/** The unit after an amount: "serving", "servings", "g". */
+export const unitWord = (p: Portion) =>
+  (p.unit === 'serving' || p.unit === 'cup') && p.amount !== 1 ? `${p.unit}s` : p.unit;
 
-export function macroLine(m: Pick<Macros, 'protein' | 'carbs' | 'fat'>): string {
-  return `P ${round1(m.protein)} g · C ${round1(m.carbs)} g · F ${round1(m.fat)} g`;
-}
+/** "1 serving", "1.5 servings", "150 g", "2 tbsp". */
+export const portionText = (p: Portion) => `${p.amount} ${unitWord(p)}`;
 
 // ─── Meals ─────────────────────────────────────────────────────────────────────
 
 export type MealType = 'Breakfast' | 'Lunch' | 'Dinner' | 'Snack';
 
 export const MEAL_ORDER: readonly MealType[] = ['Breakfast', 'Lunch', 'Snack', 'Dinner'];
-
-export const MEAL_ICON: Record<MealType, IconName> = {
-  Breakfast: 'cafe-outline',
-  Lunch: 'sunny-outline',
-  Snack: 'nutrition-outline',
-  Dinner: 'moon-outline',
-};
 
 /** The meal people are most likely logging at this hour. */
 export function mealForHour(hour: number): MealType {
@@ -187,6 +169,15 @@ export function dayLabel(d: Date, today: Date): string {
 /** "Saturday, December 5". */
 export function longDate(d: Date): string {
   return d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+}
+
+/** When you last had a food, as part of a sentence: "you had it Friday". */
+export function eatenText(at: Date, today: Date): string {
+  const days = Math.round((startOfDay(today).getTime() - startOfDay(at).getTime()) / 86_400_000);
+  const when = days <= 0 ? 'today'
+    : days === 1 ? 'yesterday'
+    : at.toLocaleDateString('en-US', days < 7 ? { weekday: 'long' } : { month: 'short', day: 'numeric' });
+  return `you had it ${when}`;
 }
 
 /** When a food logged now for `day` should be stamped: now for today, noon for other days. */

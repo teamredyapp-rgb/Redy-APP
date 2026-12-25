@@ -28,7 +28,7 @@ export function PersonRow({ id, name, title = name, me, ring, ...row }: {
   name: string;
   title?: string;
   me?: boolean;
-  ring?: boolean;
+  ring?: boolean | 'seen';
   sub?: string;
   right?: ReactNode;
   chevron?: boolean;

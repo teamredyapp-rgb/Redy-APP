@@ -326,10 +326,11 @@ export default function WorkoutScreen() {
       };
     });
 
+    // Retries and reloads of this draft share a primary key within this account.
+    const id = uuid.v5(draftId, uid);
     try {
       await insertWorkoutLog({
-        // Retries and reloads of this draft share a primary key within this account.
-        id: uuid.v5(draftId, uid),
+        id,
         user_id: uid,
         workout_name: name,
         duration: seconds,
@@ -340,7 +341,7 @@ export default function WorkoutScreen() {
       });
 
       // The summary owns its snapshot. Back or reload here must not revive a saved draft.
-      if (!lsid) setSummary({ name: given, lifts, seconds, totalVolume, done: setsDone, total: setsTotal });
+      if (!lsid) setSummary({ id, name: given, lifts, seconds, totalVolume, done: setsDone, total: setsTotal });
       endWorkout(draftId);
       setFinishOpen(false);
       if (templateId) {

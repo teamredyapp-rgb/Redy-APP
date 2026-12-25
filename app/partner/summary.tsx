@@ -46,6 +46,8 @@ export default function LinkUpSummary() {
   const toUnit = (lb: number) => (units === 'metric' ? lbsToKg(lb) : lb);
 
   const [rewards, setRewards] = useState<Record<string, number>>({});
+  /** Who had finished, the last time the database added up the bonus. */
+  const [countedFor, setCountedFor] = useState<string | null>(null);
   const [friendIds, setFriendIds] = useState<Set<string>>(new Set());
   const [addStates, setAddStates] = useState<Record<string, AddState>>({});
   const [safetyTarget, setSafetyTarget] = useState<SafetyTarget | null>(null);
@@ -56,9 +58,11 @@ export default function LinkUpSummary() {
   useEffect(() => {
     if (!id || !userId) return;
     void (async () => {
-      await claimLinkUpXP(id).catch(() => 0);
-      const r = await fetchMyLinkUpXP(id, userId).catch(() => ({}));
+      const counted = await claimLinkUpXP(id).then(() => true, () => false);
+      const r = await fetchMyLinkUpXP(id, userId).catch(() => null);
+      if (!r) return;
       setRewards(r);
+      if (counted) setCountedFor(finishedKey);
       const total = Object.values(r).reduce((a, b) => a + b, 0);
       if (total > prevTotal.current) {
         if (prevTotal.current > 0) haptic('success');
@@ -79,6 +83,11 @@ export default function LinkUpSummary() {
   const topVol = useMemo(() => Math.max(0, ...members.map(m => m.volume)), [members]);
 
   const firstName = (uid: string) => (uid === userId ? 'You' : firstWord(cards.get(uid)?.display_name) ?? 'your partner');
+  // The bonus needs a partner's saved workout too. If you leave first, Today claims it for you.
+  const bonusNote = others.length === 0 ? 'Bonus XP needs at least one partner who logs sets.'
+    : waiting.length === others.length ? `Your bonus comes when ${waiting.map(w => firstName(w.user_id)).join(' or ')} finishes.`
+    : countedFor === finishedKey ? `No bonus for this one. ${LINKUP_NAME}s pay once a day, when you and a partner both save a workout.`
+    : 'Adding it up';
   const doublePRHint = waiting.length > 0 && me && me.pr_count > 0 && !rewards.double_pr
     ? waiting.map(w => firstName(w.user_id)).join(' or ')
     : null;
@@ -163,7 +172,7 @@ export default function LinkUpSummary() {
               })}
             </Animated.View>
 
-            <BonusXP rewards={rewards} hasPartners={others.length > 0} doublePRHint={doublePRHint} width={width} />
+            <BonusXP rewards={rewards} note={bonusNote} doublePRHint={doublePRHint} width={width} />
           </>
         )}
       </ScrollView>

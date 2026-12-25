@@ -1,6 +1,6 @@
 /**
  * A person's initials on a violet disc; yours is lime. A ring says they are here with
- * you, and the corner badge shows a record or a finished workout.
+ * you, or have a story up, and the corner badge shows a record or a finished workout.
  */
 
 import { View } from 'react-native';
@@ -18,13 +18,15 @@ const faceOf = (id: string) => FACES[[...id].reduce((n, ch) => (n * 31 + ch.char
 /** The ring stands this far off the face, and is this thick. */
 const RING_GAP = 3;
 const RING = 2.5;
+/** The ring of a story you have seen. */
+export const SEEN_RING = '#4A4560';
 
 export function PlayerAvatar({ id, name, size = 46, me, ring, badge, on }: {
   id: string;
   name: string;
   size?: number;
   me?: boolean;
-  ring?: boolean;
+  ring?: boolean | 'seen';
   badge?: 'pr' | 'done';
   /** The colour behind it, which the ring's gap and the badge's edge are drawn in. */
   on?: string;
@@ -45,7 +47,7 @@ export function PlayerAvatar({ id, name, size = 46, me, ring, badge, on }: {
           width: size, height: size, borderRadius: size / 2,
           alignItems: 'center', justifyContent: 'center',
           backgroundColor: me ? c.accentFace : faceOf(id),
-          ...(ring && { boxShadow: `0px 0px 0px ${RING_GAP}px ${behind}, 0px 0px 0px ${RING_GAP + RING}px ${colour}` }),
+          ...(ring && { boxShadow: `0px 0px 0px ${RING_GAP}px ${behind}, 0px 0px 0px ${RING_GAP + RING}px ${ring === 'seen' ? SEEN_RING : colour}` }),
         }}
       >
         <Big size={Math.max(12, Math.round(size * 0.41))} color={me ? c.accent : c.violetText} maxFontSizeMultiplier={1}>{initials(name)}</Big>

@@ -6,7 +6,8 @@
  * worth seeing live (a set, a PR, a hype, finishing). Supabase Realtime pushes
  * both to every phone in the session; a slow poll covers dropped sockets.
  *
- * Server side lives in lib/migrations/003_friends_and_link_up.sql.
+ * Server side lives in lib/migrations/003_friends_and_link_up.sql. Those totals are for
+ * show: bonus XP is counted from the saved workouts, in 010_link_up_xp_from_saved_workouts.sql.
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -169,7 +170,7 @@ export async function updateMyStats(sid: string, userId: string, stats: MemberSt
   if (error) throw error;
 }
 
-/** Marks you finished, tells the group, and claims your bonus XP. */
+/** Marks you finished, tells the group, and claims your bonus XP. Save the workout first: the XP is counted from it. */
 export async function finishLinkUp(sid: string, userId: string, stats: MemberStats): Promise<number> {
   const { error } = await supabase.from('linkup_members')
     .update({ ...stats, finished_at: new Date().toISOString() })
@@ -185,7 +186,7 @@ export async function claimLinkUpXP(sid: string): Promise<number> {
   return Number(data ?? 0);
 }
 
-/** Rewards that unlocked after you left (a partner PR'd later). Silent on failure. */
+/** Rewards that unlocked after you left (a partner finished later). Silent on failure. */
 export async function claimRecentLinkUpXP(): Promise<number> {
   const { data, error } = await supabase.rpc('claim_recent_linkup_xp');
   return error ? 0 : Number(data ?? 0);

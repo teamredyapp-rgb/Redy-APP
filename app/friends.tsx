@@ -17,6 +17,7 @@ import { Big, SectionTitle } from '@/components/ui/figures';
 import { BottomShade, EmptyState, ErrorState, LoadingState, Screen, ScreenHeader } from '@/components/ui/Screen';
 import { useUndoToast } from '@/components/ui/UndoToast';
 import { useAuth } from '@/lib/authContext';
+import { refreshCircle, useCircle } from '@/lib/circle';
 import {
   acceptFriend, fetchFriends, fetchMyIdentity, isMissingMigration, lastTrainedLabel, levelOf,
   removeFriendship, suggestHandle, type FriendRow, type MyIdentity,
@@ -38,6 +39,7 @@ export default function FriendsScreen() {
   const { invite } = useLocalSearchParams<{ invite?: string }>();
   const showUndo = useUndoToast();
   const [flash, showFlash] = useFlash();
+  const { friends: storytellers } = useCircle(userId);
 
   const [me, setMe] = useState<MyIdentity | null>(null);
   const [friends, setFriends] = useState<FriendRow[]>([]);
@@ -64,7 +66,7 @@ export default function FriendsScreen() {
     }
   }, [userId]);
 
-  useFocusEffect(useCallback(() => { void load(); }, [load]));
+  useFocusEffect(useCallback(() => { void load(); void refreshCircle(userId); }, [load, userId]));
 
   const retry = useCallback(() => { setPhase('loading'); void load(); }, [load]);
 
@@ -135,9 +137,13 @@ export default function FriendsScreen() {
 
   // ── What is on screen ──────────────────────────────────────────────────────
 
+  const ringOf = (id: string) => {
+    const story = storytellers.find(t => t.id === id);
+    return story?.seen ? 'seen' : !!story;
+  };
   const sheets = (
     <>
-      <FriendSheet friend={sheetFriend} visible={sheetOpen} onClose={closeSheet} onRemove={removeFriend} onSafety={safetyFromSheet} />
+      <FriendSheet hasStory={!!sheetFriend && !!ringOf(sheetFriend.id)} friend={sheetFriend} visible={sheetOpen} onClose={closeSheet} onRemove={removeFriend} onSafety={safetyFromSheet} />
       <SafetySheet target={safetyTarget} onClose={() => setSafetyTarget(null)} onBlocked={onBlocked} />
     </>
   );
@@ -224,6 +230,7 @@ export default function FriendsScreen() {
                 <Person key={f.friendship_id}>
                   <PersonRow
                     chevron
+                    ring={ringOf(f.id)}
                     first={i === 0}
                     minHeight={ROW}
                     id={f.id}

@@ -86,9 +86,10 @@ const REWARDS: [key: string, label: (xp: number) => string][] = [
 ];
 const EARNED = 138;
 
-export function BonusXP({ rewards, hasPartners, doublePRHint, width }: {
+export function BonusXP({ rewards, note, doublePRHint, width }: {
   rewards: Record<string, number>;
-  hasPartners: boolean;
+  /** Why there is none, while there is none. */
+  note: string;
   /** Names of partners still lifting whose record would unlock Double PR, if any. */
   doublePRHint: string | null;
   /** Room for the big number. */
@@ -108,9 +109,7 @@ export function BonusXP({ rewards, hasPartners, doublePRHint, width }: {
         </Animated.View>
       ))}
       {total === 0 ? (
-        <Txt variant="sub" tone="muted" accessibilityLiveRegion="polite">
-          {hasPartners ? 'Adding it up' : 'Bonus XP needs at least one partner who logs sets.'}
-        </Txt>
+        <Txt variant="sub" tone="muted" accessibilityLiveRegion="polite">{note}</Txt>
       ) : (
         <Animated.View entering={rowEnter} layout={rowLayout} style={s.earned} accessible accessibilityLiveRegion="polite" accessibilityLabel={`You earned ${total} XP`}>
           <Txt variant="bodyStrong">You earned</Txt>

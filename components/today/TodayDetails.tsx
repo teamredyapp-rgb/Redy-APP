@@ -4,7 +4,7 @@ import { Text, View } from 'react-native';
 
 import { MacroBars, macroList } from '@/components/food/Macros';
 import { StepsRow } from '@/components/today/StepsRow';
-import { Button, buttonLook, Icon, PressableScale } from '@/components/ui';
+import { Button, buttonLook, Icon, PressableScale, Txt } from '@/components/ui';
 import { Bar, Big, Row, RowIcon, SectionTitle, statusColor, Unit } from '@/components/ui/figures';
 import type { RecoveryLog } from '@/lib/database';
 import type { NutritionTargets } from '@/lib/nutritionTargets';
@@ -145,9 +145,18 @@ export function BodyWeight({ now, goal, start, unit, onPress }: {
 
 // ─── Daily goals ───────────────────────────────────────────────────────────────
 
-export interface GoalPill { label: string; done: boolean; over?: boolean; onPress: () => void }
+export interface GoalPill {
+  label: string;
+  done: boolean;
+  over?: boolean;
+  /** Nothing is logged for it today, so it opens the place to log it: "Opens Food". */
+  opens?: string;
+  /** Being claimed now. */
+  busy: boolean;
+  onPress: () => void;
+}
 
-export function DailyGoals({ goals }: { goals: readonly GoalPill[] }) {
+export function DailyGoals({ goals, waiting, failed }: { goals: readonly GoalPill[]; waiting: boolean; failed: boolean }) {
   const { c } = useTheme();
   return (
     <View>
@@ -159,9 +168,11 @@ export function DailyGoals({ goals }: { goals: readonly GoalPill[] }) {
             <PressableScale
               key={g.label}
               onPress={g.onPress}
-              disabled={g.done}
-              accessibilityLabel={g.done ? `${g.label} goal claimed today` : `Mark ${g.label} goal done for 100 XP`}
-              style={[look.box, { flex: g.done ? 1.33 : 1, paddingHorizontal: space.sm }]}
+              disabled={g.done || waiting}
+              accessibilityLabel={g.done ? `${g.label} goal claimed today` : g.opens ? `${g.label} goal, nothing logged today` : `Claim 100 XP for your ${g.label} goal`}
+              accessibilityHint={g.done ? undefined : g.opens}
+              accessibilityState={{ disabled: g.done || waiting, busy: g.busy }}
+              style={[look.box, { flex: g.done ? 1.33 : 1, paddingHorizontal: space.sm, opacity: g.busy ? 0.5 : 1 }]}
             >
               {g.done && <Icon name="checkmark" size={20} color={look.fg} />}
               <Text maxFontSizeMultiplier={1.3} numberOfLines={1} style={look.label}>{g.label}</Text>
@@ -169,6 +180,7 @@ export function DailyGoals({ goals }: { goals: readonly GoalPill[] }) {
           );
         })}
       </View>
+      {failed && <Txt variant="sub" tone="danger" accessibilityLiveRegion="polite" style={{ marginTop: space.sm }}>That didn’t work. Check your connection, then try again.</Txt>}
     </View>
   );
 }

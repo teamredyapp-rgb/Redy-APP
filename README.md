@@ -21,6 +21,7 @@ Built with Expo (React Native) and Supabase.
   - Favorites, recent foods, copying meals from another day, and browsing history.
   - Calorie and macro targets calculated from your profile.
 - **Progress:** XP, level and rank; weight history chart; current streaks; pillar averages by week, month, 3 months and year; 46 achievement badges with the date each was earned.
+- **Friends:** put a finished workout on your story for 24 hours, and see who leads the week by XP, gym time and Link Ups.
 - **Accounts:** email and password, magic link, email verification and password reset, plus onboarding that sets your goals.
 
 ## Tech stack
@@ -49,6 +50,7 @@ lib/
   supabase.ts             Supabase client
   database.ts             Table types and query helpers
   workoutContext.tsx      Active workout state (timer, persistence, sets)
+  circle.ts               Friends' stories and the weekly board (shared store)
   progressData.ts         History → stats, streaks, badges, charts (shared store)
   nutritionTargets.ts     Calorie and macro target math
   sets.ts                 Left/right (unilateral) set helpers
@@ -83,8 +85,14 @@ In the Supabase dashboard, open **SQL Editor → New query** and run these files
 3. `lib/migrations/002_weight_logs.sql`: adds weight history.
 4. `lib/migrations/003_friends_and_link_up.sql`: adds friends and Link Up.
 5. `lib/migrations/004_reports_and_blocks.sql`: adds reporting, blocking and the function that account deletion uses.
+6. `lib/migrations/005_profile_goal_columns.sql`: adds the height, goal and activity columns to a profiles table made before they existed.
+7. `lib/migrations/006_stories_and_weekly_board.sql`: adds workout stories and the weekly board.
+8. `lib/migrations/007_daily_goal_xp.sql`: adds the function that pays a daily goal's 100 XP, once a day and only for something logged that day.
+9. `lib/migrations/008_xp_from_the_database_only.sql`: stops phones writing XP themselves. An app from before 007 can no longer save daily goal XP.
+10. `lib/migrations/009_friend_requests_accept_only.sql`: accepting a friend request can no longer change who it came from.
+11. `lib/migrations/010_link_up_xp_from_saved_workouts.sql`: pays Link Up XP from the workouts people saved, once a day.
 
-Each file is safe to run more than once.
+Each file is safe to run more than once. If you run 003 again, run 010 after it: 003 brings the old Link Up XP rule back.
 
 ### 3. Point the app at your Supabase project
 

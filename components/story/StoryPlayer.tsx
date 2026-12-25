@@ -1,8 +1,9 @@
 /**
- * Plays the Wrapped slides as a story. Tap the left 30% to go back and the rest
- * to go forward, press and hold to pause, swipe down to close. A screen reader gets
- * next, previous and pause as actions. Each slide advances by itself after 6.5 s;
- * the current bar fills linearly over that time and freezes while paused.
+ * Plays slides as a story: Wrapped, and the workouts friends put up. Tap the left 30%
+ * to go back and the rest to go forward, press and hold to pause, swipe down to close.
+ * A screen reader gets next, previous and pause as actions. Each slide advances by
+ * itself after 6.5 s; the current bar fills linearly over that time and freezes while
+ * paused. The last slide stays, unless there is an `onEnd`.
  *
  * The timer only runs while the screen is focused and the app is in the
  * foreground. With Reduce Motion on there is no timer at all (taps only) and
@@ -10,7 +11,7 @@
  */
 
 import { useIsFocused } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppState, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -27,8 +28,6 @@ import Animated, {
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { haptic, makeStyles, spring } from '@/theme';
-import { ShareActions, useShareCard } from './ShareCard';
-import { buildSlides, FILL, Slide, type Story } from './slides';
 import { StoryFrame } from './StoryFrame';
 
 const SLIDE_MS = 6500;
@@ -73,34 +72,56 @@ function StoryBars({ count, index, progress, filled }: { count: number; index: n
 
 // ─── Player ────────────────────────────────────────────────────────────────────
 
-export function StoryPlayer({ story, label, onClose }: { story: Story; label: string; onClose: () => void }) {
+export function StoryPlayer({ count, start = 0, part, label, note, closeLabel, filled, footer, onShow, onEnd, onClose, children }: {
+  count: number;
+  /** The slide it opens on. */
+  start?: number;
+  /** The run of slides that share the bars at the top. All of them when left out. */
+  part?: (index: number) => { from: number; count: number };
+  label: (index: number) => string;
+  note?: (index: number) => string;
+  closeLabel?: string;
+  /** The slide is one bright colour. */
+  filled?: (index: number) => boolean;
+  footer?: (index: number) => ReactNode;
+  onShow?: (index: number) => void;
+  /** After the last slide. Can come more than once while the story is closing. */
+  onEnd?: () => void;
+  onClose: () => void;
+  children: (index: number) => ReactNode;
+}) {
   const s = useStyles();
   const reduceMotion = useReducedMotion();
   const focused = useIsFocused();
   const appActive = useAppActive();
   const { width } = useWindowDimensions();
-  const { cardRef, share, sharing } = useShareCard(story.d);
+  /** The slide that stays until you leave. */
+  const stop = onEnd ? -1 : count - 1;
 
-  const slides = useMemo(() => buildSlides(story), [story]);
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(start);
   const [paused, setPaused] = useState(false);
   const [held, setHeld] = useState(false);
   const [dragging, setDragging] = useState(false);
   // Under Reduce Motion the bars show position only: the current one is full.
   const progress = useSharedValue(reduceMotion ? 1 : 0);
 
-  const kind = slides[index];
-  const filled = !!FILL[kind];
-  const last = index === slides.length - 1;
+  const bright = !!filled?.(index);
+  const bars = part?.(index) ?? { from: 0, count };
+  const last = index === stop;
   const running = !reduceMotion && !last && !paused && !held && !dragging && focused && appActive;
 
   const go = useCallback((dir: 1 | -1) => {
-    const next = Math.min(Math.max(index + dir, 0), slides.length - 1);
-    if (next === index) return;
-    progress.set(reduceMotion || next === slides.length - 1 ? 1 : 0);
+    const next = Math.min(Math.max(index + dir, 0), count - 1);
+    if (next === index) {
+      if (dir === 1) onEnd?.();
+      return;
+    }
+    progress.set(reduceMotion || next === stop ? 1 : 0);
     setIndex(next);
     haptic('select');
-  }, [index, slides.length, progress, reduceMotion]);
+  }, [index, count, stop, onEnd, progress, reduceMotion]);
+
+  useEffect(() => { onShow?.(index); }, [index, onShow]);
 
   // The timer is the bar's own animation: when it finishes, move on. Pausing
   // cancels it in place, so resuming only waits for what was left. A new slide
@@ -136,12 +157,14 @@ export function StoryPlayer({ story, label, onClose }: { story: Story; label: st
 
   return (
     <StoryFrame
-      label={label}
+      label={label(index)}
+      note={note?.(index)}
+      closeLabel={closeLabel}
       onClose={onClose}
       onDragging={setDragging}
-      bars={<StoryBars count={slides.length} index={index} progress={progress} filled={filled} />}
-      filled={filled}
-      footer={last && <ShareActions onShare={share} sharing={sharing} onDone={onClose} />}
+      bars={<StoryBars count={bars.count} index={index - bars.from} progress={progress} filled={bright} />}
+      filled={bright}
+      footer={footer?.(index)}
     >
       <GestureDetector gesture={tapOrHold}>
         <View
@@ -161,12 +184,12 @@ export function StoryPlayer({ story, label, onClose }: { story: Story; label: st
           }}
         >
           <Animated.View
-            key={`${index}-${kind}`}
+            key={index}
             entering={reduceMotion ? undefined : ENTER}
             exiting={reduceMotion ? undefined : EXIT}
             style={StyleSheet.absoluteFill}
           >
-            <Slide kind={kind} story={story} cardRef={cardRef} />
+            {children(index)}
           </Animated.View>
         </View>
       </GestureDetector>

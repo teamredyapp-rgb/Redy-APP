@@ -8,14 +8,14 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 
+import { StoryFrame } from '@/components/story/StoryFrame';
 import { Button, Txt } from '@/components/ui';
 import { Bar } from '@/components/ui/figures';
 import { ErrorState, LoadingState } from '@/components/ui/Screen';
 import { fmt, plural } from '@/components/wrapped/format';
 import { Say, Sheet, Title, useStage, Words } from '@/components/wrapped/stage';
 import type { Story } from '@/components/wrapped/slides';
-import { StoryFrame } from '@/components/wrapped/StoryFrame';
-import { StoryPlayer } from '@/components/wrapped/StoryPlayer';
+import { WrappedPlayer } from '@/components/wrapped/WrappedPlayer';
 import { YearNumber } from '@/components/wrapped/YearArt';
 import { requireAccount } from '@/lib/accountGate';
 import { computeBadges, EMPTY_STATS } from '@/lib/achievements';
@@ -85,6 +85,7 @@ export default function WrappedScreen() {
     return (
       <StoryFrame
         label={label}
+        closeLabel="Close Wrapped"
         onClose={close}
         footer={<Button label="Create a free account" onPress={() => requireAccount(null, 'profile')} />}
       >
@@ -95,7 +96,7 @@ export default function WrappedScreen() {
 
   if (!story) {
     return (
-      <StoryFrame label={label} onClose={close}>
+      <StoryFrame label={label} closeLabel="Close Wrapped" onClose={close}>
         <View style={{ flex: 1, justifyContent: 'center' }}>
           {loaded ? <ErrorState title="Couldn’t load your year" onRetry={retry} /> : <LoadingState label={`Adding up your ${year}`} />}
         </View>
@@ -107,7 +108,7 @@ export default function WrappedScreen() {
   if (done < MIN_WORKOUTS_FOR_WRAPPED) {
     const left = MIN_WORKOUTS_FOR_WRAPPED - done;
     return (
-      <StoryFrame label={label} onClose={close}>
+      <StoryFrame label={label} closeLabel="Close Wrapped" onClose={close}>
         <Before year={year} title="is warming" end="up" text={`Log ${left} more ${plural(left, 'workout', 'workouts')} in ${year} and your Wrapped opens.`}>
           <Bar value={done / MIN_WORKOUTS_FOR_WRAPPED} label={`${done} of ${MIN_WORKOUTS_FOR_WRAPPED} workouts logged`} />
           <Txt variant="numSm" tone="muted" style={{ marginTop: 8 }}>{fmt(done)} of {MIN_WORKOUTS_FOR_WRAPPED} workouts</Txt>
@@ -116,5 +117,5 @@ export default function WrappedScreen() {
     );
   }
 
-  return <StoryPlayer story={story} label={label} onClose={close} />;
+  return <WrappedPlayer story={story} label={label} onClose={close} />;
 }

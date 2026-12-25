@@ -8,9 +8,9 @@ export const LINKUP_NAME = 'Link Up';
 
 export const LINKUP_MAX_PEOPLE = 6;
 
-/** Must match claim_linkup_xp() in lib/migrations/003_friends_and_link_up.sql. */
+/** Must match claim_linkup_xp() in lib/migrations/010_link_up_xp_from_saved_workouts.sql. */
 export const LINKUP_XP = {
-  together:   150, // you and at least one partner logged sets
+  together:   150, // you and at least one partner finished, with a saved workout
   perPR:      50,  // per PR, up to 5
   maxPRs:     5,
   doublePR:   100, // you AND a partner both PR'd

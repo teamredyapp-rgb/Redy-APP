@@ -12,6 +12,7 @@ import { deleteMyAccount, forgetAccountOnDevice } from '@/lib/accountDeletion';
 import { exportMyData } from '@/lib/dataExport';
 import { useAuth } from '@/lib/authContext';
 import { setActiveLinkUp } from '@/lib/linkUp';
+import { resetCircle } from '@/lib/circle';
 import { resetProgress, useProgress } from '@/lib/progressData';
 import { fetchFriends, fetchMyIdentity } from '@/lib/social';
 import { supabase } from '@/lib/supabase';
@@ -74,6 +75,7 @@ export function AccountSheet({ visible, onClose, totalXP }: { visible: boolean; 
     onClose();
     endWorkout(); // don't carry an unfinished workout into another account
     resetProgress();
+    resetCircle();
     setActiveLinkUp(null);
     await supabase.auth.signOut();
     // app/_layout.tsx's auth listener sends the user to /welcome
@@ -97,6 +99,7 @@ export function AccountSheet({ visible, onClose, totalXP }: { visible: boolean; 
       await deleteMyAccount();
       endWorkout();
       resetProgress();
+      resetCircle();
       setActiveLinkUp(null);
       onClose();
       // Sign out only once the sheet is gone; app/_layout.tsx then goes to /welcome

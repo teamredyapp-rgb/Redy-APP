@@ -1,7 +1,7 @@
 /**
- * The frame every Wrapped view sits in: the slide from edge to edge, the bars and the
- * "Redy Wrapped" row with the close button on top of it, and swipe down anywhere to
- * close. The drag follows the finger and its speed carries into the closing (or
+ * The frame every story sits in, Wrapped and a friend's workout: the slide from edge to
+ * edge, the bars and a row with a name and the close button on top of it, and swipe down
+ * anywhere to close. The drag follows the finger and its speed carries into the closing (or
  * settling) spring.
  *
  * The app has no gesture root above its routes, so the frame brings its own.
@@ -22,10 +22,13 @@ const CLOSE_DISTANCE = 120;
 const CLOSE_VELOCITY = 900;
 
 export function StoryFrame({
-  label, onClose, onDragging, bars, filled, children, footer,
+  label, note, closeLabel = 'Close', onClose, onDragging, bars, filled, children, footer,
 }: {
   /** Shown top left, e.g. "Redy Wrapped 2026". */
   label: string;
+  /** Something quiet after it, e.g. "2 h ago". */
+  note?: string;
+  closeLabel?: string;
   onClose: () => void;
   /** Told when a swipe-down drag starts and ends, so the story can hold its timer. */
   onDragging?: (dragging: boolean) => void;
@@ -71,8 +74,10 @@ export function StoryFrame({
           <View pointerEvents="box-none" style={[s.top, { paddingTop: insets.top + 4 }]}>
             {bars}
             <View pointerEvents="box-none" style={s.topRow}>
-              <Txt variant="label" maxFontSizeMultiplier={1.3} numberOfLines={1} style={[{ flex: 1 }, filled && { color: c.onAccent }]}>{label}</Txt>
-              <PressableScale onPress={onClose} accessibilityLabel="Close Wrapped" style={[s.close, filled && s.closeFilled]}>
+              <Txt variant="label" maxFontSizeMultiplier={1.3} numberOfLines={1} style={[{ flex: 1 }, filled && { color: c.onAccent }]}>
+                {label}{!!note && <Txt variant="label" tone="soft">{`  ${note}`}</Txt>}
+              </Txt>
+              <PressableScale onPress={onClose} accessibilityLabel={closeLabel} style={[s.close, filled && s.closeFilled]}>
                 <Icon name="close" size={22} color={c.text} />
               </PressableScale>
             </View>

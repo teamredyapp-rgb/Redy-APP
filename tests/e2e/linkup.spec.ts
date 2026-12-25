@@ -127,6 +127,7 @@ test('two people: each sees the other set by set, then the finish', async ({ bro
   await expect(ana.app.getByText('You trained with Ben.')).toBeVisible();
   await seeFinish([ben], ana, 1);
   await expect(ana.app.getByText('Still lifting')).toHaveCount(1);
+  await expect(ana.app.getByText('Your bonus comes when Ben finishes.')).toBeVisible();
   await finish(ben);
   await expect(ben.app.getByText('You trained with Ana.')).toBeVisible();
   for (const person of [ana, ben]) {
@@ -139,6 +140,27 @@ test('two people: each sees the other set by set, then the finish', async ({ bro
   expect(sorted(session.members)).toEqual(memberOf([ana, ben], { sets: 1, volume: 760, finished: true }));
   for (const person of [ana, ben]) {
     await expect.poll(() => ownRows(person, session.id), live).toEqual({ workouts: [760], xp: { together: 150 } });
+  }
+});
+
+test('a second Link Up on the same day pays nothing, and says why', async ({ browser }) => {
+  const group = await people(browser, ['Ana', 'Ben']);
+  const [ana, ben] = group;
+  const { data: first } = await ana.db.rpc('create_linkup', { p_plan: null }).throwOnError();
+  await ben.db.rpc('join_linkup', { p_code: first.code }).throwOnError();
+  for (const { db, id } of group) {
+    const sets_detail = [{ exercise_id: 'row', name: 'Barbell Row', muscle: 'Back', sets: [{ type: 'WS', weight: '95', reps: '8' }] }];
+    await db.from('workout_logs').insert({ user_id: id, workout_name: 'Push', sets_detail }).throwOnError();
+    await db.from('linkup_members').update({ sets_done: 1, finished_at: new Date().toISOString() })
+      .eq('session_id', first.id).eq('user_id', id).throwOnError();
+  }
+  for (const { db } of group) expect((await db.rpc('claim_linkup_xp', { sid: first.id }).throwOnError()).data).toBe(150);
+
+  await startTogether(ana, [ben]);
+  for (const person of group) await person.addBench();
+  for (const person of group) await finish(person);
+  for (const person of group) {
+    await expect(person.app.getByText('No bonus for this one. Link Ups pay once a day, when you and a partner both save a workout.')).toBeVisible(live);
   }
 });
 

@@ -128,12 +128,12 @@ const THINGS: readonly [lbs: number, name: string][] = [
   [300_000, 'a blue whale'], [12_000, 'an elephant'], [3_000, 'a small car'], [900, 'a grand piano'], [150, 'a refrigerator'],
 ];
 
-/** "You lifted a grand piano, 12 times over." */
-export function liftedLine(lbs: number, setsDone: number): string {
+/** "You lifted a grand piano, 12 times over." Or somebody else did. */
+export function liftedLine(lbs: number, setsDone: number, who = 'You'): string {
   // The heaviest thing you lifted at least twice reads better than 1.2 of a bigger one
   const [weight, name] = THINGS.find(([w]) => lbs >= w * 2) ?? THINGS[THINGS.length - 1];
   const times = Math.floor(lbs / weight);
-  if (times >= 2) return `You lifted ${name}, ${times === 2 ? 'twice' : `${times} times`} over.`;
-  if (times === 1) return `You lifted ${name}.`;
+  if (times >= 2) return `${who} lifted ${name}, ${times === 2 ? 'twice' : `${times} times`} over.`;
+  if (times === 1) return `${who} lifted ${name}.`;
   return setsDone === 1 ? 'One set in the books.' : `${setsDone} sets in the books.`;
 }

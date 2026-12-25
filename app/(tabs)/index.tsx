@@ -1,6 +1,6 @@
 /**
- * Today: your level, three numbers at a glance and your next workout on one
- * full screen. Scroll for food, what is behind your recovery score, body
+ * Today: your level, stories, three numbers at a glance and your next workout on
+ * one full screen. Scroll for food, what is behind your recovery score, body
  * weight and the daily goals.
  */
 
@@ -13,6 +13,7 @@ import { useLogSheets } from '@/components/log/LogSheets';
 import { useWorkoutLauncher } from '@/components/log/useWorkoutLauncher';
 import { AccountSheet } from '@/components/today/AccountSheet';
 import { LevelUpOverlay } from '@/components/today/LevelUpOverlay';
+import { StoriesRow } from '@/components/today/StoriesRow';
 import { BodyWeight, DailyGoals, FoodToday, sleepText, WhyRecovery } from '@/components/today/TodayDetails';
 import { GlanceRow, TodayHeader, type Glance } from '@/components/today/TodayTop';
 import { WorkoutPickerSheet } from '@/components/today/WorkoutPickerSheet';
@@ -23,7 +24,8 @@ import { Screen } from '@/components/ui/Screen';
 import { CARD_FILL, CARD_PAD, CardActions, CardArt, CardBody, CardChip, CardWords, liftCount, planLine } from '@/components/WorkoutCard';
 import { requireAccount } from '@/lib/accountGate';
 import { useAuth } from '@/lib/authContext';
-import { fetchWorkoutTemplates, insertXPLog, type WorkoutLog, type WorkoutTemplateWithExercises } from '@/lib/database';
+import { refreshCircle } from '@/lib/circle';
+import { claimDailyGoal, fetchWorkoutTemplates, type DailyGoal, type WorkoutLog, type WorkoutTemplateWithExercises } from '@/lib/database';
 import { claimRecentLinkUpXP } from '@/lib/linkUp';
 import { workoutLook } from '@/lib/muscles';
 import { DEFAULT_TARGETS } from '@/lib/nutritionTargets';
@@ -35,8 +37,12 @@ import { levelFromXP } from '@/lib/xp';
 import { haptic, layout, makeStyles, space, useTheme } from '@/theme';
 
 const TRAINING_SETS_TARGET = 20; // sets per day that fill the training goal
-const GOAL_SOURCES = ['recovery', 'nutrition', 'training'] as const;
-const GOAL_LABELS = ['Recovery', 'Food', 'Training'] as const;
+/** `opens`: where a goal takes you while nothing is logged for it today. */
+const GOALS = [
+  { goal: 'recovery', label: 'Recovery', opens: 'Opens the check-in' },
+  { goal: 'nutrition', label: 'Food', opens: 'Opens Food' },
+  { goal: 'training', label: 'Training', opens: 'Opens Train' },
+] as const satisfies readonly { goal: DailyGoal; label: string; opens: string }[];
 const WEEK_MS = 7 * 86_400_000;
 /** The card never gets shorter than this: on a small phone the page scrolls instead. */
 const CARD_MIN_HEIGHT = 430;
@@ -115,9 +121,12 @@ export default function TodayScreen() {
 
   const [viewport, setViewport] = useState(0);
   const [templates, setTemplates] = useState<WorkoutTemplateWithExercises[] | null>(null);
-  /** XP counted on screen before the server has it: goals just claimed, Link Up rewards just paid. */
+  /** XP just claimed, until the history on screen has been loaded again. */
   const [earned, setEarned] = useState({ uid, total: 0 });
   const [goalDone, setGoalDone] = useState([false, false, false]);
+  /** The goal being claimed. One at a time, so the XP on screen adds up. */
+  const [claiming, setClaiming] = useState<number | null>(null);
+  const [claimFailed, setClaimFailed] = useState(false);
   const [levelUp, setLevelUp] = useState<{ level: number; totalXP: number } | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -129,6 +138,7 @@ export default function TodayScreen() {
     if (!uid) { setTemplates([]); return; }
     let cancelled = false;
     void refreshProgress(uid);
+    void refreshCircle(uid);
     fetchWorkoutTemplates(uid)
       .then(list => { if (!cancelled) setTemplates(list); })
       .catch(() => { if (!cancelled) setTemplates(list => list ?? []); });
@@ -202,21 +212,31 @@ export default function TodayScreen() {
   ];
 
   // ── Daily goals ────────────────────────────────────────────────────────────
-  const claimGoal = (idx: number) => {
+  const isToday = (row: { logged_at?: string }) => dayKey(row.logged_at ?? '') === dayKey(new Date());
+  const goalLogged = [progress?.recoveries, progress?.foods, progress?.workouts].map(rows => !!rows?.some(isToday));
+  const openGoalLog = [openCheckIn, () => router.navigate('/food'), () => router.navigate('/train')];
+
+  const claimGoal = async (idx: number) => {
     if (!requireAccount(uid, 'goal')) return;
-    if (goalDone[idx]) return; // already claimed today
-    haptic('success');
-    const next = goalDone.map((done, i) => done || i === idx);
-    const total = totalXP + 100;
-    setGoalDone(next);
-    AsyncStorage.setItem(goalsKey(uid), JSON.stringify(next)).catch(() => {});
-    setEarned({ uid, total });
-    const reached = levelFromXP(total).level;
-    if (reached > level.level) setLevelUp({ level: reached, totalXP: total });
-    // Saved in the background: the number on screen already counts it
-    insertXPLog({ user_id: uid, amount: 100, source: `goal_${GOAL_SOURCES[idx]}` })
-      .then(() => refreshProgress(uid))
-      .catch(() => {});
+    setClaimFailed(false);
+    if (progress && !goalLogged[idx]) { openGoalLog[idx](); return; }
+    setClaiming(idx);
+    try {
+      const total = totalXP + await claimDailyGoal(GOALS[idx].goal);
+      haptic('success');
+      const next = goalDone.map((done, i) => done || i === idx);
+      setGoalDone(next);
+      AsyncStorage.setItem(goalsKey(uid), JSON.stringify(next)).catch(() => {});
+      setEarned({ uid, total });
+      const reached = levelFromXP(total).level;
+      if (reached > level.level) setLevelUp({ level: reached, totalXP: total });
+    } catch {
+      haptic('warning');
+      setClaimFailed(true);
+    } finally {
+      setClaiming(null);
+    }
+    void refreshProgress(uid);
   };
 
   const dismissLevelUp = useCallback(() => setLevelUp(null), []);
@@ -236,6 +256,7 @@ export default function TodayScreen() {
             totalXP={totalXP}
             onAccount={() => { if (requireAccount(uid, 'profile')) setAccountOpen(true); }}
           />
+          <StoriesRow uid={uid} name={progress?.profile?.username || 'You'} workouts={progress?.workouts ?? []} />
           <GlanceRow items={glance} />
           {status === 'error' && !progress ? (
             <Panel style={{ gap: space.md, marginHorizontal: layout.dockPad }}>
@@ -258,7 +279,16 @@ export default function TodayScreen() {
           <WhyRecovery latest={latest} protein={food.protein} proteinTarget={targets.protein} onCheckIn={openCheckIn} />
           <BodyWeight now={weight} goal={goalWeight} start={inUnit(progress?.weights[0]?.weight_lbs)} unit={unit} onPress={openWeight} />
           <DailyGoals
-            goals={GOAL_LABELS.map((label, i) => ({ label, done: goalDone[i], over: i === 1 && left < 0, onPress: () => claimGoal(i) }))}
+            goals={GOALS.map(({ goal, label, opens }, i) => ({
+              label,
+              done: goalDone[i],
+              over: goal === 'nutrition' && left < 0,
+              opens: progress && !goalLogged[i] ? opens : undefined,
+              busy: claiming === i,
+              onPress: () => { void claimGoal(i); },
+            }))}
+            waiting={claiming !== null}
+            failed={claimFailed}
           />
         </View>
       </ScrollView>

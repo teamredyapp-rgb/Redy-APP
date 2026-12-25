@@ -92,7 +92,7 @@ export function GlanceRow({ items }: { items: readonly [Glance, Glance, Glance] 
           <Big size={28} color={g.color} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
             {g.value}{!!g.unit && <Unit size={13}>{g.unit}</Unit>}
           </Big>
-          <View style={{ marginTop: 4 }}>
+          <View style={{ marginTop: 5 }}>
             {g.lines.map(l => (
               <Txt key={l.text} variant="caption" tone="muted" maxFontSizeMultiplier={1.4} style={[{ lineHeight: 16 }, !!l.color && { color: l.color }]}>{l.text}</Txt>
             ))}
@@ -110,7 +110,7 @@ const useStyles = makeStyles(c => ({
   },
   day: { flexShrink: 1 },
   level: { flexDirection: 'row', alignItems: 'center', gap: 10, marginLeft: 'auto', minHeight: RING },
-  glance: { flexDirection: 'row', paddingHorizontal: layout.screenPad, paddingTop: 2, paddingBottom: space.md },
+  glance: { flexDirection: 'row', paddingHorizontal: layout.screenPad, paddingBottom: space.md },
   cell: { paddingHorizontal: 10, minHeight: 44 },
   cellLine: { borderLeftWidth: 1, borderLeftColor: c.meterOff },
 }));

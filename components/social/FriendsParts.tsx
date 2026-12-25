@@ -11,7 +11,7 @@ import Animated from 'react-native-reanimated';
 
 import { Button, Icon, IconButton, Panel, PressableScale, Txt } from '@/components/ui';
 import { Big, PageName, Row, RowIcon } from '@/components/ui/figures';
-import { Sheet } from '@/components/ui/Sheet';
+import { CLOSE_MS, Sheet } from '@/components/ui/Sheet';
 import { StagePage } from '@/components/ui/StagePage';
 import { LINKUP_NAME } from '@/constants/social';
 import { requireAccount } from '@/lib/accountGate';
@@ -328,8 +328,10 @@ export function AddFriend({ myId, initialQuery, onAdded, onShareCode }: {
 
 // ─── One friend ────────────────────────────────────────────────────────────────
 
-export function FriendSheet({ friend, visible, onClose, onRemove, onSafety }: {
+export function FriendSheet({ friend, hasStory, visible, onClose, onRemove, onSafety }: {
   friend: FriendRow | null;
+  /** They have a workout up now. */
+  hasStory: boolean;
   visible: boolean;
   onClose: () => void;
   onRemove: (f: FriendRow) => void;
@@ -344,8 +346,22 @@ export function FriendSheet({ friend, visible, onClose, onRemove, onSafety }: {
       title={friend.display_name}
       sub={`@${friend.handle}, level ${levelOf(friend.total_xp)}, ${lastTrainedLabel(friend.last_workout_at)}`}
     >
+      {hasStory && (
+        <Row
+          first chevron minHeight={SHEET_ROW}
+          lead={<RowIcon name="play" color={c.violet} />}
+          title="See their story"
+          titleColor={c.violet}
+          sub="The workout they put up"
+          onPress={() => {
+            onClose();
+            // The story opens as a modal, which can't happen while this one is still closing
+            setTimeout(() => router.push({ pathname: '/story', params: { who: friend.id } }), CLOSE_MS + 40);
+          }}
+        />
+      )}
       <Row
-        first chevron minHeight={SHEET_ROW}
+        first={!hasStory} chevron minHeight={SHEET_ROW}
         lead={<RowIcon name="people-outline" color={c.violet} />}
         title={`${LINKUP_NAME} now`}
         titleColor={c.violet}

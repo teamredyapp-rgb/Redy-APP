@@ -74,14 +74,6 @@ export interface RecoveryLog {
   logged_at?:   string;
 }
 
-export interface XPLog {
-  id?:        string;
-  user_id:    string;
-  amount:     number;
-  source:     string;
-  created_at?: string;
-}
-
 // ─── Insert helpers ───────────────────────────────────────────────────────────
 
 export async function insertFoodLog(
@@ -160,13 +152,18 @@ export async function insertWorkoutLog(
   if (error) throw error;
 }
 
-export async function insertXPLog(
-  log: Omit<XPLog, 'id' | 'created_at'>,
-): Promise<void> {
-  const { error } = await supabase
-    .from('xp_logs')
-    .insert({ ...log, created_at: new Date().toISOString() });
+export type DailyGoal = 'recovery' | 'nutrition' | 'training';
+
+/**
+ * Claims a goal's 100 XP. The database pays each goal once a day, and only when
+ * something was logged for it today. Returns the XP it paid: 0 if it already had.
+ */
+export async function claimDailyGoal(goal: DailyGoal): Promise<number> {
+  const { data, error } = await supabase.rpc('claim_daily_goal', {
+    goal, utc_offset: -new Date().getTimezoneOffset(),
+  });
   if (error) throw error;
+  return Number(data ?? 0);
 }
 
 // ─── Exercise Favorites ───────────────────────────────────────────────────────
@@ -508,7 +505,7 @@ export async function fetchFoodLogsSince(userId: string, days: number): Promise<
 
 export async function fetchWorkoutLogsSince(userId: string, days: number): Promise<WorkoutLog[]> {
   const { data, error } = await supabase
-    .from('workout_logs').select('workout_name, duration, sets_detail, logged_at')
+    .from('workout_logs').select('id, workout_name, duration, sets_detail, logged_at')
     .eq('user_id', userId).gte('logged_at', sinceIso(days))
     .order('logged_at', { ascending: true });
   if (error) throw error;

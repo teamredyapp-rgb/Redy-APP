@@ -1,17 +1,17 @@
 /**
- * Launch intro: the still Redy mark on the themed background for about 0.65 s
+ * Launch intro: the Redy name on the themed background for about 0.65 s
  * (a short hold, then a quick fade), covering the app while routing waits.
  *
  * `onDone` is called exactly once, from a timer, so the intro can never get
  * stuck on an animation callback. Under Reduce Motion there is no fade: the
- * mark shows, then is removed.
+ * name shows, then is removed.
  */
 
 import { useEffect, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from 'react-native-reanimated';
 
-import { RedyMark } from '@/components/onboarding/RedyMark';
+import { Big } from '@/components/ui/figures';
 import { spring, useTheme } from '@/theme';
 
 const HOLD_MS = 420;
@@ -45,7 +45,7 @@ export function SplashIntro({ onDone }: { onDone: () => void }) {
   return (
     <Animated.View style={[styles.root, { backgroundColor: c.bg }, fadeStyle]} pointerEvents="none">
       <View style={styles.center}>
-        <RedyMark size={120} />
+        <Big size={120} black line={0.8} maxFontSizeMultiplier={1} accessibilityRole="header">Redy</Big>
       </View>
     </Animated.View>
   );

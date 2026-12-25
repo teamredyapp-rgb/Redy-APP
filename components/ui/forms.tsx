@@ -3,7 +3,7 @@
  * All of them are full-size touch targets and work one-handed.
  */
 
-import { useState, type ReactNode } from 'react';
+import { useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
 
 import { font, haptic, layout, minHit, radius, space, type, useTheme } from '@/theme';
@@ -47,8 +47,8 @@ export function ChipWrap({ children }: { children: ReactNode }) {
 // ─── Text field ────────────────────────────────────────────────────────────────
 
 export function TextField({
-  label, optional, error, style, ...input
-}: TextInputProps & { label: string; optional?: boolean; error?: string }) {
+  label, optional, error, style, ref, ...input
+}: Omit<TextInputProps, 'ref'> & { label: string; optional?: boolean; error?: string; ref?: Ref<ComponentRef<typeof TextInput>> }) {
   const { c } = useTheme();
   const [focused, setFocused] = useState(false);
   return (
@@ -58,8 +58,9 @@ export function TextField({
         {optional && <Txt variant="numSm" tone="muted">Optional</Txt>}
       </View>
       <TextInput
+        ref={ref}
         accessibilityLabel={label}
-        placeholderTextColor={c.textMuted}
+        placeholderTextColor={c.placeholder}
         selectionColor={c.accentFg}
         {...input}
         onFocus={(e) => { setFocused(true); input.onFocus?.(e); }}

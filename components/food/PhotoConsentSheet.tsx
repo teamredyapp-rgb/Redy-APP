@@ -17,7 +17,7 @@ function Card({ icon, label, color, fill }: { icon: IconName; label: string; col
       }}
     >
       <Icon name={icon} size={22} color={color} />
-      <Big size={22} black color={color} numberOfLines={1} maxFontSizeMultiplier={1.1} style={{ marginTop: 11 }}>{label}</Big>
+      <Big size={22} black color={color} numberOfLines={1} maxFontSizeMultiplier={1.1} style={{ marginTop: 14.5 }}>{label}</Big>
     </View>
   );
 }

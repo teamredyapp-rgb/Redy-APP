@@ -101,7 +101,7 @@ const useStyles = makeStyles(c => ({
     flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', rowGap: 12,
     marginTop: 26, paddingTop: 18, borderTopWidth: 1, borderTopColor: c.meterOff,
   },
-  clock: { marginTop: -1, fontVariant: ['tabular-nums'] },
+  clock: { marginTop: 7, fontVariant: ['tabular-nums'] },
   steps: { flexDirection: 'row', gap: 8, paddingBottom: 4 },
   bar: { marginTop: 16, marginBottom: 14 },
 }));

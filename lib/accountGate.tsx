@@ -129,7 +129,7 @@ export function AccountGateHost() {
     <View style={s.actions}>
       <Button label="Create free account" haptic="medium" onPress={() => goTo('/signup')} />
       <Button label="I already have an account" variant="secondary" haptic="medium" onPress={() => goTo('/login')} />
-      <TextLink label="Keep exploring" tone="text" onPress={close} style={s.keep} />
+      <TextLink label="Keep exploring" onPress={close} style={s.keep} />
     </View>
   );
 

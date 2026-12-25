@@ -19,6 +19,8 @@ const HEART = 'M12 20S4 15.2 4 9.3A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 8 2.3C20 15.
 const LINES: Partial<Record<IconName, string>> = {
   'chevron-back': 'M15 5 8 12l7 7',
   'chevron-forward': 'm9 5 7 7-7 7',
+  'chevron-down': 'm5 9 7 7 7-7',
+  'chevron-up': 'm5 15 7-7 7 7',
   close: 'M6 6l12 12M18 6 6 18',
   add: 'M12 5v14M5 12h14',
   remove: 'M5 12h14',

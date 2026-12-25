@@ -5,17 +5,17 @@
  * Swipe-back is off for this screen (app/_layout.tsx); Done is the way out.
  */
 
-import { Icon } from '@/components/ui/Icon';
 import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { ScrollView, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeInDown, ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { FlashDock, rowLayout, useFlash } from '@/components/social/shared';
+import { FlashDock, rowLayout, useFlash, firstName as firstWord } from '@/components/social/shared';
 import { SafetySheet, type SafetyTarget } from '@/components/social/SafetySheet';
 import { BonusXP, SquadCard, type AddState } from '@/components/social/SummaryParts';
-import { Button, SectionLabel, Txt } from '@/components/ui';
+import { Button, Icon, PressableScale, Txt } from '@/components/ui';
+import { PageName, SectionTitle } from '@/components/ui/figures';
 import { LoadingState, Screen } from '@/components/ui/Screen';
 import { LINKUP_NAME } from '@/constants/social';
 import { goHome } from '@/lib/accountGate';
@@ -24,7 +24,7 @@ import { claimLinkUpXP, fetchMyLinkUpXP, useLinkUpLive } from '@/lib/linkUp';
 import { refreshProgress, useProgress } from '@/lib/progressData';
 import { fetchFriends, sendFriendRequest } from '@/lib/social';
 import { lbsToKg, weightLabel, type UnitSystem } from '@/lib/unitSystem';
-import { haptic, layout, makeStyles, space, spring, useTheme } from '@/theme';
+import { haptic, layout, makeStyles, minHit, spring, useTheme } from '@/theme';
 
 /** A double PR is an earned moment: the hero pops in on the bouncier spring. */
 const heroPop = ZoomIn.springify().duration(spring.hero.duration).dampingRatio(spring.hero.dampingRatio);
@@ -34,6 +34,7 @@ export default function LinkUpSummary() {
   const { c } = useTheme();
   const s = useStyles();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { userId } = useAuth();
   const { members, cards, loading } = useLinkUpLive(id, userId);
@@ -77,7 +78,7 @@ export default function LinkUpSummary() {
   const waiting = others.filter(o => !o.finished_at);
   const topVol = useMemo(() => Math.max(0, ...members.map(m => m.volume)), [members]);
 
-  const firstName = (uid: string) => (uid === userId ? 'You' : cards.get(uid)?.display_name.split(' ')[0] ?? 'your partner');
+  const firstName = (uid: string) => (uid === userId ? 'You' : firstWord(cards.get(uid)?.display_name) ?? 'your partner');
   const doublePRHint = waiting.length > 0 && me && me.pr_count > 0 && !rewards.double_pr
     ? waiting.map(w => firstName(w.user_id)).join(' or ')
     : null;
@@ -97,8 +98,9 @@ export default function LinkUpSummary() {
   const ready = !(loading && !members.length);
   const variant = !ready ? 'loading' : doublePR ? 'double' : others.length ? 'together' : 'solo';
   const title = variant === 'double' ? 'Double PR' : variant === 'together' ? 'Better together' : 'Session saved';
+  const withRecord = others.filter(o => o.pr_count > 0).map(o => firstName(o.user_id));
   const sub = variant === 'double'
-    ? 'You and your partner both set new records today.'
+    ? `You and ${withRecord.join(' and ')} ${withRecord.length === 1 ? 'both' : 'all'} set new records today.`
     : variant === 'together'
       ? `You trained with ${others.map(o => firstName(o.user_id)).join(', ')}.`
       : 'Your workout is saved.';
@@ -108,23 +110,21 @@ export default function LinkUpSummary() {
       <FlashDock flash={flash} />
       <SafetySheet target={safetyTarget} onClose={() => setSafetyTarget(null)} />
       <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
-        <View style={s.hero}>
-          <Txt variant="label" tone="accent">{LINKUP_NAME} complete</Txt>
-          {variant !== 'loading' && (
-            <Animated.View key={variant} entering={variant === 'double' ? heroPop : heroCalm} style={s.heroBody}>
-              <View style={s.heroIcon}>
-                <Icon name={variant === 'double' ? 'trending-up-outline' : 'people-outline'} size={30} color={c.accentFg} />
-              </View>
-              <Txt variant="display" accessibilityRole="header" style={s.center}>{title}</Txt>
-              <Txt variant="body" tone="muted" style={s.center}>{sub}</Txt>
-            </Animated.View>
-          )}
-        </View>
+        <Txt variant="button" tone="violet" style={s.kicker}>{LINKUP_NAME} complete</Txt>
+        {variant !== 'loading' && (
+          <Animated.View key={variant} entering={variant === 'double' ? heroPop : heroCalm}>
+            <View style={s.disc}>
+              <Icon name={variant === 'double' ? 'trending-up-outline' : variant === 'together' ? 'people-outline' : 'checkmark'} size={30} color={c.violet} />
+            </View>
+            <PageName center size={76} line={0.86}>{title}</PageName>
+            <Txt tone="soft" style={s.sub}>{sub}</Txt>
+          </Animated.View>
+        )}
 
         {!ready ? <LoadingState label="Loading the squad" /> : (
           <>
-            <Animated.View layout={rowLayout} style={s.section}>
-              <SectionLabel>The squad</SectionLabel>
+            <Animated.View layout={rowLayout}>
+              <SectionTitle style={{ marginBottom: 12 }}>The squad</SectionTitle>
               {members.map((m, i) => {
                 const isMe = m.user_id === userId;
                 const name = isMe ? 'You' : cards.get(m.user_id)?.display_name ?? 'Partner';
@@ -133,41 +133,42 @@ export default function LinkUpSummary() {
                     key={m.user_id}
                     entering={FadeInDown.springify().duration(spring.smooth.duration).dampingRatio(1).delay(80 + i * 60)}
                     layout={rowLayout}
+                    style={{ marginBottom: 10 }}
                   >
                     <SquadCard
                       member={m}
                       name={name}
-                      isMe={isMe}
+                      face={cards.get(m.user_id)?.display_name}
+                      me={isMe}
                       canAdd={!isMe && !friendIds.has(m.user_id)}
                       addState={addStates[m.user_id] ?? 'idle'}
                       onAdd={() => { void addFriend(m.user_id, name); }}
                       volume={toUnit(m.volume)}
                       unit={weightLabel(units)}
-                      topVolume={m.volume > 0 && m.volume === topVol && members.length > 1}
+                      most={m.volume > 0 && m.volume === topVol && members.length > 1}
                     />
                     {!isMe && (
-                      <Button
-                        label="Report or block"
-                        icon="flag-outline"
-                        variant="outline"
-                        size="md"
+                      <PressableScale
                         haptic="select"
                         onPress={() => setSafetyTarget({ id: m.user_id, name })}
                         accessibilityLabel={`Report or block ${name}`}
                         style={s.safety}
-                      />
+                      >
+                        <Icon name="flag-outline" size={22} color={c.text} />
+                        <Txt variant="button">Report or block</Txt>
+                      </PressableScale>
                     )}
                   </Animated.View>
                 );
               })}
             </Animated.View>
 
-            <BonusXP rewards={rewards} hasPartners={others.length > 0} doublePRHint={doublePRHint} />
+            <BonusXP rewards={rewards} hasPartners={others.length > 0} doublePRHint={doublePRHint} width={width} />
           </>
         )}
       </ScrollView>
 
-      <View style={[s.footer, { paddingBottom: Math.max(insets.bottom, space.lg) }]}>
+      <View style={[s.footer, { paddingBottom: Math.max(insets.bottom + 8, 16) }]}>
         <Button label="Done" icon="checkmark" haptic="medium" onPress={() => goHome('/(tabs)')} />
       </View>
     </Screen>
@@ -175,21 +176,13 @@ export default function LinkUpSummary() {
 }
 
 const useStyles = makeStyles(c => ({
-  content: { paddingHorizontal: layout.screenPad, paddingTop: space.lg, paddingBottom: space.xxl, gap: space.xl },
-  center: { textAlign: 'center' },
-
-  hero: { alignItems: 'center', gap: space.sm },
-  heroBody: { alignItems: 'center', gap: space.sm },
-  heroIcon: {
-    width: 64, height: 64, borderRadius: 32, backgroundColor: c.panelHi,
-    alignItems: 'center', justifyContent: 'center', marginVertical: space.xs,
+  content: { paddingHorizontal: layout.screenPad, paddingTop: 2, paddingBottom: 28 },
+  kicker: { textAlign: 'center', marginBottom: 12 },
+  disc: {
+    width: 64, height: 64, borderRadius: 32, alignSelf: 'center', alignItems: 'center', justifyContent: 'center', marginBottom: 14,
+    backgroundColor: c.violetDeep, borderWidth: 1.5, borderColor: c.violet,
   },
-
-  section: { gap: space.sm },
-  safety: { alignSelf: 'flex-end', marginTop: space.xs, borderColor: 'transparent' },
-
-  footer: {
-    paddingHorizontal: layout.screenPad, paddingTop: space.md,
-    backgroundColor: c.bg, borderTopWidth: 1, borderTopColor: c.line,
-  },
+  sub: { textAlign: 'center', lineHeight: 23, marginTop: 8, marginHorizontal: 30 },
+  safety: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-end', gap: 8, minHeight: minHit, marginTop: 10 },
+  footer: { paddingHorizontal: layout.dockPad, paddingTop: 10, backgroundColor: c.bg },
 }));

@@ -150,7 +150,7 @@ export default function RootLayout() {
       }
 
       if (event === 'SIGNED_OUT' && splashDoneRef.current) {
-        router.replace('/login');
+        router.replace('/welcome');
       }
 
       // SIGNED_IN is deliberately NOT handled here: Supabase re-sends it for existing
@@ -175,10 +175,10 @@ export default function RootLayout() {
       const { data: { session } } = await supabase.auth.getSession();
       if (!isMounted.current) return;
       if (!session) {
-        // No account yet: returning guests go straight in, everyone else sees sign-in
-        // (which has an "Explore without an account" option).
+        // No account yet: returning guests go straight in, everyone else starts at the
+        // welcome screen (sign-in, one tap further, has a "Look around first" link).
         const guest = await isGuestBrowsing();
-        router.replace(guest ? '/(tabs)' : '/login');
+        router.replace(guest ? '/(tabs)' : '/welcome');
         // A guest opening an invite still lands on it (it explains how to join)
         const invite = guest ? await inviteFromInitialUrl() : null;
         if (invite && isMounted.current) router.push(invite);
@@ -192,7 +192,7 @@ export default function RootLayout() {
       const invite = route === '/(tabs)' ? await inviteFromInitialUrl() : null;
       if (invite && isMounted.current) router.push(invite);
     } catch {
-      if (isMounted.current) router.replace('/login');
+      if (isMounted.current) router.replace('/welcome');
     }
   }, []);
 
@@ -208,6 +208,7 @@ export default function RootLayout() {
           <Stack screenOptions={{ contentStyle: { backgroundColor: c.bg } }}>
             <Stack.Screen name="(tabs)"          options={{ headerShown: false }} />
             <Stack.Screen name="onboarding"      options={{ headerShown: false, animation: 'fade' }} />
+            <Stack.Screen name="welcome"         options={{ headerShown: false, animation: 'fade' }} />
             <Stack.Screen name="login"           options={{ headerShown: false, animation: 'fade' }} />
             <Stack.Screen name="signup"          options={{ headerShown: false, animation: 'fade' }} />
             <Stack.Screen name="verify-email"    options={{ headerShown: false, animation: 'fade' }} />

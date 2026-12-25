@@ -12,8 +12,10 @@ import { Alert, ScrollView, Share, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button, IconButton, ListRow, Panel, SectionLabel, Txt } from '@/components/ui';
-import { Chip, ChipWrap } from '@/components/ui/forms';
+import { plural } from '@/components/train/format';
+import { Button, Icon, IconButton, Txt } from '@/components/ui';
+import { Big, Row, RowIcon, SectionTitle } from '@/components/ui/figures';
+import { Chip } from '@/components/ui/forms';
 import { LoadingState } from '@/components/ui/Screen';
 import { useWorkoutPrompt } from '@/components/workout/useWorkoutPrompt';
 import { LINKUP_MAX_PEOPLE, LINKUP_NAME } from '@/constants/social';
@@ -22,12 +24,13 @@ import {
   type LinkUpPlan,
 } from '@/lib/linkUp';
 import { QUICK_START_TEMPLATES } from '@/lib/quickStartTemplates';
-import { fetchFriends, type FriendRow } from '@/lib/social';
+import { fetchFriends, levelOf, type FriendRow } from '@/lib/social';
 import { useWorkout } from '@/lib/workoutContext';
-import { haptic, layout, makeStyles, space, useTheme } from '@/theme';
-import { StatusTag } from './FriendsParts';
+import { haptic, layout, makeStyles, minHit, space, useTheme } from '@/theme';
 import { SafetySheet, type SafetyTarget } from './SafetySheet';
-import { PersonRow, rowEnter, rowExit, rowLayout, useFlash, FlashDock } from './shared';
+import { firstName, FlashDock, PersonRow, rowEnter, rowExit, rowLayout, useFlash } from './shared';
+
+const ROW = 70;
 
 /** The free kits the host can pick from; everyone gets the same exercises. */
 const PLANS: (LinkUpPlan & { id: string })[] = QUICK_START_TEMPLATES.map(t => ({
@@ -38,7 +41,12 @@ const PLANS: (LinkUpPlan & { id: string })[] = QUICK_START_TEMPLATES.map(t => ({
   })),
 }));
 
-const firstName = (name?: string) => name?.split(' ')[0];
+/** Somebody is in. */
+function Here({ me }: { me: boolean }) {
+  const { c } = useTheme();
+  const s = useStyles();
+  return <View style={[s.here, { backgroundColor: me ? c.accent : c.violet }]}><Icon name="checkmark" size={22} color="#000000" /></View>;
+}
 
 export function LinkUpLobby({ userId, sid, code, pendingJoin }: {
   userId: string; sid: string; code: string; pendingJoin?: string;
@@ -160,77 +168,73 @@ export function LinkUpLobby({ userId, sid, code, pendingJoin }: {
       {prompt}
       <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
         {!!pendingJoin && pendingJoin !== code && (
-          <Panel style={s.listPanel}>
-            <ListRow
-              icon="swap-horizontal-outline"
-              title={`Switch to session ${pendingJoin}`}
-              sub={`You’ll leave this one (${code})`}
-              divider={false}
-              onPress={() => switchTo(pendingJoin)}
-            />
-          </Panel>
+          <Row
+            first chevron
+            lead={<RowIcon name="swap-horizontal-outline" />}
+            title={`Switch to session ${pendingJoin}`}
+            sub={`You’ll leave this one (${code})`}
+            onPress={() => switchTo(pendingJoin)}
+          />
         )}
 
-        {/* Code */}
-        <Panel style={s.codeCard}>
-          <SectionLabel>Session code</SectionLabel>
-          <Txt variant="numXl" style={s.bigCode} accessibilityLabel={`Session code ${code.split('').join(' ')}`}>
-            {code.slice(0, 3)} {code.slice(3)}
-          </Txt>
-          <Button label="Share invite" icon="share-outline" variant="secondary" size="md" onPress={share} />
-        </Panel>
+        <View style={s.codeRow}>
+          <View style={s.flex}>
+            <Txt variant="numSm" tone="muted" style={{ marginBottom: 8 }}>Your partner types this code</Txt>
+            <Big
+              size={88} black line={0.8} color={c.violet} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1}
+              style={{ letterSpacing: 2 }}
+              accessibilityLabel={`Session code ${code.split('').join(' ')}`}
+            >
+              {code.slice(0, 3)} {code.slice(3)}
+            </Big>
+          </View>
+          <IconButton icon="share-outline" label="Share invite" onPress={share} />
+        </View>
 
-        {/* Who is here */}
-        <Animated.View layout={rowLayout} style={s.section}>
-          <SectionLabel>In this session · {members.length}/{LINKUP_MAX_PEOPLE}</SectionLabel>
-          <Panel style={s.listPanel}>
-            {members.map((m, i) => {
-              const card = cards.get(m.user_id);
-              const isMe = m.user_id === userId;
-              const isHostRow = m.user_id === session?.host_id;
-              const role = isHostRow ? 'Host' : card?.handle ? `@${card.handle}` : 'Joined';
-              const state = !inProgress ? role
-                : m.finished_at ? `${role} · Finished · ${m.sets_done} sets`
-                : `${role} · ${m.sets_done} ${m.sets_done === 1 ? 'set' : 'sets'} so far`;
-              return (
-                <Animated.View key={m.user_id} entering={rowEnter} exiting={rowExit} layout={rowLayout}>
-                  <PersonRow
-                    id={m.user_id}
-                    name={card?.display_name ?? (isMe ? 'You' : '?')}
-                    title={isMe ? 'You' : card?.display_name ?? 'Loading…'}
-                    sub={state}
-                    ring={isMe ? c.accentFg : undefined}
-                    badge={inProgress && m.finished_at ? 'done' : isHostRow ? 'host' : undefined}
-                    divider={i < members.length - 1 || members.length < 2}
-                    trailing={isMe ? undefined : (
-                      <IconButton
-                        icon="ellipsis-horizontal"
-                        filled={false}
-                        label={`Report or block ${card?.display_name ?? 'this person'}`}
-                        onPress={() => setSafetyTarget({ id: m.user_id, name: card?.display_name ?? 'this person' })}
-                      />
-                    )}
-                  />
-                </Animated.View>
-              );
-            })}
-            {members.length < 2 && (
-              <Animated.View entering={rowEnter} exiting={rowExit} style={s.waitingRow}>
-                <View style={s.emptyAvatar} />
-                <Txt variant="sub" tone="muted" style={s.flex}>
-                  Share the code. Partners join from their own phone.
-                </Txt>
+        <Animated.View layout={rowLayout}>
+          <SectionTitle note={`${members.length} of ${LINKUP_MAX_PEOPLE}`}>Here now</SectionTitle>
+          {members.map((m, i) => {
+            const card = cards.get(m.user_id);
+            const isMe = m.user_id === userId;
+            const name = card?.display_name ?? 'this person';
+            const state = m.user_id === session?.host_id ? 'Host'
+              : [card && `Level ${levelOf(card.total_xp)}`, !inProgress && 'joined'].filter(Boolean).join(', ');
+            const soFar = m.finished_at ? `finished, ${plural(m.sets_done, 'set')}` : `${plural(m.sets_done, 'set')} so far`;
+            return (
+              <Animated.View key={m.user_id} entering={rowEnter} exiting={rowExit} layout={rowLayout}>
+                <PersonRow
+                  first={i === 0}
+                  minHeight={ROW}
+                  id={m.user_id}
+                  name={card?.display_name ?? (isMe ? 'You' : '?')}
+                  title={isMe ? 'You' : card?.display_name ?? 'Loading'}
+                  sub={inProgress ? [state, soFar].filter(Boolean).join(', ') : state}
+                  me={isMe}
+                  ring
+                  right={<Here me={isMe} />}
+                  {...(!isMe && {
+                    onPress: () => setSafetyTarget({ id: m.user_id, name }),
+                    accessibilityLabel: `${name}, ${state}`,
+                    accessibilityHint: 'Report or block them',
+                  })}
+                />
               </Animated.View>
-            )}
-          </Panel>
+            );
+          })}
+          {members.length < 2 && (
+            <Animated.View entering={rowEnter} exiting={rowExit} style={s.waitingRow}>
+              <View style={s.emptyFace} />
+              <Txt variant="sub" tone="muted" style={s.flex}>Waiting for a partner. They join from their own phone.</Txt>
+            </Animated.View>
+          )}
         </Animated.View>
 
-        {/* Workout plan: the host picks, everyone else sees it */}
+        {/* The host picks, everyone else sees it */}
         {!inProgress && (
-          <Animated.View layout={rowLayout} style={s.section}>
-            <SectionLabel>Workout</SectionLabel>
+          <Animated.View layout={rowLayout}>
+            <SectionTitle>Workout</SectionTitle>
             {isHost ? (
-              <ChipWrap>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.rail} contentContainerStyle={s.railContent}>
                 <Chip label="Freestyle" selected={!plan} onPress={() => setPlan(null)} />
                 {PLANS.map(p => (
                   <Chip
@@ -240,76 +244,63 @@ export function LinkUpLobby({ userId, sid, code, pendingJoin }: {
                     onPress={() => setPlan({ name: p.name, exercises: p.exercises })}
                   />
                 ))}
-              </ChipWrap>
+              </ScrollView>
             ) : (
               <Txt variant="bodyStrong">{session?.plan?.name ?? 'Host’s choice'}</Txt>
             )}
-            <Txt variant="sub" tone="muted">
+            <Txt variant="sub" tone="muted" style={isHost ? s.planNote : s.planLine}>
               {!isHost
-                ? `${hostName.charAt(0).toUpperCase()}${hostName.slice(1)} picks the workout before starting. Freestyle means everyone logs whatever they’re training.`
-                : plan ? 'Everyone gets the same exercises; each person logs their own weights.'
-                : 'Everyone logs whatever they’re training.'}
+                ? `${hostName.charAt(0).toUpperCase()}${hostName.slice(1)} picks the workout. You log your own weights.`
+                : plan ? 'Same lifts for everyone. Each of you logs your own weights.'
+                : 'Each of you logs whatever you are training.'}
             </Txt>
           </Animated.View>
         )}
 
-        {/* Invite friends */}
         {invitable.length > 0 && (
-          <Animated.View layout={rowLayout} style={s.section}>
-            <SectionLabel>Invite friends</SectionLabel>
-            <Panel style={s.listPanel}>
-              {invitable.map((f, i) => (
-                <Animated.View key={f.id} entering={rowEnter} exiting={rowExit} layout={rowLayout}>
-                  <PersonRow
-                    id={f.id}
-                    name={f.display_name}
-                    title={f.display_name}
-                    sub={f.handle ? `@${f.handle}` : undefined}
-                    divider={i < invitable.length - 1}
-                    trailing={invited.has(f.id)
-                      ? <StatusTag icon="checkmark-circle-outline" label="Invited" />
-                      : (
-                        <Button
-                          label="Invite"
-                          variant="secondary"
-                          size="md"
-                          onPress={() => invite(f)}
-                          haptic="select"
-                          accessibilityLabel={`Invite ${f.display_name}`}
-                        />
-                      )}
-                  />
-                </Animated.View>
-              ))}
-            </Panel>
+          <Animated.View layout={rowLayout}>
+            <SectionTitle>Invite</SectionTitle>
+            {invitable.map((f, i) => (
+              <Animated.View key={f.id} entering={rowEnter} exiting={rowExit} layout={rowLayout}>
+                <PersonRow
+                  first={i === 0}
+                  id={f.id}
+                  name={f.display_name}
+                  sub={`Level ${levelOf(f.total_xp)}`}
+                  right={invited.has(f.id)
+                    ? <Txt variant="numSm" tone="muted">Invited</Txt>
+                    : (
+                      <Button
+                        label="Invite"
+                        variant="violet"
+                        size="md"
+                        onPress={() => invite(f)}
+                        haptic="select"
+                        accessibilityLabel={`Invite ${f.display_name}`}
+                      />
+                    )}
+                />
+              </Animated.View>
+            ))}
           </Animated.View>
         )}
 
-        <Button
-          label={`Leave ${LINKUP_NAME}`}
-          icon="exit-outline"
-          variant="danger"
-          size="md"
-          haptic="select"
-          onPress={leave}
-          style={s.leave}
-        />
+        <Button label={`Leave ${LINKUP_NAME}`} variant="danger" size="md" haptic="select" onPress={leave} style={s.leave} />
       </ScrollView>
 
       {/* One action, in thumb reach */}
-      <View style={[s.footer, { paddingBottom: Math.max(insets.bottom, space.lg) }]}>
+      <View style={[s.footer, { paddingBottom: Math.max(insets.bottom + 8, 16) }]}>
         {inProgress ? (
-          <Button label="Back to workout" icon="barbell-outline" onPress={() => router.replace('/workout')} />
+          <Button label="Back to workout" onPress={() => router.replace('/workout')} />
         ) : isHost ? (
           <>
             {!canStart && (
-              <Txt variant="sub" tone="muted" style={s.center} accessibilityLiveRegion="polite">
+              <Txt variant="sub" tone="muted" style={s.hint} accessibilityLiveRegion="polite">
                 You need at least one partner to start.
               </Txt>
             )}
             <Button
-              label={canStart ? `Start ${LINKUP_NAME} · ${members.length} people` : `Start ${LINKUP_NAME}`}
-              icon="play"
+              label={canStart ? `Start with ${members.length} people` : `Start ${LINKUP_NAME}`}
               haptic="medium"
               disabled={!canStart}
               loading={starting}
@@ -327,28 +318,23 @@ export function LinkUpLobby({ userId, sid, code, pendingJoin }: {
   );
 }
 
-// ─── Styles ────────────────────────────────────────────────────────────────────
-
 const useStyles = makeStyles(c => ({
   flex: { flex: 1 },
-  center: { textAlign: 'center' },
-  content: { paddingHorizontal: layout.screenPad, paddingTop: space.sm, paddingBottom: space.xxl, gap: space.xl },
+  content: { paddingHorizontal: layout.screenPad, paddingBottom: space.xxl },
+  codeRow: { flexDirection: 'row', alignItems: 'flex-end', gap: space.md },
 
-  section: { gap: space.sm },
-  listPanel: { paddingVertical: 0 },
+  here: { width: minHit, height: minHit, borderRadius: minHit / 2, alignItems: 'center', justifyContent: 'center' },
+  waitingRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: ROW, borderTopWidth: 1, borderTopColor: c.line },
+  emptyFace: { width: 46, height: 46, borderRadius: 23, borderWidth: 2, borderStyle: 'dashed', borderColor: c.violet, opacity: 0.8 },
 
-  codeCard: { alignItems: 'center', gap: space.sm, paddingVertical: space.xl },
-  bigCode: { letterSpacing: 4 },
+  rail: { flexGrow: 0, marginHorizontal: -layout.screenPad },
+  railContent: { gap: 6, paddingHorizontal: layout.screenPad },
+  planNote: { marginTop: 10 },
+  planLine: { marginTop: 1 },
+  leave: { alignSelf: 'center', marginTop: space.xxl },
 
-  waitingRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 64, paddingVertical: space.md },
-  emptyAvatar: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderStyle: 'dashed', borderColor: c.border },
-
-  leave: { alignSelf: 'center' },
-
-  footer: {
-    gap: space.sm, paddingHorizontal: layout.screenPad, paddingTop: space.md,
-    backgroundColor: c.bg, borderTopWidth: 1, borderTopColor: c.line,
-  },
+  footer: { paddingHorizontal: layout.dockPad, paddingTop: 10, backgroundColor: c.bg },
+  hint: { textAlign: 'center', paddingBottom: 10 },
   waiting: { minHeight: layout.buttonLg, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.md },
-  dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: c.accentFg },
+  dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: c.violet },
 }));

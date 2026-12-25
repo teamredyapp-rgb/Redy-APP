@@ -159,11 +159,11 @@ export async function fetchFriends(): Promise<FriendRow[]> {
   }));
 }
 
-/** "Trained today" / "Trained 3d ago" / "No workouts yet". */
+/** "trained today", "trained 3 days ago", "no workouts yet": the end of a line about a friend. */
 export function lastTrainedLabel(iso: string | null): string {
-  if (!iso) return 'No workouts yet';
+  if (!iso) return 'no workouts yet';
   const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
-  if (days <= 0) return 'Trained today';
-  if (days === 1) return 'Trained yesterday';
-  return `Trained ${days}d ago`;
+  if (days <= 0) return 'trained today';
+  if (days === 1) return 'trained yesterday';
+  return `trained ${days} days ago`;
 }

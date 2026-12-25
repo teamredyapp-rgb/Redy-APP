@@ -7,6 +7,7 @@ import { useEffect, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Pressable,
+  StyleSheet,
   Text,
   View,
   type GestureResponderEvent,
@@ -85,8 +86,11 @@ export function PressableScale({
   children?: ReactNode;
 }) {
   const pressed = useSharedValue(0);
+  // The animated opacity replaces the one in `style`, which is how a disabled button is dimmed
+  const { opacity } = StyleSheet.flatten(style) ?? {};
+  const rested = typeof opacity === 'number' ? opacity : 1;
   const anim = useAnimatedStyle(() => ({
-    opacity: 1 - 0.18 * pressed.get(),
+    opacity: rested * (1 - 0.18 * pressed.get()),
     transform: [{ scale: 1 - 0.03 * pressed.get() }],
   }));
   return (
@@ -109,10 +113,10 @@ export function PressableScale({
 
 /**
  * primary: the one next thing to do on a screen. secondary: everything else.
- * violet: anything done with other people. danger: the way out that cannot be undone.
+ * violet: anything done with other people; people: the same, where it is the answer to them. danger: the way out that cannot be undone.
  * remove: the same, where it can be undone.
  */
-export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'violet' | 'danger' | 'remove';
+export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'violet' | 'people' | 'danger' | 'remove';
 export type ButtonSize = 'lg' | 'md';
 
 /** How a button looks: its box, its label and the colour of its icon. */
@@ -122,6 +126,7 @@ export function buttonLook(c: Palette, variant: ButtonVariant, size: ButtonSize)
     secondary: [c.panelHi, c.panelHiBorder, c.text],
     outline: ['transparent', c.border, c.text],
     violet: [c.violetFill, c.violet, c.violetText],
+    people: [c.violet, c.violet, c.onAccent],
     danger: ['transparent', c.danger, c.danger],
     remove: [c.panelHi, c.panelHiBorder, c.danger],
   }[variant];
@@ -181,7 +186,7 @@ export function Button({
 
 /** A round icon-only button with a full-size touch target. */
 export function IconButton({
-  icon, onPress, label, tone = 'text', filled = true, size = 22, haptic, style,
+  icon, onPress, label, tone = 'text', filled = true, people, size = 22, haptic, style,
 }: {
   icon: IconName;
   onPress: () => void;
@@ -189,6 +194,8 @@ export function IconButton({
   label: string;
   tone?: Tone;
   filled?: boolean;
+  /** Violet, for anything done with other people. */
+  people?: boolean;
   size?: number;
   haptic?: Haptic;
   style?: StyleProp<ViewStyle>;
@@ -202,10 +209,10 @@ export function IconButton({
       style={[{
         width: minHit, height: minHit, borderRadius: minHit / 2,
         alignItems: 'center', justifyContent: 'center',
-        ...(filled && { backgroundColor: c.panelHi, borderWidth: 1.5, borderColor: c.panelHiBorder }),
+        ...(filled && { backgroundColor: people ? c.violetDeep : c.panelHi, borderWidth: 1.5, borderColor: people ? c.violet : c.panelHiBorder }),
       }, style]}
     >
-      <Icon name={icon} size={size} color={toneColor(c, tone)} />
+      <Icon name={icon} size={size} color={toneColor(c, people ? 'violet' : tone)} />
     </PressableScale>
   );
 }
@@ -229,35 +236,36 @@ export function Panel({ children, style }: { children: ReactNode; style?: StyleP
 
 // ─── Segmented meter ───────────────────────────────────────────────────────────
 
-function MeterSegment({ index, count, progress, on }: {
-  index: number; count: number; progress: SharedValue<number>; on: string;
+function MeterSegment({ index, count, progress, on, corner }: {
+  index: number; count: number; progress: SharedValue<number>; on: string; corner: number;
 }) {
   const fill = useAnimatedStyle(() => {
     const part = Math.min(Math.max(progress.get() * count - index, 0), 1);
     return { width: `${part * 100}%` };
   });
-  return <Animated.View style={[{ height: '100%', backgroundColor: on, borderRadius: 2 }, fill]} />;
+  return <Animated.View style={[{ height: '100%', backgroundColor: on, borderRadius: corner }, fill]} />;
 }
 
 /** Progress from 0 to 1 as a row of segments. The fill animates when the value changes. */
 export function Meter({
-  value, segments = 12, height = 6, label,
-}: { value: number; segments?: number; height?: number; label?: string }) {
+  value, segments = 12, height = 6, gap = 3, label,
+}: { value: number; segments?: number; height?: number; gap?: number; label?: string }) {
   const { c } = useTheme();
+  const corner = height > 6 ? 3 : 2;
   const clamped = Math.min(Math.max(value || 0, 0), 1);
   const progress = useSharedValue(0);
   useEffect(() => { progress.set(withSpring(clamped, spring.smooth)); }, [clamped, progress]);
   return (
     <View
-      style={{ flexDirection: 'row', gap: 3, height }}
+      style={{ flexDirection: 'row', gap, height }}
       accessible
       accessibilityRole="progressbar"
       accessibilityLabel={label}
       accessibilityValue={{ min: 0, max: 100, now: Math.round(clamped * 100) }}
     >
       {Array.from({ length: segments }, (_, i) => (
-        <View key={i} style={{ flex: 1, height, backgroundColor: c.meterOff, borderRadius: 2, overflow: 'hidden' }}>
-          <MeterSegment index={i} count={segments} progress={progress} on={c.meterOn} />
+        <View key={i} style={{ flex: 1, height, backgroundColor: c.meterOff, borderRadius: corner, overflow: 'hidden' }}>
+          <MeterSegment index={i} count={segments} progress={progress} on={c.meterOn} corner={corner} />
         </View>
       ))}
     </View>

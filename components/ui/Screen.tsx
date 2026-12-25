@@ -7,7 +7,7 @@ import { Icon } from '@/components/ui/Icon';
 import { router } from 'expo-router';
 import type { ReactNode } from 'react';
 import { ActivityIndicator, View, type StyleProp, type ViewStyle } from 'react-native';
-import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets, type Edge } from 'react-native-safe-area-context';
 
 import { layout, minHit, space, useTheme } from '@/theme';
 import { Button, IconButton, SectionLabel, Txt, type IconName } from './index';
@@ -21,6 +21,20 @@ export function Screen({
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <SafeAreaView edges={edges} style={[{ flex: 1 }, style]}>{children}</SafeAreaView>
     </View>
+  );
+}
+
+/** A list that runs to the bottom edge fades out under the home bar. */
+export function BottomShade() {
+  const insets = useSafeAreaInsets();
+  return (
+    <View
+      pointerEvents="none"
+      style={{
+        position: 'absolute', bottom: 0, left: 0, right: 0, height: insets.bottom + 46,
+        backgroundImage: 'linear-gradient(180deg, rgba(0,0,0,0) 0%, #000000 72%)',
+      }}
+    />
   );
 }
 
@@ -44,7 +58,7 @@ export function TabHeader({ title, label, right }: { title: string; label?: stri
 
 /** Header for a pushed screen: back on the left, centred title, one optional action on the right. */
 export function ScreenHeader({
-  title, onBack, right, backLabel = 'Go back',
+  title, onBack, right, backLabel,
 }: { title?: string; onBack?: () => void; right?: ReactNode; backLabel?: string }) {
   return (
     <View
@@ -53,7 +67,7 @@ export function ScreenHeader({
         paddingHorizontal: 14, paddingTop: 2, paddingBottom: 10,
       }}
     >
-      <IconButton icon="chevron-back" label={backLabel} onPress={onBack ?? (() => router.back())} />
+      <IconButton icon="chevron-back" label={backLabel ?? 'Go back'} onPress={onBack ?? (() => router.back())} />
       <Txt variant="nav" numberOfLines={1} accessibilityRole="header" style={{ flex: 1, textAlign: 'center' }}>
         {title ?? ''}
       </Txt>

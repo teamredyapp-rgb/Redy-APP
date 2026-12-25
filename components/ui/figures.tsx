@@ -4,9 +4,10 @@
  */
 
 import { useEffect, type ReactNode } from 'react';
-import { Platform, Text, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
+import { Platform, StyleSheet, Text, useWindowDimensions, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
+import { widestWordFits } from '@/lib/bigNumber';
 import { bigType, font, layout, minHit, space, spring, useTheme, type Haptic, type Palette } from '@/theme';
 import { Icon, PressableScale, Txt, type IconName } from './index';
 
@@ -31,7 +32,17 @@ export function Big({ size, black, line, color, style, ...rest }: TextProps & {
   size: number; black?: boolean; line?: number; color?: string; style?: StyleProp<TextStyle>;
 }) {
   const { c } = useTheme();
-  return <Text maxFontSizeMultiplier={MAX_SCALE} {...rest} style={[bigType(size, { black, line }), { color: color ?? c.text }, style]} />;
+  const { marginVertical, ...text } = bigType(size, { black, line });
+  // A top margin of the caller's is added to the one that trims the line. A browser and a phone disagree on which of two wins.
+  const trim = Number(marginVertical);
+  const own = StyleSheet.flatten(style)?.marginTop;
+  return (
+    <Text
+      maxFontSizeMultiplier={MAX_SCALE}
+      {...rest}
+      style={[text, { color: color ?? c.text }, style, { marginTop: trim + (typeof own === 'number' ? own : 0), marginBottom: trim }]}
+    />
+  );
 }
 
 /** The gap a space leaves in Big Shoulders, as a share of the size. */
@@ -41,11 +52,13 @@ const WORD_GAP = 0.22;
  * A screen's big name, over as many lines as it needs. Every word is a text of its
  * own, because one text with lines this close together loses the tops of its letters on iPhone.
  */
-export function BigName({ children, end, size, line, color, endColor, center, maxFontSizeMultiplier }: {
+export function BigName({ children, end, size, endSize, line, color, endColor, center, maxFontSizeMultiplier }: {
   children: string;
   /** Words for a line of their own under the name: "Push Day" "done". */
   end?: string;
   size: number;
+  /** For an `end` that needs a size of its own to fit. */
+  endSize?: number;
   line?: number;
   color?: string;
   endColor?: string;
@@ -61,8 +74,18 @@ export function BigName({ children, end, size, line, color, endColor, center, ma
       style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: size * WORD_GAP, ...(center ? { justifyContent: 'center' } : { marginLeft: size * -0.04 }) }}
     >
       {children.trim().split(/\s+/).map((w, i) => <Big key={i} {...word} color={color} style={{ maxWidth: '100%' }}>{w}</Big>)}
-      {!!end && <Big {...word} color={endColor ?? color} style={[{ width: '100%' }, center && { textAlign: 'center' }]}>{end}</Big>}
+      {!!end && <Big {...word} size={endSize ?? size} color={endColor ?? color} style={[{ width: '100%' }, center && { textAlign: 'center' }]}>{end}</Big>}
     </View>
+  );
+}
+
+/** A page's title in our own words, over as many lines as it needs. A narrow phone or large text never breaks a word in two. */
+export function PageName({ children, size, line, center }: { children: string; size: number; line?: number; center?: boolean }) {
+  const most = widestWordFits(children, useWindowDimensions().width - layout.screenPad * 2);
+  return (
+    <BigName size={Math.min(size, most)} line={line} center={center} maxFontSizeMultiplier={Math.max(1, Math.min(MAX_SCALE, most / size))}>
+      {children}
+    </BigName>
   );
 }
 
@@ -119,10 +142,12 @@ const OVER_GAP = 3;
  * How far along, from 0 to 1. Past 1 the bar shows the whole amount: the target
  * in its own colour, and what went over it in coral.
  */
-export function Bar({ value, color, height = 12, label }: {
+export function Bar({ value, color, track, height = 12, label }: {
   value: number;
   /** Follows how close the value is to the target when left out. */
   color?: string;
+  /** The part that is not there yet, on a card of its own colour. */
+  track?: string;
   height?: number;
   label?: string;
 }) {
@@ -140,7 +165,7 @@ export function Bar({ value, color, height = 12, label }: {
       accessibilityRole="progressbar"
       accessibilityLabel={label}
       accessibilityValue={{ min: 0, max: 100, now: Math.round(share * 100) }}
-      style={{ height, borderRadius: r, backgroundColor: over ? c.danger : c.meterOff, overflow: 'hidden' }}
+      style={{ height, borderRadius: r, backgroundColor: over ? c.danger : track ?? c.meterOff, overflow: 'hidden' }}
     >
       <Animated.View
         style={[{

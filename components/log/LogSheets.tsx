@@ -26,7 +26,7 @@ import { liftCount } from '@/components/WorkoutCard';
 import { LINKUP_NAME } from '@/constants/social';
 import { requireAccount } from '@/lib/accountGate';
 import { useAuth } from '@/lib/authContext';
-import { numberWidth } from '@/lib/bigNumber';
+import { typedWidth } from '@/lib/bigNumber';
 import { fetchWorkoutTemplates, insertRecoveryLog, logWeight, type WeightLog, type WorkoutTemplateWithExercises } from '@/lib/database';
 import { buildPlans } from '@/lib/plans';
 import { refreshProgress, useProgress } from '@/lib/progressData';
@@ -171,9 +171,6 @@ const NUMBER_SIZE = 138;
 /** The font needs a line this tall. What its digits don't fill is taken back from the space around it. */
 const NUMBER_BOX = Math.ceil(NUMBER_SIZE * 1.2);
 const NUMBER_TRIM = (NUMBER_SIZE * 0.8 - NUMBER_BOX) / 2;
-/** As wide as what is typed, so the unit stays beside the number. */
-const typedWidth = (text: string) =>
-  text.split('').reduce((w, ch) => w + (/\d/.test(ch) ? numberWidth(+ch, NUMBER_SIZE) : NUMBER_SIZE * 0.24), 0) + 6;
 
 /** In tenths. `start` is where the ruler stands for somebody who has never weighed in. */
 const SCALE = {
@@ -256,7 +253,7 @@ function WeightSheet({ visible, onClose }: { visible: boolean; onClose: () => vo
           inputAccessoryViewID={DONE_BAR_ID}
           style={{
             fontFamily: font.displayBlack, fontSize: NUMBER_SIZE, letterSpacing: -1, color: c.text, textAlign: 'center', padding: 0,
-            height: NUMBER_BOX, marginVertical: NUMBER_TRIM, width: typedWidth(weight || '0'),
+            height: NUMBER_BOX, marginVertical: NUMBER_TRIM, width: typedWidth(weight || '0', NUMBER_SIZE),
           }}
         />
         <Txt variant="bodyStrong" tone="soft" maxFontSizeMultiplier={1.2} style={{ fontSize: 20, lineHeight: 24, marginBottom: -4 }}>{unit}</Txt>

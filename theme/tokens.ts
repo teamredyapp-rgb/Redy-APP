@@ -32,6 +32,8 @@ export interface Palette {
   /** Text one step quieter than `text`: chips, units, notes. */
   textSoft: string;
   textMuted: string;
+  /** What a field says while it is empty. */
+  placeholder: string;
   /** The next thing to do, and a job done. */
   accent: string;
   /** Text and icons on top of `accent`, `selected` and `violet`. */
@@ -60,11 +62,6 @@ export interface Palette {
   meterOff: string;
   /** An empty cell you can tap. */
   cellOff: string;
-  /** Orb dots: lit front/back, unlit front/back. */
-  orbOn: string;
-  orbOnBack: string;
-  orbOff: string;
-  orbOffBack: string;
   /** Over a target, tired, or cannot be undone. */
   danger: string;
   /** How close you are to a target: `danger`, `orange`, `warn`, `good`, then `accent` once it is hit. */
@@ -91,6 +88,7 @@ export const palettes: Record<Scheme, Palette> = {
     text: '#F4F4F0',
     textSoft: '#CFCFD6',
     textMuted: '#A3A3AB',
+    placeholder: '#8E8E96',
     accent: '#C6FF3D',
     onAccent: '#0A0A0A',
     accentBorder: '#C6FF3D',
@@ -108,10 +106,6 @@ export const palettes: Record<Scheme, Palette> = {
     meterOn: '#C6FF3D',
     meterOff: '#26262B',
     cellOff: '#1C1C20',
-    orbOn: '#C6FF3D',
-    orbOnBack: '#4E6518',
-    orbOff: '#5A5A5A',
-    orbOffBack: '#2A2A2A',
     danger: '#FF6B57',
     orange: '#FF9F2E',
     warn: '#FFD84A',
@@ -135,6 +129,7 @@ export const palettes: Record<Scheme, Palette> = {
     text: '#0A0A0A',
     textSoft: '#3A3A36',
     textMuted: '#5A5A55',
+    placeholder: '#5A5A55',
     accent: '#C6FF3D',
     onAccent: '#0A0A0A',
     accentBorder: '#0A0A0A',
@@ -152,10 +147,6 @@ export const palettes: Record<Scheme, Palette> = {
     meterOn: '#0A0A0A',
     meterOff: '#DCDCD5',
     cellOff: '#E4E4DE',
-    orbOn: '#0A0A0A',
-    orbOnBack: '#8C8C86',
-    orbOff: '#B4B4AD',
-    orbOffBack: '#DCDCD5',
     danger: '#B3261E',
     orange: '#A65300',
     warn: '#8A5A00',

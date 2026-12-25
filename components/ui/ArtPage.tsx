@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BodyArt } from '@/components/BodyArt';
 import type { BodyLook } from '@/lib/muscles';
 import { layout, useTheme } from '@/theme';
+import { BottomShade } from './Screen';
 
 /** The pictures were drawn on a screen this wide. */
 const DRAWN_WIDTH = 393;
@@ -102,7 +103,7 @@ export function ArtPage({ art, header, children, footer, fromTop, toBottom }: {
 
       {footer
         ? <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom + 8, 16) }]}>{footer}</View>
-        : <View pointerEvents="none" style={[styles.bottomShade, { height: insets.bottom + 46 }]} />}
+        : <BottomShade />}
     </View>
   );
 }
@@ -111,7 +112,6 @@ const styles = StyleSheet.create({
   art: { position: 'absolute', left: 0, right: 0, overflow: 'hidden' },
   softTop: { position: 'absolute', top: 0, left: 0, right: 0, backgroundImage: 'linear-gradient(180deg, #000000 0%, rgba(0,0,0,0) 100%)' },
   topShade: { position: 'absolute', top: 0, left: 0, right: 0, backgroundImage: 'linear-gradient(180deg, #000000 55%, rgba(0,0,0,0) 100%)' },
-  bottomShade: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundImage: 'linear-gradient(180deg, rgba(0,0,0,0) 0%, #000000 72%)' },
   header: { position: 'absolute', left: 0, right: 0 },
   footer: { paddingTop: 10, paddingHorizontal: layout.dockPad },
 });

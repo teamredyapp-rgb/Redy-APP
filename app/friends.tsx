@@ -1,38 +1,37 @@
 /**
- * Friends: claim an @username, share your friend code, add people, answer
- * requests and see who has been training this week.
- * Opens from an invite link too: /friends?invite=CODE
+ * Friends: your @username and friend code, adding people, answering requests, and who
+ * trained how often this week. Opens from an invite link too: /friends?invite=CODE
  */
 
-import { Icon } from '@/components/ui/Icon';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AddFriend, ClaimHandle, FriendSheet, MyCard, shareMyCode } from '@/components/social/FriendsParts';
+import { AddFriend, ClaimHandle, FriendSheet, GuestFriends, MyCard, NoFriends, shareMyCode } from '@/components/social/FriendsParts';
 import { SafetySheet, type SafetyTarget } from '@/components/social/SafetySheet';
 import { FlashDock, PersonRow, rowEnter, rowExit, rowLayout, useFlash } from '@/components/social/shared';
-import { Button, IconButton, Panel, SectionLabel, Txt } from '@/components/ui';
-import { EmptyState, ErrorState, LoadingState, Screen, ScreenHeader } from '@/components/ui/Screen';
+import { Button, IconButton } from '@/components/ui';
+import { Big, SectionTitle } from '@/components/ui/figures';
+import { BottomShade, EmptyState, ErrorState, LoadingState, Screen, ScreenHeader } from '@/components/ui/Screen';
 import { useUndoToast } from '@/components/ui/UndoToast';
-import { LINKUP_NAME } from '@/constants/social';
-import { requireAccount } from '@/lib/accountGate';
 import { useAuth } from '@/lib/authContext';
 import {
   acceptFriend, fetchFriends, fetchMyIdentity, isMissingMigration, lastTrainedLabel, levelOf,
   removeFriendship, suggestHandle, type FriendRow, type MyIdentity,
 } from '@/lib/social';
-import { haptic, layout, makeStyles, space, useTheme } from '@/theme';
+import { haptic, layout, makeStyles, useTheme } from '@/theme';
 
 /** Long enough for the sheet's close animation, so the undo toast is not hidden behind it. */
 const SHEET_CLOSE_MS = 350;
+const ROW = 68;
+/** A week of workouts, one a day. */
+const WEEK = 7;
 
 type Phase = 'loading' | 'ready' | 'notReady' | 'error';
 
 export default function FriendsScreen() {
-  const { c } = useTheme();
   const s = useStyles();
   const insets = useSafeAreaInsets();
   const { userId, session } = useAuth();
@@ -117,11 +116,6 @@ export default function FriendsScreen() {
   const openFriend = useCallback((f: FriendRow) => { setSheetFriend(f); setSheetOpen(true); }, []);
   const closeSheet = useCallback(() => setSheetOpen(false), []);
 
-  const linkUpNow = useCallback(() => {
-    setSheetOpen(false);
-    router.push('/partner');
-  }, []);
-
   const removeFriend = useCallback((f: FriendRow) => {
     setSheetOpen(false);
     setTimeout(() => removeWithUndo(
@@ -139,146 +133,40 @@ export default function FriendsScreen() {
     void load();
   }, [load]);
 
-  // ── Body by state ──────────────────────────────────────────────────────────
+  // ── What is on screen ──────────────────────────────────────────────────────
 
-  let body: ReactNode;
-  if (!userId) {
-    body = (
-      <View style={s.guest}>
-        <View style={s.guestIcon}><Icon name="people-outline" size={28} color={c.accentFg} /></View>
-        <Txt variant="heading" style={s.center}>Train with friends</Txt>
-        <Txt variant="body" tone="muted" style={s.center}>
-          Add friends, see who is training and {LINKUP_NAME} for bonus XP.
-        </Txt>
-        <Button label="Create a free account" onPress={() => requireAccount(null, 'social')} style={s.stretch} />
-      </View>
-    );
-  } else if (phase === 'loading') {
-    body = <LoadingState label="Loading your friends" />;
-  } else if (phase === 'notReady') {
-    body = (
-      <EmptyState
-        icon="time-outline"
-        title="Friends isn’t available yet"
-        body="We’re still switching this on for your account. Check back soon."
-        actionLabel="Check again"
-        actionIcon="refresh"
-        onAction={retry}
-      />
-    );
-  } else if (phase === 'error' || !me) {
-    body = <ErrorState title="Couldn’t load your friends" onRetry={retry} />;
-  } else if (!me.handle) {
-    body = (
-      <ClaimHandle
-        userId={userId}
-        suggestion={suggestHandle(me.display_name, session?.user?.email)}
-        onSaved={() => { void load(); }}
-      />
-    );
-  } else {
-    body = (
-      <>
-        <MyCard me={me} />
-        <AddFriend myId={userId} initialQuery={invite} onAdded={() => { void load(); }} onShareCode={() => shareMyCode(me)} />
+  const sheets = (
+    <>
+      <FriendSheet friend={sheetFriend} visible={sheetOpen} onClose={closeSheet} onRemove={removeFriend} onSafety={safetyFromSheet} />
+      <SafetySheet target={safetyTarget} onClose={() => setSafetyTarget(null)} onBlocked={onBlocked} />
+    </>
+  );
 
-        {incoming.length > 0 && (
-          <Section label={`Requests · ${incoming.length}`}>
-            {incoming.map((f, i) => (
-              <Animated.View key={f.friendship_id} entering={rowEnter} exiting={rowExit} layout={rowLayout}>
-                <PersonRow
-                  id={f.id}
-                  name={f.display_name}
-                  title={f.display_name}
-                  sub={`@${f.handle} · Level ${levelOf(f.total_xp)}`}
-                  divider={i < incoming.length - 1}
-                  trailing={
-                    <View style={s.actions}>
-                      <IconButton
-                        icon="ellipsis-horizontal"
-                        filled={false}
-                        label={`Report or block ${f.display_name}`}
-                        onPress={() => setSafetyTarget({ id: f.id, name: f.display_name })}
-                      />
-                      <IconButton
-                        icon="close"
-                        label={`Decline request from ${f.display_name}`}
-                        onPress={() => removeWithUndo(
-                          f, `Request from ${f.display_name} declined`, `Couldn’t decline ${f.display_name}’s request. Try again.`,
-                        )}
-                      />
-                      <Button
-                        label="Accept"
-                        variant="secondary"
-                        size="md"
-                        loading={accepting.has(f.friendship_id)}
-                        onPress={() => { void accept(f); }}
-                        accessibilityLabel={`Accept request from ${f.display_name}`}
-                      />
-                    </View>
-                  }
-                />
-              </Animated.View>
-            ))}
-          </Section>
-        )}
-
-        <Section label={`Friends${accepted.length ? ` · ${accepted.length}` : ''}`}>
-          {accepted.length === 0 ? (
+  if (!userId) return <GuestFriends />;
+  if (phase !== 'ready' || !me) {
+    return (
+      <Screen>
+        <ScreenHeader title="Friends" />
+        {phase === 'loading' ? <LoadingState label="Loading your friends" />
+          : phase === 'notReady' ? (
             <EmptyState
-              icon="people-outline"
-              title="No friends yet"
-              body={`Share your code with your gym partner. Friends can ${LINKUP_NAME} with you for bonus XP.`}
-              actionLabel="Share your code"
-              actionIcon="share-outline"
-              onAction={() => shareMyCode(me)}
+              icon="time-outline"
+              title="Friends isn’t available yet"
+              body="We’re still switching this on for your account. Check back soon."
+              actionLabel="Check again"
+              actionIcon="refresh"
+              onAction={retry}
             />
-          ) : accepted.map((f, i) => (
-            <Animated.View key={f.friendship_id} entering={rowEnter} exiting={rowExit} layout={rowLayout}>
-              <PersonRow
-                id={f.id}
-                name={f.display_name}
-                title={f.display_name}
-                sub={`Level ${levelOf(f.total_xp)} · ${lastTrainedLabel(f.last_workout_at)}`}
-                divider={i < accepted.length - 1}
-                onPress={() => openFriend(f)}
-                accessibilityLabel={`${f.display_name}, level ${levelOf(f.total_xp)}, ${lastTrainedLabel(f.last_workout_at)}, ${f.workouts_this_week} workouts this week`}
-                accessibilityHint="Opens friend actions"
-                trailing={<WeekCount count={f.workouts_this_week} />}
-              />
-            </Animated.View>
-          ))}
-        </Section>
-
-        {outgoing.length > 0 && (
-          <Section label="Sent requests">
-            {outgoing.map((f, i) => (
-              <Animated.View key={f.friendship_id} entering={rowEnter} exiting={rowExit} layout={rowLayout}>
-                <PersonRow
-                  id={f.id}
-                  name={f.display_name}
-                  title={f.display_name}
-                  sub={`@${f.handle} · Waiting for them`}
-                  divider={i < outgoing.length - 1}
-                  trailing={
-                    <Button
-                      label="Cancel"
-                      variant="outline"
-                      size="md"
-                      onPress={() => removeWithUndo(
-                        f, `Request to ${f.display_name} canceled`, `Couldn’t cancel the request to ${f.display_name}. Try again.`,
-                      )}
-                      accessibilityLabel={`Cancel request to ${f.display_name}`}
-                    />
-                  }
-                />
-              </Animated.View>
-            ))}
-          </Section>
-        )}
-      </>
+          ) : <ErrorState title="Couldn’t load your friends" onRetry={retry} />}
+      </Screen>
     );
   }
+  if (!me.handle) {
+    return <ClaimHandle userId={userId} suggestion={suggestHandle(me.display_name, session?.user?.email)} onSaved={() => { void load(); }} />;
+  }
+
+  const search = <AddFriend myId={userId} initialQuery={invite} onAdded={() => { void load(); }} onShareCode={() => shareMyCode(me)} />;
+  if (visible.length === 0) return <><NoFriends me={me} search={search} />{sheets}</>;
 
   return (
     <Screen>
@@ -286,69 +174,139 @@ export default function FriendsScreen() {
       <FlashDock flash={flash} />
       <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
-          contentContainerStyle={[s.content, { paddingBottom: insets.bottom + space.xxxl }]}
+          contentContainerStyle={{ paddingHorizontal: layout.screenPad, paddingBottom: insets.bottom + 60 }}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {body}
+          <MyCard me={me} />
+          {search}
+
+          {incoming.length > 0 && (
+            <Section title="Wants to add you">
+              {incoming.map((f, i) => (
+                <Person key={f.friendship_id}>
+                  <PersonRow
+                    first={i === 0}
+                    id={f.id}
+                    name={f.display_name}
+                    sub={`@${f.handle}`}
+                    onPress={() => setSafetyTarget({ id: f.id, name: f.display_name })}
+                    accessibilityLabel={`${f.display_name} wants to add you. Level ${levelOf(f.total_xp)}`}
+                    accessibilityHint="Report or block them"
+                    right={
+                      <View style={s.answer}>
+                        <IconButton
+                          icon="close"
+                          label={`Decline request from ${f.display_name}`}
+                          onPress={() => removeWithUndo(
+                            f, `Request from ${f.display_name} declined`, `Couldn’t decline ${f.display_name}’s request. Try again.`,
+                          )}
+                        />
+                        <Button
+                          label="Accept"
+                          variant="people"
+                          size="md"
+                          loading={accepting.has(f.friendship_id)}
+                          onPress={() => { void accept(f); }}
+                          accessibilityLabel={`Accept request from ${f.display_name}`}
+                        />
+                      </View>
+                    }
+                  />
+                </Person>
+              ))}
+            </Section>
+          )}
+
+          {accepted.length > 0 && (
+            <Section title="Friends" note="Workouts this week">
+              {accepted.map((f, i) => (
+                <Person key={f.friendship_id}>
+                  <PersonRow
+                    chevron
+                    first={i === 0}
+                    minHeight={ROW}
+                    id={f.id}
+                    name={f.display_name}
+                    sub={`Level ${levelOf(f.total_xp)}, ${lastTrainedLabel(f.last_workout_at)}`}
+                    onPress={() => openFriend(f)}
+                    accessibilityLabel={`${f.display_name}, level ${levelOf(f.total_xp)}, ${lastTrainedLabel(f.last_workout_at)}, ${f.workouts_this_week} workouts this week`}
+                    accessibilityHint="Opens what you can do together"
+                    right={<WeekCount count={f.workouts_this_week} />}
+                  />
+                </Person>
+              ))}
+            </Section>
+          )}
+
+          {outgoing.length > 0 && (
+            <Section title="You asked">
+              {outgoing.map((f, i) => (
+                <Person key={f.friendship_id}>
+                  <PersonRow
+                    first={i === 0}
+                    id={f.id}
+                    name={f.display_name}
+                    sub={`@${f.handle}, no answer yet`}
+                    right={
+                      <Button
+                        label="Cancel"
+                        variant="outline"
+                        size="md"
+                        onPress={() => removeWithUndo(
+                          f, `Request to ${f.display_name} canceled`, `Couldn’t cancel the request to ${f.display_name}. Try again.`,
+                        )}
+                        accessibilityLabel={`Cancel request to ${f.display_name}`}
+                      />
+                    }
+                  />
+                </Person>
+              ))}
+            </Section>
+          )}
         </ScrollView>
       </KeyboardAvoidingView>
-
-      <FriendSheet
-        friend={sheetFriend}
-        visible={sheetOpen}
-        onClose={closeSheet}
-        onLinkUp={linkUpNow}
-        onRemove={removeFriend}
-        onSafety={safetyFromSheet}
-      />
-      <SafetySheet target={safetyTarget} onClose={() => setSafetyTarget(null)} onBlocked={onBlocked} />
+      <BottomShade />
+      {sheets}
     </Screen>
   );
 }
 
 // ─── Small parts ───────────────────────────────────────────────────────────────
 
-function Section({ label, children }: { label: string; children: ReactNode }) {
-  const s = useStyles();
+function Section({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
   return (
-    <Animated.View layout={rowLayout} style={s.section}>
-      <SectionLabel>{label}</SectionLabel>
-      <Panel style={s.listPanel}>{children}</Panel>
+    <Animated.View layout={rowLayout}>
+      <SectionTitle note={note}>{title}</SectionTitle>
+      {children}
     </Animated.View>
   );
 }
 
-/** Workouts this week, the number the list is sorted by. */
+const Person = ({ children }: { children: ReactNode }) => (
+  <Animated.View entering={rowEnter} exiting={rowExit} layout={rowLayout}>{children}</Animated.View>
+);
+
+/** Workouts this week, the number the list is sorted by, and a dot for each. */
 function WeekCount({ count }: { count: number }) {
   const { c } = useTheme();
   const s = useStyles();
   return (
-    <View style={s.week}>
-      <View style={s.weekText}>
-        <Txt variant="num" tone={count > 0 ? 'accent' : 'muted'}>{count}</Txt>
-        <Txt variant="caption" tone="muted">this week</Txt>
+    <View style={{ alignItems: 'flex-end' }}>
+      <Big size={26} line={0.95} color={count ? undefined : QUIET}>{count}</Big>
+      <View style={s.pips}>
+        {Array.from({ length: WEEK }, (_, i) => <View key={i} style={[s.pip, { backgroundColor: i < count ? c.violet : PIP_OFF }]} />)}
       </View>
-      <Icon name="chevron-forward" size={18} color={c.textMuted} />
     </View>
   );
 }
 
-const useStyles = makeStyles(c => ({
+const QUIET = '#6A6A73';
+const PIP_OFF = '#2A2A30';
+
+const useStyles = makeStyles(() => ({
   flex: { flex: 1 },
-  content: { paddingHorizontal: layout.screenPad, paddingTop: space.sm, gap: space.xl },
-  center: { textAlign: 'center' },
-  stretch: { alignSelf: 'stretch', marginTop: space.lg },
-
-  guest: { alignItems: 'center', gap: space.sm, paddingTop: space.xxl, paddingHorizontal: space.sm },
-  guestIcon: {
-    width: 64, height: 64, borderRadius: 32, backgroundColor: c.panelHi,
-    alignItems: 'center', justifyContent: 'center', marginBottom: space.sm,
-  },
-
-  section: { gap: space.sm },
-  listPanel: { paddingVertical: 0 },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  week: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  weekText: { alignItems: 'flex-end' },
+  answer: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  pips: { flexDirection: 'row', gap: 3, marginTop: 5 },
+  pip: { width: 7, height: 7, borderRadius: 4 },
 }));

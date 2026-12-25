@@ -1,64 +1,32 @@
 /**
- * Small building blocks of the sign-in screens: the Redy mark, the screen
- * heading, text links, the one-line notice above the main button and the
- * "Resend in 42 s" row.
+ * Small building blocks of the sign-in screens: underlined links, the one-line
+ * notice above the main button and the "Send again in 0:42" row.
  */
 
-import { Icon } from '@/components/ui/Icon';
 import { useEffect, type ReactNode } from 'react';
-import { AccessibilityInfo, ActivityIndicator, Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Platform, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated from 'react-native-reanimated';
 
-import { PressableScale, Txt, toneColor, type IconName } from '@/components/ui';
-import { VoltOrb } from '@/components/VoltOrb';
-import { minHit, space, useTheme } from '@/theme';
+import { Icon, PressableScale, Txt } from '@/components/ui';
+import { font, minHit, space, useTheme } from '@/theme';
 import { fadeIn, fadeOut, settle } from './motion';
 
-const ORB = 56;
-
-/** The still Redy orb next to the wordmark, with an optional line under it. */
-export function Brand({ tagline }: { tagline?: string }) {
-  return (
-    <View style={styles.brand}>
-      <View style={styles.brandRow} accessible accessibilityRole="header" accessibilityLabel="Redy">
-        {/* The orb draws inside an 8 pt margin; pull it left so the dots line up with the text */}
-        <View style={styles.orb}><VoltOrb size={ORB} progress={1} accessibilityLabel="Redy" /></View>
-        <Txt variant="display">Redy</Txt>
-      </View>
-      {!!tagline && <Txt variant="sub" tone="muted">{tagline}</Txt>}
-    </View>
-  );
-}
-
-/** Screen title and one line of help. Fades in again whenever the title changes. */
-export function AuthHeading({ title, body }: { title: string; body?: ReactNode }) {
-  return (
-    <Animated.View key={title} entering={fadeIn} style={styles.heading}>
-      <Txt variant="title" accessibilityRole="header">{title}</Txt>
-      {body != null && <Txt variant="body" tone="muted">{body}</Txt>}
-    </Animated.View>
-  );
-}
-
-/**
- * A tappable line of text with a full-height touch target. Accent for actions
- * that belong to the form, plain text for ways out of it.
- */
+/** An underlined line of text with a full-height touch target. */
 export function TextLink({
-  label, onPress, tone = 'accent', icon, accessibilityLabel, style,
+  label, onPress, accessibilityLabel, style,
 }: {
   label: string;
   onPress: () => void;
-  tone?: 'accent' | 'text';
-  icon?: IconName;
   accessibilityLabel?: string;
   style?: StyleProp<ViewStyle>;
 }) {
   const { c } = useTheme();
   return (
     <PressableScale onPress={onPress} accessibilityLabel={accessibilityLabel ?? label} style={[styles.link, style]}>
-      <Txt variant="subStrong" tone={tone}>{label}</Txt>
-      {icon && <Icon name={icon} size={20} color={toneColor(c, tone)} />}
+      {/* A line of its own, because a phone draws an underline too close to the letters */}
+      <View style={[styles.underline, { borderBottomColor: c.text }]}>
+        <Text maxFontSizeMultiplier={1.6} style={[styles.linkText, { color: c.text }]}>{label}</Text>
+      </View>
     </PressableScale>
   );
 }
@@ -97,27 +65,29 @@ export function FormNotice({
   );
 }
 
+/** 42 is "0:42". */
+const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+
 /**
- * "Didn't get it? Resend". While the cooldown runs it shows the seconds left
- * as plain text, so it never looks tappable when it isn't.
+ * "Nothing there? Send again". While the cooldown runs it shows the time left
+ * as plain text, so it never looks tappable when it isn't. With a `hint` it is
+ * a row under a hairline.
  */
 export function ResendRow({
-  hint, label = 'Resend', countdown, busy, onPress,
+  hint, label = 'Send again', countdown, busy, onPress,
 }: { hint?: string; label?: string; countdown: number; busy: boolean; onPress: () => void }) {
   const { c } = useTheme();
   const state = busy ? 'busy' : countdown > 0 ? 'wait' : 'ready';
   return (
-    <View style={styles.resendRow}>
-      {!!hint && <Txt variant="sub" tone="muted">{hint}</Txt>}
+    <View style={hint ? [styles.resendRow, { borderTopColor: c.meterOff }] : undefined}>
+      {!!hint && <Txt tone="soft" style={styles.resendText}>{hint}</Txt>}
       <Animated.View key={state} entering={fadeIn} style={styles.resendSlot}>
         {state === 'busy' ? (
           <ActivityIndicator size="small" color={c.accentFg} accessibilityLabel="Sending" />
         ) : state === 'wait' ? (
-          <Txt variant="sub" tone="muted">
-            {label} in <Txt variant="numSm" tone="muted">{countdown}</Txt> s
-          </Txt>
+          <Txt variant="numSm" tone="muted" style={styles.resendText}>{label} in {clock(countdown)}</Txt>
         ) : (
-          <TextLink label={label} onPress={onPress} />
+          <TextLink label={label} onPress={onPress} style={styles.start} />
         )}
       </Animated.View>
     </View>
@@ -126,16 +96,16 @@ export function ResendRow({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  brand: { gap: space.xs },
-  brandRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
-  orb: { marginLeft: -8 },
-  heading: { gap: space.sm },
-  link: {
-    minHeight: minHit, minWidth: minHit,
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xs,
-  },
-  notice: { flexDirection: 'row', gap: space.sm, paddingBottom: space.md },
+  start: { alignSelf: 'flex-start' },
+  link: { minHeight: minHit, minWidth: minHit, alignItems: 'center', justifyContent: 'center' },
+  underline: { borderBottomWidth: 2, marginTop: 2 },
+  linkText: { fontFamily: font.bold, fontSize: 16, lineHeight: 18 },
+  notice: { flexDirection: 'row', gap: space.sm, paddingBottom: space.md, paddingHorizontal: 6 },
   noticeIcon: { marginTop: 1 },
-  resendRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: space.xs },
+  resendRow: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md,
+    marginTop: 24, borderTopWidth: 1,
+  },
+  resendText: { fontSize: 16, lineHeight: 22 },
   resendSlot: { minHeight: minHit, justifyContent: 'center' },
 });

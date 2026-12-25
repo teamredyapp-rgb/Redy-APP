@@ -1,28 +1,21 @@
 /**
- * Choose a new password, reached from the reset link in the email (the link
+ * Pick a new password, reached from the reset link in the email (the link
  * signs the person in, see app/_layout.tsx). After saving, it returns to sign in.
  */
 
-import { Icon } from '@/components/ui/Icon';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
-import Animated, { useReducedMotion } from 'react-native-reanimated';
+import { TextInput } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 
-import {
-  AuthHeading,
-  AuthScreen,
-  Brand,
-  FormNotice,
-  PasswordField,
-  StrengthMeter,
-  authErrorMessage,
-  fadeIn,
-  settle,
-} from '@/components/auth';
+import { AuthPage, Field, FormNotice, PasswordField, StrengthMeter, authErrorMessage } from '@/components/auth';
 import { Button } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
-import { haptic, space, useTheme } from '@/theme';
+import { haptic } from '@/theme';
+
+const PASS = { colour: 'green', icon: 'key-outline', note: 'Password', name: 'New key', top: 1, left: 74, scale: 0.82 } as const;
+/** Where the words start under it. */
+const PASS_END = 182;
 
 const REDIRECT_MS = 2200;
 
@@ -31,7 +24,6 @@ function goToSignIn() {
 }
 
 export default function ResetPasswordScreen() {
-  const { c } = useTheme();
   const reduceMotion = useReducedMotion();
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -69,75 +61,60 @@ export default function ResetPasswordScreen() {
 
   if (done) {
     return (
-      <AuthScreen footer={<Button label="Go to sign in" onPress={goToSignIn} />}>
-        <Brand />
-        <Animated.View entering={fadeIn} style={s.heading} accessibilityLiveRegion="polite">
-          <Icon name="checkmark-circle-outline" size={32} color={c.accentFg} style={s.doneIcon} />
-          <AuthHeading
-            title="Password updated"
-            body={reduceMotion
-              ? "You're all set. Sign in with your new password."
-              : "You're all set. Taking you back to sign in…"}
-          />
-        </Animated.View>
-      </AuthScreen>
+      <AuthPage
+        pass={{ ...PASS, icon: 'checkmark', note: 'Saved' }}
+        end={PASS_END}
+        title="Password saved"
+        sub={reduceMotion ? 'Sign in with your new password.' : 'Taking you back to sign in…'}
+        footer={<Button label="Go to sign in" onPress={goToSignIn} />}
+      />
     );
   }
 
-  const footer = (
-    <>
-      {!!error && <FormNotice message={error} />}
-      <Button label="Update password" loading={loading} onPress={handleReset} />
-    </>
-  );
-
   return (
-    <AuthScreen onBack={goToSignIn} backLabel="Cancel and go back to sign in" footer={footer}>
-      <Brand />
-
-      <View style={s.heading}>
-        <AuthHeading title="Choose a new password" body="Make it something you'll remember, at least 8 characters." />
-      </View>
-
-      <View style={s.form}>
-        <View style={s.passwordBlock}>
-          <PasswordField
-            label="New password"
-            value={password}
-            onChangeText={t => { setPassword(t); setError(''); }}
-            placeholder="At least 8 characters"
-            textContentType="newPassword"
-            autoComplete="new-password"
-            passwordRules="minlength: 8;"
-            returnKeyType="next"
-            submitBehavior="submit"
-            onSubmitEditing={() => cfRef.current?.focus()}
-            autoFocus
-          />
-          {password.length > 0 && <StrengthMeter password={password} />}
-        </View>
-        <Animated.View layout={settle}>
-          <PasswordField
-            ref={cfRef}
-            label="Confirm new password"
-            value={confirm}
-            onChangeText={t => { setConfirm(t); setError(''); }}
-            placeholder="Repeat your new password"
-            textContentType="newPassword"
-            autoComplete="new-password"
-            returnKeyType="go"
-            onSubmitEditing={handleReset}
-            error={mismatch ? "Passwords don't match" : undefined}
-          />
-        </Animated.View>
-      </View>
-    </AuthScreen>
+    <AuthPage
+      pass={PASS}
+      end={PASS_END}
+      title="Pick a new password"
+      lift={90}
+      onBack={goToSignIn}
+      backLabel="Cancel and go back to sign in"
+      footer={(
+        <>
+          {!!error && <FormNotice message={error} />}
+          <Button label="Save password" loading={loading} onPress={handleReset} />
+        </>
+      )}
+    >
+      <Field>
+        <PasswordField
+          label="New password"
+          value={password}
+          onChangeText={t => { setPassword(t); setError(''); }}
+          placeholder="At least 8 characters"
+          textContentType="newPassword"
+          autoComplete="new-password"
+          passwordRules="minlength: 8;"
+          returnKeyType="next"
+          submitBehavior="submit"
+          onSubmitEditing={() => cfRef.current?.focus()}
+        />
+        {password.length > 0 && <StrengthMeter password={password} />}
+      </Field>
+      <Field>
+        <PasswordField
+          ref={cfRef}
+          label="And again"
+          value={confirm}
+          onChangeText={t => { setConfirm(t); setError(''); }}
+          placeholder="Repeat it"
+          textContentType="newPassword"
+          autoComplete="new-password"
+          returnKeyType="go"
+          onSubmitEditing={handleReset}
+          error={mismatch ? "Passwords don't match" : undefined}
+        />
+      </Field>
+    </AuthPage>
   );
 }
-
-const s = StyleSheet.create({
-  heading: { marginTop: space.xxl },
-  doneIcon: { marginBottom: space.md },
-  form: { marginTop: space.xl, gap: space.lg },
-  passwordBlock: { gap: space.md },
-});

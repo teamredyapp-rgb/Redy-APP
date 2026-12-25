@@ -85,6 +85,10 @@ export function bigNumber(n: number, { width, maxHeight, centerX, left: from, tr
 export const numberWidth = (n: number, size: number) =>
   String(n).split('').reduce((w, d) => w + BIG_DIGITS[+d].width, 0) * (size / UNITS);
 
+/** How wide to make a field for a number that is typed at `size`, so its unit stays beside it. */
+export const typedWidth = (text: string, size: number) =>
+  text.split('').reduce((w, ch) => w + (/\d/.test(ch) ? numberWidth(+ch, size) : size * 0.24), 0) + 6;
+
 /** How tall its digits stand. */
 export const numberHeight = (size: number) => 0.8 * size;
 
@@ -107,6 +111,10 @@ export function fitLine(text: string, room: number, max: number): number {
   return Math.min(max, Math.floor(room / Math.max(lineWidth(text), MARK)));
 }
 
+/** The largest size at which no word of `text` is wider than `room`. */
+export const widestWordFits = (text: string, room: number): number =>
+  Math.floor(room / Math.max(...text.trim().split(/\s+/).map(lineWidth), MARK));
+
 /** The size at which a name fits in `room` over at most `lines` lines, broken between words, never above `max`. */
 export function fitName(name: string, room: number, max: number, lines = 2): number {
   const words = name.trim().split(/\s+/).map(lineWidth);
@@ -119,7 +127,7 @@ export function fitName(name: string, room: number, max: number, lines = 2): num
     }
     return count;
   };
-  let size = Math.min(max, Math.floor(room / Math.max(...words, MARK)));
+  let size = Math.min(max, widestWordFits(name, room));
   while (size > 24 && linesAt(size) > lines) size -= 2;
   return size;
 }

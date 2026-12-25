@@ -9,10 +9,11 @@
 import { useState } from 'react';
 import { Alert } from 'react-native';
 
-import { ListRow, Txt } from '@/components/ui';
+import { Row, RowIcon } from '@/components/ui/figures';
 import { CLOSE_MS, Sheet } from '@/components/ui/Sheet';
 import { blockPlayer, isMissingMigration, reportPlayer, type ReportReason } from '@/lib/social';
-import { space } from '@/theme';
+import { useTheme } from '@/theme';
+import { SHEET_ROW } from './FriendsParts';
 
 export interface SafetyTarget { id: string; name: string }
 
@@ -35,6 +36,7 @@ export function SafetySheet({ target, onClose, onBlocked }: {
   onClose: () => void;
   onBlocked?: (id: string) => void;
 }) {
+  const { c } = useTheme();
   const [reporting, setReporting] = useState(false);
   // Keeps the name on screen while the sheet animates away
   const [shown, setShown] = useState(target);
@@ -77,34 +79,24 @@ export function SafetySheet({ target, onClose, onBlocked }: {
       onClose={onClose}
       onBack={reporting ? () => setReporting(false) : undefined}
       title={reporting ? `Report ${shown.name}` : shown.name}
+      sub={reporting ? 'What is the problem?' : undefined}
     >
-      {reporting ? (
+      {reporting ? REASONS.map((r, i) => <Row key={r.id} first={i === 0} chevron title={r.label} onPress={() => report(r.id)} />) : (
         <>
-          <Txt variant="sub" tone="muted" style={{ marginBottom: space.sm }}>What is the problem?</Txt>
-          {REASONS.map((r, i) => (
-            <ListRow
-              key={r.id}
-              title={r.label}
-              divider={i < REASONS.length - 1}
-              onPress={() => report(r.id)}
-            />
-          ))}
-        </>
-      ) : (
-        <>
-          <ListRow
-            icon="flag-outline"
+          <Row
+            first chevron minHeight={SHEET_ROW}
+            lead={<RowIcon name="flag-outline" />}
             title="Report"
+            titleColor={c.danger}
             sub="Tell us about abuse or a fake account"
-            tone="danger"
             onPress={() => setReporting(true)}
           />
-          <ListRow
-            icon="ban-outline"
+          <Row
+            chevron minHeight={SHEET_ROW}
+            lead={<RowIcon name="ban-outline" />}
             title="Block"
+            titleColor={c.danger}
             sub="Stops requests and Link Ups between you"
-            tone="danger"
-            divider={false}
             onPress={block}
           />
         </>

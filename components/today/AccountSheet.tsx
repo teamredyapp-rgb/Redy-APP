@@ -76,7 +76,7 @@ export function AccountSheet({ visible, onClose, totalXP }: { visible: boolean; 
     resetProgress();
     setActiveLinkUp(null);
     await supabase.auth.signOut();
-    // app/_layout.tsx's auth listener sends the user to /login
+    // app/_layout.tsx's auth listener sends the user to /welcome
   };
 
   const confirmDelete = () => {
@@ -99,7 +99,7 @@ export function AccountSheet({ visible, onClose, totalXP }: { visible: boolean; 
       resetProgress();
       setActiveLinkUp(null);
       onClose();
-      // Sign out only once the sheet is gone; app/_layout.tsx then goes to /login
+      // Sign out only once the sheet is gone; app/_layout.tsx then goes to /welcome
       await new Promise(resolve => setTimeout(resolve, CLOSE_MS + 40));
       await forgetAccountOnDevice();
     } catch (e) {

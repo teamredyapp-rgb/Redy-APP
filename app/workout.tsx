@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } 
 import { AccessibilityInfo, BackHandler, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { LinkUpBar, PartnerToast } from '@/components/LinkUpBar';
+import { CARD_OVERLAP, LinkUpBar, PartnerToast } from '@/components/LinkUpBar';
 import { hasDetailPage, plural } from '@/components/train/format';
 import { Button, PressableScale, Txt } from '@/components/ui';
 import { Big } from '@/components/ui/figures';
@@ -145,10 +145,12 @@ export default function WorkoutScreen() {
   const prHistory = useMemo(() => bestByExercise(progressData?.workouts ?? []), [progressData?.workouts]);
 
   const [partnerToast, setPartnerToast] = useState<LinkUpEvent | null>(null);
+  /** Your partner's card is on the screen, and says what they just did. */
+  const cardShows = useRef(false);
   const onPartnerEvent = useCallback((e: LinkUpEvent) => {
-    if (e.kind === 'set') return; // sets show quietly in the bar
+    if (e.kind === 'set') return; // sets show quietly on the card
     haptic(e.kind === 'pr' ? 'medium' : 'light');
-    setPartnerToast(e);
+    if (e.kind === 'hype' || !cardShows.current) setPartnerToast(e);
   }, []);
   const clearPartner = useCallback(() => setPartnerToast(null), []);
   const live = useLinkUpLive(lsid, uid, onPartnerEvent);
@@ -394,6 +396,17 @@ export default function WorkoutScreen() {
   const title = workoutName.trim() || 'New workout';
   const onBack = stepBack ?? handleBack;
   const inLinkUp = !!lsid && !!uid;
+  const partner = (attached?: boolean) => inLinkUp && (
+    <LinkUpBar
+      live={live}
+      myId={uid}
+      setsDone={setsDone}
+      lift={ex?.name}
+      attached={attached}
+      onHype={() => { postLinkUpEvent(lsid, uid, 'hype').catch(() => {}); }}
+    />
+  );
+  useEffect(() => { cardShows.current = inLinkUp && !summary && !resting && !typing && (!ex || view !== 'lifts'); });
   const finishAction = { action: 'Finish', onAction: handleFinish, actionLabel: 'Finish and save workout' };
 
   let body;
@@ -419,7 +432,7 @@ export default function WorkoutScreen() {
     body = (
       <Screen>
         <WorkoutHead title={title} onBack={onBack} action="End" onAction={handleFinish} actionLabel="End workout" />
-        {inLinkUp && <LinkUpBar live={live} myId={uid} onHype={() => { postLinkUpEvent(lsid, uid, 'hype').catch(() => {}); }} />}
+        {inLinkUp && <View style={s.partner}>{partner()}</View>}
         <View style={s.fill}>
           <FirstLift
             workouts={progressData?.workouts ?? []}
@@ -464,9 +477,6 @@ export default function WorkoutScreen() {
       <Screen>
         <WorkoutHead title={title} onBack={onBack} backLabel={stepBack ? 'Back to your set' : undefined} onRest={() => { setTyping(null); setView('rest'); }} {...finishAction} />
         <WorkoutProgress done={setsDone} total={setsTotal} lifts={exercises.length} onPress={listing ? undefined : () => { setTyping(null); setView('lifts'); }} />
-        {inLinkUp && !typing && (
-          <LinkUpBar live={live} myId={uid} onHype={() => { postLinkUpEvent(lsid, uid, 'hype').catch(() => {}); }} />
-        )}
 
         {listing ? (
           <>
@@ -509,15 +519,19 @@ export default function WorkoutScreen() {
               contentContainerStyle={s.stack}
               onContentSizeChange={() => scroller.current?.scrollToEnd({ animated: false })}
             >
-              <LiftStage
-                key={ex.uid}
-                ex={ex}
-                best={bestBefore(ex, past)}
-                records={recordsOf(ex, past)}
-                onOptions={() => openLift(ex.uid)}
-                onSet={x => openSet(ex.uid, x.id)}
-              />
-              <View style={{ zIndex: 2, marginTop: ex.sets.some(x => x.done) ? -2 : -12 }}>
+              {partner(true)}
+              <View style={[s.stage, inLinkUp && s.underPartner]}>
+                <LiftStage
+                  key={ex.uid}
+                  ex={ex}
+                  best={bestBefore(ex, past)}
+                  records={recordsOf(ex, past)}
+                  short={inLinkUp}
+                  onOptions={() => openLift(ex.uid)}
+                  onSet={x => openSet(ex.uid, x.id)}
+                />
+              </View>
+              <View style={{ zIndex: 2, marginTop: ex.sets.some(x => x.done) || inLinkUp ? -2 : -12 }}>
                 {card ?? (
                   <AllDone
                     title={allDone ? 'That is all of it' : `${ex.sets.length === 1 ? 'Set' : 'Sets'} done`}
@@ -527,7 +541,7 @@ export default function WorkoutScreen() {
                   />
                 )}
               </View>
-              {(set || following) && (
+              {(set || following) && !inLinkUp && (
                 <PressableScale
                   onPress={() => (following ? setView('lifts') : openPicker())}
                   haptic="select"
@@ -626,6 +640,9 @@ function useKept<T>(value: T | null): T | null {
 const useStyles = makeStyles(c => ({
   fill: { flex: 1 },
   stack: { flexGrow: 1, paddingHorizontal: layout.dockPad },
+  stage: { flexGrow: 1 },
+  underPartner: { zIndex: 1, marginTop: -CARD_OVERLAP },
+  partner: { paddingHorizontal: layout.dockPad, paddingBottom: space.md },
   typing: { flexGrow: 1, paddingHorizontal: layout.dockPad },
   next: {
     marginTop: -12, marginHorizontal: 10, paddingTop: 22, paddingHorizontal: 16, paddingBottom: 12, minHeight: 56,

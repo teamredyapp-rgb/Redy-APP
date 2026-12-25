@@ -42,12 +42,12 @@ async function startTogether(host: Person, guests: Person[], beforeStart?: (code
     await expect(guest.app.getByText(`Waiting for ${host.name} to start`)).toBeVisible();
   }));
   for (const person of group) {
-    await expect(person.app.getByText(`In this session · ${group.length}/6`)).toBeVisible(live);
+    await expect(person.app.getByText(`${group.length} of 6`, { exact: true })).toBeVisible(live);
   }
   await beforeStart?.(code);
 
   const before = group.map(person => person.net.subscriptions);
-  await host.button(`Start Link Up · ${group.length} people`).click();
+  await host.button(`Start with ${group.length} people`).click();
   await Promise.all(group.map(async (person, i) => {
     await expect(person.app.getByLabel(`Link Up is live. ${group.length} lifting.`)).toBeVisible(live);
     await subscribed(person, before[i]);
@@ -57,11 +57,11 @@ async function startTogether(host: Person, guests: Person[], beforeStart?: (code
 
 const sets = (n: number) => `${n} set${n === 1 ? '' : 's'}`;
 
-/** Everyone else sees the count on that person's chip and the line for the set itself. */
+/** Everyone else sees that person's count, and the set itself on the card at the top. */
 async function seeSet(viewers: Person[], who: Person, count: number) {
   await Promise.all(viewers.map(async viewer => {
     await expect(viewer.app.getByLabel(`${who.name}: ${sets(count)}`)).toBeVisible(live);
-    await expect(viewer.app.getByText(`${who.name} · Bench Press 95 × 8`)).toBeVisible(live);
+    await expect(viewer.app.getByLabel(`${who.name} logged a set. Bench Press. 95 lb × 8 reps`)).toBeVisible(live);
   }));
 }
 
@@ -70,11 +70,11 @@ async function finish(person: Person) {
   await expect(person.app.getByText('Link Up complete')).toBeVisible(live);
 }
 
-/** People still lifting see the chip turn to Done and the finish line. */
+/** People still lifting see the count turn to Done, and the card say so. */
 async function seeFinish(viewers: Person[], who: Person, count: number) {
   await Promise.all(viewers.map(async viewer => {
     await expect(viewer.app.getByLabel(`${who.name}: Done`)).toBeVisible(live);
-    await expect(viewer.app.getByText(`${who.name} finished · ${count} sets`).first()).toBeVisible(live);
+    await expect(viewer.app.getByLabel(`${who.name} is done. ${sets(count)} logged`)).toBeVisible(live);
   }));
 }
 
@@ -131,7 +131,7 @@ test('two people: each sees the other set by set, then the finish', async ({ bro
   await expect(ben.app.getByText('You trained with Ana.')).toBeVisible();
   for (const person of [ana, ben]) {
     await expect(person.app.getByText('Still lifting')).toHaveCount(0, live);
-    await expect(person.app.getByText('+150 XP', { exact: true })).toBeVisible(live);
+    await expect(person.app.getByLabel('You earned 150 XP')).toBeVisible(live);
   }
 
   await expect.poll(() => rows(ana, code), live).toMatchObject({ status: 'ended', host: ana.id, sets: 2, finishes: 2 });
@@ -152,7 +152,7 @@ test('three people: each sees both of the others, and all three finish', async (
     await person.addBench();
     await seeSet(group.filter(other => other !== person), person, 1);
   }
-  // Not only the latest: every chip is right on every phone at the same time.
+  // Not only the latest: every count is right on every phone at the same time.
   for (const person of group) {
     for (const other of group.filter(other => other !== person)) {
       await expect(person.app.getByLabel(`${other.name}: 1 set`)).toBeVisible();
@@ -168,7 +168,7 @@ test('three people: each sees both of the others, and all three finish', async (
   await finish(cam);
   for (const person of group) {
     await expect(person.app.getByText('Finished', { exact: true })).toHaveCount(3, live);
-    await expect(person.app.getByText('+225 XP', { exact: true })).toBeVisible(live);
+    await expect(person.app.getByLabel('You earned 225 XP')).toBeVisible(live);
   }
 
   await expect.poll(() => rows(ana, code), live).toMatchObject({ status: 'ended', sets: 3, finishes: 3 });
@@ -207,7 +207,7 @@ test('three people: one leaves mid-session and the other two carry on and finish
   await finish(ben);
   for (const person of [ana, ben]) {
     await expect(person.app.getByText('Still lifting')).toHaveCount(0, live);
-    await expect(person.app.getByText('+150 XP', { exact: true })).toBeVisible(live);
+    await expect(person.app.getByLabel('You earned 150 XP')).toBeVisible(live);
   }
 
   await expect.poll(() => rows(ana, code), live).toMatchObject({ status: 'ended', finishes: 2 });
@@ -235,7 +235,7 @@ test('six people fill a session, a seventh is refused, and a set reaches the oth
     expect(sorted(session.members)).toEqual(memberOf(group, { sets: 0, volume: 0, finished: false }));
     expect(session.status).toBe('lobby');
     for (const person of group) {
-      await expect(person.app.getByText('In this session · 6/6')).toBeVisible();
+      await expect(person.app.getByText('6 of 6', { exact: true })).toBeVisible();
     }
   });
 

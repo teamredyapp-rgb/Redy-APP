@@ -10,6 +10,7 @@ import Animated, { cancelAnimation, useAnimatedStyle, useReducedMotion, useShare
 import { PressableScale, Txt } from '@/components/ui';
 import { Big, Unit } from '@/components/ui/figures';
 import { Segmented } from '@/components/ui/Segmented';
+import { fitLine } from '@/lib/bigNumber';
 import type { Numbers } from '@/lib/liftHistory';
 import type { WorkSet, WorkoutExercise } from '@/lib/workoutContext';
 import { font, haptic, layout, makeStyles, minHit, useTheme } from '@/theme';
@@ -22,15 +23,8 @@ const PAD = 16;
 const GAP = 10;
 const TIMES_W = 14;
 const NUMBER = 92;
-/** A digit and a point in Big Shoulders Black, as a share of the size. */
-const DIGIT = 0.47;
-const POINT = 0.2;
-
-/** As big as it goes next to its unit. */
-function numberSize(text: string, room: number): number {
-  const wide = [...text].reduce((w, ch) => w + (ch === '.' ? POINT : DIGIT), 0);
-  return Math.min(NUMBER, Math.floor(room / Math.max(wide, DIGIT)));
-}
+/** Room for the space and the unit after each number. */
+const UNIT_W = { weight: 26, reps: 46 } as const;
 
 function Cursor({ height }: { height: number }) {
   const { c } = useTheme();
@@ -85,7 +79,7 @@ export function NowCard({ ex, index, last, suggested, side, onSide, typing, clea
     const { shown } = valueOf(set, field, side, suggested);
     const unit = field === 'weight' ? 'lb' : shown === '1' ? 'rep' : 'reps';
     const on = typing === field;
-    const size = numberSize(shown, column - (field === 'weight' ? 22 : 42) - (on ? 10 : 0));
+    const size = fitLine(shown, column - UNIT_W[field] - (on ? 10 : 0), NUMBER);
     const grey = shown === '0' || (on && cleared);
     return (
       <PressableScale

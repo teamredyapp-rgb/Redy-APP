@@ -43,11 +43,12 @@ export function phone(page: Page) {
     await type('weight', '95');
     await type('reps', '8');
     await button('Log set 1').click();
-    await expect(app.getByText('760 lb moved so far', { exact: true })).toBeVisible();
+    await expect(button('Log set 2')).toBeVisible();
   };
   const log = async () => {
     await start.click();
     await addBench();
+    await expect(app.getByText('760 lb moved so far', { exact: true })).toBeVisible();
     await button(/ done\. All 1 lift$/).click();
     await button('Rename this workout').click();
     await input('Workout name').fill('Rail Press');
@@ -63,7 +64,8 @@ export function phone(page: Page) {
   return { page, app, button, input, heading, type, train, ready, reload, resume, start, addLift, addBench, log, finish };
 }
 
-export async function openPhone(page: Page, { profile = true, name = 'Runner' } = {}) {
+/** `signIn: false` stops at the welcome screen, with an account ready in `credentials`. */
+export async function openPhone(page: Page, { profile = true, name = 'Runner', signIn = true } = {}) {
   const key = process.env.LOCAL_ANON_KEY;
   if (!key) throw new Error('Use npm run test:e2e to start disposable Supabase');
 
@@ -130,10 +132,14 @@ export async function openPhone(page: Page, { profile = true, name = 'Runner' } 
 
   const ui = phone(page);
   await page.goto('/phone.html');
-  await ui.app.getByLabel('Email', { exact: true }).fill(credentials.email, { timeout: 40_000 });
-  await ui.app.getByLabel('Password', { exact: true }).fill(credentials.password);
-  await ui.button('Sign in').click();
-  await ui.ready();
-  await ui.train();
-  return { ...ui, net, db, id, name };
+  await expect(ui.button('I have an account')).toBeVisible({ timeout: 40_000 });
+  if (signIn) {
+    await ui.button('I have an account').click();
+    await ui.input('Email').fill(credentials.email);
+    await ui.input('Password').fill(credentials.password);
+    await ui.button('Sign in').click();
+    await ui.ready();
+    await ui.train();
+  }
+  return { ...ui, net, db, id, name, credentials };
 }

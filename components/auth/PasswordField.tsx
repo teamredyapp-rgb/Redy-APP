@@ -10,7 +10,7 @@ import { StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { IconButton, Meter, Txt } from '@/components/ui';
-import { radius, space, type, useTheme } from '@/theme';
+import { font, layout, radius, space, type, useTheme } from '@/theme';
 import { fadeIn, fadeOut, settle } from './motion';
 
 type InputRef = ComponentRef<typeof TextInput>;
@@ -37,7 +37,7 @@ export function PasswordField({
         <TextInput
           ref={ref}
           accessibilityLabel={label}
-          placeholderTextColor={c.textMuted}
+          placeholderTextColor={c.placeholder}
           selectionColor={c.accentFg}
           autoCapitalize="none"
           autoCorrect={false}
@@ -45,7 +45,7 @@ export function PasswordField({
           secureTextEntry={!visible}
           onFocus={(e) => { setFocused(true); input.onFocus?.(e); }}
           onBlur={(e) => { setFocused(false); input.onBlur?.(e); }}
-          style={[type.body, styles.input, { color: c.text }]}
+          style={[type.body, !!input.value && { fontFamily: font.semibold }, styles.input, { color: c.text }]}
         />
         <IconButton
           icon={visible ? 'eye-off-outline' : 'eye-outline'}
@@ -85,14 +85,14 @@ export function StrengthMeter({ password }: { password: string }) {
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: space.sm },
+  wrap: { gap: 7 },
   box: {
     flexDirection: 'row', alignItems: 'center',
-    minHeight: 52, borderRadius: radius.md, borderWidth: 1,
+    minHeight: layout.field, borderRadius: radius.md, borderWidth: 1.5,
     paddingLeft: space.lg, paddingRight: space.xs,
   },
   input: { flex: 1, minWidth: 0, minHeight: 50, paddingVertical: space.md, paddingHorizontal: 0 },
   error: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
-  meterRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  meterRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: 10 },
   meter: { flex: 1 },
 });

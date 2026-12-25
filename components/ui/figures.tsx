@@ -41,15 +41,22 @@ const WORD_GAP = 0.22;
  * A screen's big name, over as many lines as it needs. Every word is a text of its
  * own, because one text with lines this close together loses the tops of its letters on iPhone.
  */
-export function BigName({ children, size }: { children: string; size: number }) {
+export function BigName({ children, end, size, line }: {
+  children: string;
+  /** A word for a line of its own under the name: "Push Day" "done". */
+  end?: string;
+  size: number;
+  line?: number;
+}) {
   return (
     <View
       accessible
       accessibilityRole="header"
-      accessibilityLabel={children}
+      accessibilityLabel={end ? `${children} ${end}` : children}
       style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: size * WORD_GAP, marginLeft: size * -0.04 }}
     >
-      {children.trim().split(/\s+/).map((word, i) => <Big key={i} size={size} black style={{ maxWidth: '100%' }}>{word}</Big>)}
+      {children.trim().split(/\s+/).map((word, i) => <Big key={i} size={size} black line={line} style={{ maxWidth: '100%' }}>{word}</Big>)}
+      {!!end && <Big size={size} black line={line} style={{ width: '100%' }}>{end}</Big>}
     </View>
   );
 }
@@ -58,10 +65,10 @@ export function BigName({ children, size }: { children: string; size: number }) 
 const SAME_LINE = Platform.OS === 'web' ? { lineHeight: 0 } : null;
 
 /** The unit after a big number, inside the same line of text. */
-export function Unit({ children, size = 15, color }: { children: ReactNode; size?: number; color?: string }) {
+export function Unit({ children, size = 15, color, bold }: { children: ReactNode; size?: number; color?: string; bold?: boolean }) {
   const { c } = useTheme();
   return (
-    <Text style={[{ fontFamily: font.semibold, fontSize: size, letterSpacing: 0, textTransform: 'none', color: color ?? c.textMuted }, SAME_LINE]}>
+    <Text style={[{ fontFamily: bold ? font.bold : font.semibold, fontSize: size, letterSpacing: 0, textTransform: 'none', color: color ?? c.textMuted }, SAME_LINE]}>
       {' '}{children}
     </Text>
   );
@@ -76,10 +83,10 @@ export function Num({ value, unit, size = 26, color, unitColor }: {
 }
 
 /** "185 lb × 7 reps" on one line. */
-export function SetFigure({ weight, reps, size = 26 }: { weight: string | number; reps: string | number; size?: number }) {
+export function SetFigure({ weight, reps, size = 26, color }: { weight: string | number; reps: string | number; size?: number; color?: string }) {
   const { c } = useTheme();
   return (
-    <Big size={size} numberOfLines={1}>
+    <Big size={size} color={color} numberOfLines={1}>
       {weight}<Unit color={c.textSoft}>lb</Unit><Unit size={16}>× </Unit>{reps}<Unit color={c.textSoft}>{String(reps) === '1' ? 'rep' : 'reps'}</Unit>
     </Big>
   );
@@ -201,11 +208,12 @@ export function RoundPlay({ onPress, label }: { onPress?: () => void; label?: st
 }
 
 /** A small lime tag: "Up next", "Record". */
-export function Tag({ children, small }: { children: string; small?: boolean }) {
+export function Tag({ children, size = 'md' }: { children: string; size?: 'sm' | 'md' | 'lg' }) {
   const { c } = useTheme();
+  const [text, tall, wide] = { sm: [13, 3, 8], md: [15, 4, 10], lg: [16, 6, 12] }[size];
   return (
-    <View style={{ backgroundColor: c.accent, borderRadius: 8, paddingVertical: small ? 3 : 4, paddingHorizontal: small ? 8 : 10 }}>
-      <Text maxFontSizeMultiplier={MAX_SCALE} style={{ fontFamily: font.bold, fontSize: small ? 13 : 15, lineHeight: small ? 16 : 18, color: '#000000' }}>{children}</Text>
+    <View style={{ backgroundColor: c.accent, borderRadius: 8, paddingVertical: tall, paddingHorizontal: wide }}>
+      <Text maxFontSizeMultiplier={MAX_SCALE} style={{ fontFamily: font.bold, fontSize: text, lineHeight: text + 3, color: '#000000' }}>{children}</Text>
     </View>
   );
 }

@@ -19,9 +19,11 @@ const EQUIPMENT = ['Barbell', 'Dumbbell', 'Cable', 'Machine', 'Bodyweight', 'Ket
 
 export type SavedLift = Awaited<ReturnType<typeof insertCustomExercise>>;
 
-/** Opens on an empty form every time. */
-export function NewLiftSheet({ visible, onClose, onCreated }: {
+/** Opens on a new form every time. */
+export function NewLiftSheet({ visible, onClose, onCreated, startName = '' }: {
   visible: boolean;
+  /** What you searched for and did not find. */
+  startName?: string;
   onClose: () => void;
   /** Called with the saved lift, in place of just closing. */
   onCreated?: (lift: SavedLift) => void;
@@ -37,7 +39,7 @@ export function NewLiftSheet({ visible, onClose, onCreated }: {
   const [wasVisible, setWasVisible] = useState(visible);
   if (visible !== wasVisible) {
     setWasVisible(visible);
-    if (visible) { setName(''); setMuscle(null); setEquipment(''); setNotes(''); setError(''); }
+    if (visible) { setName(startName); setMuscle(null); setEquipment(''); setNotes(''); setError(''); }
   }
 
   const save = async () => {

@@ -68,7 +68,6 @@ export const BODY_VIEWS = {
   legs: {
     base: require('@/assets/body/legs.webp'),
     parts: {
-      forearm: { box: [0.0204, 0, 0.9398, 0.1222], main: require('@/assets/body/legs-forearm-main.webp'), help: require('@/assets/body/legs-forearm-help.webp'), few: require('@/assets/body/legs-forearm-few.webp'), some: require('@/assets/body/legs-forearm-some.webp'), lots: require('@/assets/body/legs-forearm-lots.webp') },
       abs: { box: [0.4565, 0, 0.1352, 0.1083], main: require('@/assets/body/legs-abs-main.webp'), help: require('@/assets/body/legs-abs-help.webp'), few: require('@/assets/body/legs-abs-few.webp'), some: require('@/assets/body/legs-abs-some.webp'), lots: require('@/assets/body/legs-abs-lots.webp') },
       obliques: { box: [0.3583, 0, 0.2861, 0.0861], main: require('@/assets/body/legs-obliques-main.webp'), help: require('@/assets/body/legs-obliques-help.webp'), few: require('@/assets/body/legs-obliques-few.webp'), some: require('@/assets/body/legs-obliques-some.webp'), lots: require('@/assets/body/legs-obliques-lots.webp') },
       glutes: { box: [0.3074, 0.0194, 0.3639, 0.2056], main: require('@/assets/body/legs-glutes-main.webp'), help: require('@/assets/body/legs-glutes-help.webp'), few: require('@/assets/body/legs-glutes-few.webp'), some: require('@/assets/body/legs-glutes-some.webp'), lots: require('@/assets/body/legs-glutes-lots.webp') },
@@ -80,12 +79,34 @@ export const BODY_VIEWS = {
   legsBack: {
     base: require('@/assets/body/legsBack.webp'),
     parts: {
-      forearm: { box: [0, 0, 1, 0.2315], main: require('@/assets/body/legsBack-forearm-main.webp'), help: require('@/assets/body/legsBack-forearm-help.webp'), few: require('@/assets/body/legsBack-forearm-few.webp'), some: require('@/assets/body/legsBack-forearm-some.webp'), lots: require('@/assets/body/legsBack-forearm-lots.webp') },
       obliques: { box: [0.3139, 0, 0.3694, 0.1176], main: require('@/assets/body/legsBack-obliques-main.webp'), help: require('@/assets/body/legsBack-obliques-help.webp'), few: require('@/assets/body/legsBack-obliques-few.webp'), some: require('@/assets/body/legsBack-obliques-some.webp'), lots: require('@/assets/body/legsBack-obliques-lots.webp') },
       glutes: { box: [0.2639, 0.0602, 0.4852, 0.3019], main: require('@/assets/body/legsBack-glutes-main.webp'), help: require('@/assets/body/legsBack-glutes-help.webp'), few: require('@/assets/body/legsBack-glutes-few.webp'), some: require('@/assets/body/legsBack-glutes-some.webp'), lots: require('@/assets/body/legsBack-glutes-lots.webp') },
       quads: { box: [0.2333, 0.2852, 0.5315, 0.3574], main: require('@/assets/body/legsBack-quads-main.webp'), help: require('@/assets/body/legsBack-quads-help.webp'), few: require('@/assets/body/legsBack-quads-few.webp'), some: require('@/assets/body/legsBack-quads-some.webp'), lots: require('@/assets/body/legsBack-quads-lots.webp') },
       hams: { box: [0.2583, 0.3417, 0.513, 0.4407], main: require('@/assets/body/legsBack-hams-main.webp'), help: require('@/assets/body/legsBack-hams-help.webp'), few: require('@/assets/body/legsBack-hams-few.webp'), some: require('@/assets/body/legsBack-hams-some.webp'), lots: require('@/assets/body/legsBack-hams-lots.webp') },
       calves: { box: [0.2213, 0.7278, 0.612, 0.2722], main: require('@/assets/body/legsBack-calves-main.webp'), help: require('@/assets/body/legsBack-calves-help.webp'), few: require('@/assets/body/legsBack-calves-few.webp'), some: require('@/assets/body/legsBack-calves-some.webp'), lots: require('@/assets/body/legsBack-calves-lots.webp') },
+    },
+  },
+  pairFront: {
+    base: require('@/assets/body/pairFront.webp'),
+    parts: {
+      abs: { box: [0.4046, 0, 0.1519, 0.2472], main: require('@/assets/body/pairFront-abs-main.webp'), help: require('@/assets/body/pairFront-abs-help.webp'), few: require('@/assets/body/pairFront-abs-few.webp'), some: require('@/assets/body/pairFront-abs-some.webp'), lots: require('@/assets/body/pairFront-abs-lots.webp') },
+      obliques: { box: [0.338, 0, 0.3296, 0.2213], main: require('@/assets/body/pairFront-obliques-main.webp'), help: require('@/assets/body/pairFront-obliques-help.webp'), few: require('@/assets/body/pairFront-obliques-few.webp'), some: require('@/assets/body/pairFront-obliques-some.webp'), lots: require('@/assets/body/pairFront-obliques-lots.webp') },
+      glutes: { box: [0.3231, 0.162, 0.3657, 0.187], main: require('@/assets/body/pairFront-glutes-main.webp'), help: require('@/assets/body/pairFront-glutes-help.webp'), few: require('@/assets/body/pairFront-glutes-few.webp'), some: require('@/assets/body/pairFront-glutes-some.webp'), lots: require('@/assets/body/pairFront-glutes-lots.webp') },
+      quads: { box: [0.2954, 0.2028, 0.4185, 0.4102], main: require('@/assets/body/pairFront-quads-main.webp'), help: require('@/assets/body/pairFront-quads-help.webp'), few: require('@/assets/body/pairFront-quads-few.webp'), some: require('@/assets/body/pairFront-quads-some.webp'), lots: require('@/assets/body/pairFront-quads-lots.webp') },
+      hams: { box: [0.3194, 0.512, 0.3861, 0.1667], main: require('@/assets/body/pairFront-hams-main.webp'), help: require('@/assets/body/pairFront-hams-help.webp'), few: require('@/assets/body/pairFront-hams-few.webp'), some: require('@/assets/body/pairFront-hams-some.webp'), lots: require('@/assets/body/pairFront-hams-lots.webp') },
+      calves: { box: [0.2954, 0.6759, 0.4519, 0.2426], main: require('@/assets/body/pairFront-calves-main.webp'), help: require('@/assets/body/pairFront-calves-help.webp'), few: require('@/assets/body/pairFront-calves-few.webp'), some: require('@/assets/body/pairFront-calves-some.webp'), lots: require('@/assets/body/pairFront-calves-lots.webp') },
+    },
+  },
+  pairBack: {
+    base: require('@/assets/body/pairBack.webp'),
+    parts: {
+      traps: { box: [0.5065, 0, 0.0472, 0.025], main: require('@/assets/body/pairBack-traps-main.webp'), help: require('@/assets/body/pairBack-traps-help.webp'), few: require('@/assets/body/pairBack-traps-few.webp'), some: require('@/assets/body/pairBack-traps-some.webp'), lots: require('@/assets/body/pairBack-traps-lots.webp') },
+      lats: { box: [0.3398, 0, 0.4259, 0.0519], main: require('@/assets/body/pairBack-lats-main.webp'), help: require('@/assets/body/pairBack-lats-help.webp'), few: require('@/assets/body/pairBack-lats-few.webp'), some: require('@/assets/body/pairBack-lats-some.webp'), lots: require('@/assets/body/pairBack-lats-lots.webp') },
+      obliques: { box: [0.3398, 0.0009, 0.312, 0.1722], main: require('@/assets/body/pairBack-obliques-main.webp'), help: require('@/assets/body/pairBack-obliques-help.webp'), few: require('@/assets/body/pairBack-obliques-few.webp'), some: require('@/assets/body/pairBack-obliques-some.webp'), lots: require('@/assets/body/pairBack-obliques-lots.webp') },
+      glutes: { box: [0.3139, 0.1306, 0.3824, 0.2343], main: require('@/assets/body/pairBack-glutes-main.webp'), help: require('@/assets/body/pairBack-glutes-help.webp'), few: require('@/assets/body/pairBack-glutes-few.webp'), some: require('@/assets/body/pairBack-glutes-some.webp'), lots: require('@/assets/body/pairBack-glutes-lots.webp') },
+      quads: { box: [0.2898, 0.3056, 0.4204, 0.2759], main: require('@/assets/body/pairBack-quads-main.webp'), help: require('@/assets/body/pairBack-quads-help.webp'), few: require('@/assets/body/pairBack-quads-few.webp'), some: require('@/assets/body/pairBack-quads-some.webp'), lots: require('@/assets/body/pairBack-quads-lots.webp') },
+      hams: { box: [0.3093, 0.3481, 0.4028, 0.3444], main: require('@/assets/body/pairBack-hams-main.webp'), help: require('@/assets/body/pairBack-hams-help.webp'), few: require('@/assets/body/pairBack-hams-few.webp'), some: require('@/assets/body/pairBack-hams-some.webp'), lots: require('@/assets/body/pairBack-hams-lots.webp') },
+      calves: { box: [0.2796, 0.6509, 0.4796, 0.3491], main: require('@/assets/body/pairBack-calves-main.webp'), help: require('@/assets/body/pairBack-calves-help.webp'), few: require('@/assets/body/pairBack-calves-few.webp'), some: require('@/assets/body/pairBack-calves-some.webp'), lots: require('@/assets/body/pairBack-calves-lots.webp') },
     },
   },
   upper: {
@@ -187,7 +208,6 @@ export const BODY_VIEWS = {
   squat: {
     base: require('@/assets/body/squat.webp'),
     parts: {
-      forearm: { box: [0, 0, 0.0963, 0.0639], main: require('@/assets/body/squat-forearm-main.webp'), help: require('@/assets/body/squat-forearm-help.webp') },
       abs: { box: [0.3852, 0, 0.1778, 0.1213], main: require('@/assets/body/squat-abs-main.webp'), help: require('@/assets/body/squat-abs-help.webp') },
       obliques: { box: [0.3056, 0, 0.387, 0.0889], main: require('@/assets/body/squat-obliques-main.webp'), help: require('@/assets/body/squat-obliques-help.webp') },
       glutes: { box: [0.2685, 0.0111, 0.4843, 0.2583], main: require('@/assets/body/squat-glutes-main.webp'), help: require('@/assets/body/squat-glutes-help.webp') },

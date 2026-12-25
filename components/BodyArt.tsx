@@ -49,6 +49,7 @@ const ZOOM: Record<BodyView, readonly [number, number, number]> = {
   legs: [1.65, 0.44, 0.22], legsBack: [1.3, 0.5, 0.62], upper: [1.28, 0.55, 0.55], shoulder: [1.4, 0.14, 0.4],
   press: [1.4, 0.1, 0.45], lateral: [1.35, 0.1, 0.45], triceps: [1.5, 0.72, 0.55], biceps: [1.5, 0.78, 0.62],
   squat: [1.35, 0.5, 0.4], core: [1.3, 0.5, 0.5], calves: [1.3, 0.5, 0.35],
+  pairFront: [1.3, 0.5, 0.3], pairBack: [1.3, 0.5, 0.3],
 };
 
 /** The small body picture at the start of a workout's or a lift's row. */

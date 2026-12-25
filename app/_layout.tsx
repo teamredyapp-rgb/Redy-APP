@@ -219,6 +219,7 @@ export default function RootLayout() {
             <Stack.Screen name="licences"        options={{ headerShown: false, animation: 'slide_from_right' }} />
             <Stack.Screen name="exercise/[id]"   options={{ headerShown: false, gestureEnabled: true, animation: 'slide_from_right' }} />
             <Stack.Screen name="workout"         options={{ headerShown: false, gestureEnabled: true, animation: 'slide_from_right' }} />
+            <Stack.Screen name="add-lift"        options={{ headerShown: false, gestureEnabled: true, animation: 'slide_from_right' }} />
             <Stack.Screen name="friends"         options={{ headerShown: false, animation: 'slide_from_right' }} />
             <Stack.Screen name="partner/index"   options={{ headerShown: false, animation: 'slide_from_right' }} />
             <Stack.Screen name="partner/summary" options={{ headerShown: false, animation: 'fade', gestureEnabled: false }} />

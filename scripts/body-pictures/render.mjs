@@ -34,6 +34,9 @@ const VIEWS = {
   backBiceps: { turn: 188, y: 0.755, span: 0.36, colours: WHICH },
   legs: { turn: 18, y: 0.31, span: 0.56, noArms: true, colours: ALL },
   legsBack: { turn: 196, y: 0.40, span: 0.44, noArms: true, colours: ALL },
+  // The two sides of the legs next to each other, for a lift's own page
+  pairFront: { turn: -12, y: 0.385, span: 0.56, noArms: true, colours: ALL },
+  pairBack: { turn: 194, y: 0.385, span: 0.56, noArms: true, colours: ALL },
   upper: { turn: -20, y: 0.765, span: 0.37, colours: ALL },
   shoulder: { turn: 48, x: -0.05, y: 0.785, span: 0.29, colours: WHICH },
   press: { turn: 30, x: -0.05, y: 0.785, span: 0.28, colours: WHICH },

@@ -1,7 +1,7 @@
 /**
  * One place that starts workouts, so every entry point (Today, Train, the log
  * menu) behaves the same: ask before replacing a workout in progress, fill in
- * last session's numbers as hints, then open the logger.
+ * last session's sets and numbers as hints, then open the logger.
  */
 
 import { router } from 'expo-router';
@@ -13,6 +13,7 @@ import {
   type LogExerciseDetail,
   type WorkoutTemplateWithExercises,
 } from '@/lib/database';
+import { pastOf, setsLikeLastTime, useLiftHistory } from '@/lib/liftHistory';
 import type { QuickStartTemplate } from '@/lib/quickStartTemplates';
 import { useWorkout } from '@/lib/workoutContext';
 import { haptic } from '@/theme';
@@ -43,6 +44,7 @@ export function useWorkoutLauncher(beforeLeave?: () => void) {
   const { userId } = useAuth();
   const { isActive, startWorkout, loadTemplate, confirmStartNew } = useWorkout();
   const uid = userId ?? '';
+  const history = useLiftHistory();
 
   const open = useCallback(() => { beforeLeave?.(); router.push('/workout'); }, [beforeLeave]);
 
@@ -82,13 +84,13 @@ export function useWorkoutLauncher(beforeLeave?: () => void) {
           exId: ex.exercise_id, name: ex.name, muscle: ex.muscle,
           prevWeight: String(ex.prev_weight ?? ''), prevReps: String(ex.prev_reps ?? ''),
           unilateral: ex.unilateral,
-          setCount: 1,
+          ...setsLikeLastTime(pastOf(history, ex.name)),
         })),
         tpl.name, tpl.id,
       );
       open();
     }, beforeLeave);
-  }, [confirmStartNew, loadTemplate, open, beforeLeave]);
+  }, [confirmStartNew, loadTemplate, open, beforeLeave, history]);
 
   return { isActive, startBlank, resume, startKit, startTemplate };
 }

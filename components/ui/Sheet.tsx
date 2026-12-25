@@ -21,12 +21,14 @@ export const CLOSE_MS = 320;
 const HANDLE = '#45454D';
 
 export function Sheet({
-  visible, onClose, title, titleLines = 2, onBack, children, footer,
+  visible, onClose, title, titleLines = 2, sub, onBack, children, footer,
 }: {
   visible: boolean;
   onClose: () => void;
   title: string;
   titleLines?: number;
+  /** One line right under the title. */
+  sub?: string;
   /** When set, a back arrow before the title calls this, in place of the close button. */
   onBack?: () => void;
   children: ReactNode;
@@ -92,11 +94,12 @@ export function Sheet({
             <GestureDetector gesture={drag}>
               <View>
                 <View style={[styles.handle, { backgroundColor: HANDLE }]} />
-                <View style={styles.header}>
+                <View style={[styles.header, !!sub && { paddingBottom: 0 }]}>
                   {onBack && <IconButton icon="chevron-back" label="Go back" onPress={onBack} />}
                   <Txt variant="sheet" numberOfLines={titleLines} style={styles.title} accessibilityRole="header">{title}</Txt>
                   {!onBack && <IconButton icon="close" label="Close" onPress={onClose} />}
                 </View>
+                {!!sub && <Txt tone="muted" numberOfLines={1} style={styles.sub}>{sub}</Txt>}
               </View>
             </GestureDetector>
             <ScrollView
@@ -126,6 +129,7 @@ const styles = StyleSheet.create({
   handle: { width: 40, height: 5, borderRadius: 3, alignSelf: 'center', marginTop: 10, marginBottom: 10 },
   header: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44, paddingBottom: space.sm },
   title: { flex: 1 },
+  sub: { fontSize: 16, lineHeight: 20, marginTop: 4, marginBottom: 8 },
   // As wide as the sheet, so a ruler can reach its edges
   list: { marginHorizontal: -layout.screenPad },
   body: { paddingHorizontal: layout.screenPad },

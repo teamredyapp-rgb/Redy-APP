@@ -1,58 +1,72 @@
 /**
- * The live workout logger, used one-handed mid-set: big targets, last time's
- * numbers one tap away, Add exercise and Finish pinned under the thumb. After
- * saving it turns into the summary. During a Link Up it also shows the group
- * live and reports your sets and PRs to them.
+ * The live workout, one set at a time: the lift and the muscles it works, the
+ * numbers for the set in front of you, and Log under the thumb. The rest timer runs
+ * in the header. After saving it turns into the summary. During a Link Up it also
+ * shows the group live and reports your sets and records to them.
  */
 
 import { uuid } from 'expo';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Keyboard, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
-import Animated from 'react-native-reanimated';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { AccessibilityInfo, BackHandler, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { KeyboardDoneBar } from '@/components/KeyboardDoneBar';
 import { LinkUpBar, PartnerToast } from '@/components/LinkUpBar';
-import { hasDetailPage } from '@/components/train/format';
-import { EmptyState, LoadingState, Screen } from '@/components/ui/Screen';
+import { hasDetailPage, plural } from '@/components/train/format';
+import { Button, PressableScale, Txt } from '@/components/ui';
+import { Big } from '@/components/ui/figures';
+import { LoadingState, Screen } from '@/components/ui/Screen';
+import { CLOSE_MS } from '@/components/ui/Sheet';
 import { useUndoToast } from '@/components/ui/UndoToast';
-import { ActionBar } from '@/components/workout/ActionBar';
-import { ExercisePanel, type ExercisePanelActions } from '@/components/workout/ExercisePanel';
-import { ExercisePicker } from '@/components/workout/ExercisePicker';
-import {
-  countDone, fmtDiff, hasReps, refBest, setTop, volumeOf, type Ghost,
-} from '@/components/workout/format';
-import { listEnter, listExit, listLayout } from '@/components/workout/layout';
-import { PRToast } from '@/components/workout/PRToast';
-import { useKeyboardReveal } from '@/components/workout/useKeyboardReveal';
+import { FinishSheet } from '@/components/workout/FinishSheet';
+import { FirstLift } from '@/components/workout/FirstLift';
+import { bestSet, countDone, hasReps, liftInFocus, nextLift, setTop, volumeOf } from '@/components/workout/format';
+import { Keypad, press, type Key } from '@/components/workout/Keypad';
+import { LiftList } from '@/components/workout/LiftList';
+import { LiftStage } from '@/components/workout/LiftStage';
+import { NextLine, type NextUp } from '@/components/workout/NextLine';
+import { change, NowCard, useSide, valueOf, type Field } from '@/components/workout/NowCard';
+import { RestPage } from '@/components/workout/RestPage';
 import { useWorkoutPrompt } from '@/components/workout/useWorkoutPrompt';
-import { WorkoutHeader } from '@/components/workout/WorkoutHeader';
-import { ExerciseSheet, RirSheet, SetSheet } from '@/components/workout/WorkoutSheets';
+import { WorkoutHead, WorkoutProgress } from '@/components/workout/WorkoutHead';
+import { ExerciseSheet, NameSheet, RirSheet, SetSheet } from '@/components/workout/WorkoutSheets';
 import { WorkoutSummary, type SummaryData } from '@/components/workout/WorkoutSummary';
-import type { Exercise } from '@/constants/exercises';
 import { requireAccount } from '@/lib/accountGate';
 import { useAuth } from '@/lib/authContext';
 import { fetchWorkoutTemplateById, insertWorkoutLog, updateTemplateProgress } from '@/lib/database';
+import { bestBefore, lastTime, pastOf, recordsOf, recordSize, setsLikeLastTime, suggestion, topRecord, useLiftHistory } from '@/lib/liftHistory';
 import {
   bestByExercise, finishLinkUp, liveStats, postLinkUpEvent, sessionBest, setActiveLinkUp,
   updateMyStats, useActiveLinkUp, useLinkUpLive, type LinkUpEvent,
 } from '@/lib/linkUp';
 import { refreshProgress, useProgress } from '@/lib/progressData';
 import { topWeight } from '@/lib/sets';
-import { useFavorites } from '@/lib/useFavorites';
-import { useWorkout, type SetType, type WorkSet, type WorkoutExercise } from '@/lib/workoutContext';
+import { useWorkout, type WorkSet, type WorkoutExercise } from '@/lib/workoutContext';
 import { haptic, layout, makeStyles, space } from '@/theme';
 
-/** Sheets take about this long to slide away; the undo toast waits so it isn't hidden behind one. */
-const SHEET_CLOSE_MS = 360;
+/** Sheets take about this long to slide away; whatever comes next waits so it isn't hidden behind one. */
+const SHEET_CLOSE_MS = CLOSE_MS + 40;
 /** Partners see your totals shortly after you stop typing. */
 const STATS_DEBOUNCE_MS = 1200;
+const MAX_WEIGHT_CHARS = 6;
+const MAX_REPS_CHARS = 3;
 
-type SetSheetTarget = { exUid: string; setId: string; number: number; exName: string; type: SetType; onlySet: boolean };
-type ExSheetTarget = { uid: string; name: string; setCount: number; unilateral: boolean };
+type SetTarget = { exUid: string; setId: string };
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+/** Every set is done, of this lift or of the workout. */
+function AllDone({ title, line, onSet, onAdd }: { title: string; line: string; onSet: () => void; onAdd: () => void }) {
+  const s = useStyles();
+  return (
+    <View style={s.allDone}>
+      <Big size={34} black>{title}</Big>
+      <Txt tone="soft" style={{ fontSize: 16, lineHeight: 21, marginTop: 6 }}>{line}</Txt>
+      <View style={{ flexDirection: 'row', gap: 8, marginTop: 16 }}>
+        <Button label="One more set" size="md" variant="secondary" haptic="select" onPress={onSet} style={{ flex: 1 }} />
+        <Button label="Add a lift" size="md" variant="secondary" haptic="select" onPress={onAdd} style={{ flex: 1 }} />
+      </View>
+    </View>
+  );
+}
 
 export default function WorkoutScreen() {
   const s = useStyles();
@@ -61,14 +75,12 @@ export default function WorkoutScreen() {
   const uid = userId ?? '';
   const showUndo = useUndoToast();
   const { ask, prompt } = useWorkoutPrompt();
-  const { favorites, toggle: toggleFavorite } = useFavorites();
   const {
-    draftId, isActive, startedAt, getElapsed, exercises: visible, startWorkout, loadTemplate, endWorkout,
-    workoutName, setWorkoutName, templateId, addExercise, removeExercise,
+    draftId, isActive, startedAt, getElapsed, exercises, startWorkout, loadTemplate, endWorkout,
+    workoutName, setWorkoutName, templateId, addExercise, removeExercise, rest, skipRest,
     updateSet, deleteSet, completeSet, addSet, changeSetType, toggleUnilateral,
   } = useWorkout();
   const { templateId: paramTemplateId } = useLocalSearchParams<{ templateId?: string }>();
-  const { scrollRef, contentRef, reveal, onScroll, onLayout } = useKeyboardReveal();
 
   // ── Startup: resume the active workout, load a saved one, or start blank ───
   const [loadingTemplate, setLoadingTemplate] = useState(() => !isActive && !!paramTemplateId);
@@ -98,26 +110,38 @@ export default function WorkoutScreen() {
       .finally(() => setLoadingTemplate(false));
   }, [isActive, paramTemplateId, startWorkout, loadTemplate]);
 
-  const setsDone = countDone(visible);
-  const setsTotal = visible.reduce((n, ex) => n + ex.sets.length, 0);
-  const volume = volumeOf(visible);
+  // ── What you have done before ──────────────────────────────────────────────
+  const { data: progressData } = useProgress();
+  useEffect(() => { if (uid) void refreshProgress(uid); }, [uid]);
+  const history = useLiftHistory();
 
-  // ── PR toast ───────────────────────────────────────────────────────────────
-  const [prToast, setPrToast] = useState<{ name: string; diff: string; key: number } | null>(null);
-  const showPR = useCallback((name: string, diff: string) => {
-    haptic('success');
-    AccessibilityInfo.announceForAccessibility(`New personal record on ${name}, ${diff} pounds over your best`);
-    setPrToast({ name, diff, key: Date.now() });
-  }, []);
-  const clearPR = useCallback(() => setPrToast(null), []);
+  // ── Where you are ──────────────────────────────────────────────────────────
+  const [view, setView] = useState<'log' | 'lifts' | 'rest'>('log');
+  /** The lift you went to yourself. Logging a set lets go of it: from there the workout moves on by itself. */
+  const [picked, setPicked] = useState<string | null>(null);
+  const [typing, setTyping] = useState<{ field: Field; over: boolean } | null>(null);
+  const setsDone = countDone(exercises);
+  const setsTotal = exercises.reduce((n, ex) => n + ex.sets.length, 0);
+  const focus = liftInFocus(exercises, picked);
+  const ex = focus?.ex ?? null;
+  const past = ex ? pastOf(history, ex.name) : undefined;
+  const set = ex && focus ? ex.sets[focus.index] : undefined;
+  const suggested = ex && set ? suggestion(ex, focus!.index, past) : { weight: '', reps: '' };
+  const [side, setSide] = useSide(set?.id);
+  const following = ex ? nextLift(exercises, ex.uid) : null;
+
+  const upNext = (lift: WorkoutExercise | null, asSet = false): NextUp | null => {
+    if (!lift) return null;
+    const i = Math.max(0, lift.sets.findIndex(x => !x.done));
+    const numbers = suggestion(lift, i, pastOf(history, lift.name));
+    return { name: asSet ? `Set ${i + 1}` : lift.name, weight: lift.sets[i].weight || numbers.weight, reps: lift.sets[i].reps || numbers.reps };
+  };
+
+  const goTo = (uidOfLift: string) => { haptic('select'); setPicked(uidOfLift); setTyping(null); setView('log'); };
 
   // ── Link Up (live partner workout) ─────────────────────────────────────────
   const linkUp = useActiveLinkUp();
   const lsid = linkUp?.sessionId ?? null;
-
-  // A Link Up PR means beating your own logged history, so load it
-  const { data: progressData } = useProgress();
-  useEffect(() => { if (lsid && uid) void refreshProgress(uid); }, [lsid, uid]);
   const prHistory = useMemo(() => bestByExercise(progressData?.workouts ?? []), [progressData?.workouts]);
 
   const [partnerToast, setPartnerToast] = useState<LinkUpEvent | null>(null);
@@ -132,367 +156,485 @@ export default function WorkoutScreen() {
   // Keep my running totals in the session so partners see them
   useEffect(() => {
     if (!lsid || !uid) return;
-    const t = setTimeout(() => { updateMyStats(lsid, uid, liveStats(visible, prHistory)).catch(() => {}); }, STATS_DEBOUNCE_MS);
+    const t = setTimeout(() => { updateMyStats(lsid, uid, liveStats(exercises, prHistory)).catch(() => {}); }, STATS_DEBOUNCE_MS);
     return () => clearTimeout(t);
-  }, [visible, lsid, uid, prHistory]);
+  }, [exercises, lsid, uid, prHistory]);
 
-  // ── Sets ───────────────────────────────────────────────────────────────────
-  const onCompleteSet = useCallback((ex: WorkoutExercise, set: WorkSet, ghost: Ghost): boolean => {
-    // Empty fields take the suggested numbers, so repeating last time is one tap
+  // ── Logging a set ──────────────────────────────────────────────────────────
+  const type = (field: Field) => { haptic('select'); setTyping({ field, over: true }); };
+
+  const onKey = (key: Key) => {
+    if (!typing || !ex || !set) return;
+    const { field, over } = typing;
+    const { typed, shown } = valueOf(set, field, side, suggested);
+    // Deleting starts from what you see, also when that is a suggestion
+    const next = press(over ? shown : typed, key, { over, point: field === 'weight', max: field === 'weight' ? MAX_WEIGHT_CHARS : MAX_REPS_CHARS });
+    updateSet(ex.uid, set.id, change(field, side, next));
+    setTyping({ field, over: false });
+  };
+
+  const logSet = () => {
+    if (!ex || !set) return;
+    // Numbers you left alone are the ones on screen, so repeating last time is one tap
     const fill: Partial<WorkSet> = {};
-    if (!set.weight && ghost.weight) fill.weight = ghost.weight;
-    if (!set.reps && ghost.reps) fill.reps = ghost.reps;
+    if (!set.weight && suggested.weight) fill.weight = suggested.weight;
+    if (!set.reps && suggested.reps) fill.reps = suggested.reps;
     const eff = { ...set, ...fill };
-    if (!hasReps(ex, eff)) return false;
-    if (fill.weight !== undefined || fill.reps !== undefined) updateSet(ex.uid, set.id, fill);
+    if (!hasReps(ex, eff)) {
+      haptic('warning');
+      AccessibilityInfo.announceForAccessibility('Enter your reps to log this set');
+      setTyping({ field: 'reps', over: true });
+      return;
+    }
+    if (Object.keys(fill).length > 0) updateSet(ex.uid, set.id, fill);
     completeSet(ex.uid, set.id);
 
-    const w = topWeight(eff.weight, ex.unilateral ? (eff.rWeight || eff.weight) : undefined);
+    const logged: WorkoutExercise = { ...ex, sets: ex.sets.map(x => (x.id === set.id ? { ...eff, done: true, doneAt: Date.now() } : x)) };
+    const record = recordsOf(logged, past).get(set.id);
+
     if (lsid && uid) {
+      const w = topWeight(eff.weight, ex.unilateral ? (eff.rWeight || eff.weight) : undefined);
       const reps = eff.reps || eff.rReps || '0';
       postLinkUpEvent(lsid, uid, 'set', { exercise: ex.name, weight: w, reps }).catch(() => {});
-      const history = prHistory.get(ex.name.toLowerCase()) ?? 0;
-      const before = Math.max(history, sessionBest(ex));
-      if (history > 0 && w > before && (parseInt(reps, 10) || 0) > 0) {
-        showPR(ex.name, String(Math.round((w - before) * 10) / 10));
+      const before = prHistory.get(ex.name.toLowerCase()) ?? 0;
+      if (before > 0 && w > Math.max(before, sessionBest(ex))) {
         postLinkUpEvent(lsid, uid, 'pr', { exercise: ex.name, weight: w, reps }).catch(() => {});
-        return true;
       }
-    } else {
-      const best = refBest(ex);
-      if (best > 0 && w > best) { showPR(ex.name, fmtDiff(w, best)); return true; }
     }
-    haptic('medium');
-    return true;
-  }, [updateSet, completeSet, lsid, uid, prHistory, showPR]);
+
+    setPicked(null);
+    setTyping(null);
+    if (record) {
+      haptic('success');
+      AccessibilityInfo.announceForAccessibility(`New record on ${ex.name}, up ${recordSize(record)}`);
+      setView('rest');
+    } else {
+      haptic('medium');
+      setView('log');
+      if (setsDone + 1 === setsTotal) skipRest(); // nothing left to rest for
+    }
+  };
+
+  /** The set you did last, for the rest page. */
+  const latest = exercises.flatMap(e => e.sets.filter(x => x.done).map(x => ({ ex: e, set: x })))
+    .reduce<{ ex: WorkoutExercise; set: WorkSet } | null>((a, b) => (!a || (b.set.doneAt ?? 0) > (a.set.doneAt ?? 0) ? b : a), null);
+  // When the time is up the set comes back by itself
+  const resting = view === 'rest' && rest && latest ? latest : null;
 
   // ── Sheets ─────────────────────────────────────────────────────────────────
-  const [setSheet, setSetSheet] = useState<SetSheetTarget | null>(null);
+  const [setTarget, setSetTarget] = useState<SetTarget | null>(null);
   const [setSheetOpen, setSetSheetOpen] = useState(false);
-  const [exSheet, setExSheet] = useState<ExSheetTarget | null>(null);
-  const [exSheetOpen, setExSheetOpen] = useState(false);
+  const [liftTarget, setLiftTarget] = useState<string | null>(null);
+  const [liftSheetOpen, setLiftSheetOpen] = useState(false);
   const [rirOpen, setRirOpen] = useState(false);
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const [pickerKey, setPickerKey] = useState(0);
+  const [naming, setNaming] = useState({ open: false, key: 0 });
 
-  // Panels read the latest workout through this ref so their callbacks stay stable
-  const visibleRef = useRef(visible);
-  useEffect(() => { visibleRef.current = visible; }, [visible]);
+  // What a sheet says stays as it was while it slides away, also when its set or lift is gone
+  const sheetSet = useKept(useMemo(() => {
+    const lift = exercises.find(e => e.uid === setTarget?.exUid);
+    const index = lift?.sets.findIndex(x => x.id === setTarget?.setId) ?? -1;
+    return lift && index >= 0 ? { lift, index, set: lift.sets[index] } : null;
+  }, [exercises, setTarget]));
+  const sheetLift = useKept(exercises.find(e => e.uid === liftTarget) ?? null);
 
-  const actions = useMemo<ExercisePanelActions>(() => ({
-    onChangeSet: updateSet,
-    onCompleteSet,
-    onAddSet: addSet,
-    onFocusRow: reveal,
-    onRirHelp: () => { Keyboard.dismiss(); setRirOpen(true); },
-    onOpenSet: (exUid, setId) => {
-      const ex = visibleRef.current.find(e => e.uid === exUid);
-      const i = ex?.sets.findIndex(st => st.id === setId) ?? -1;
-      if (!ex || i < 0) return;
-      Keyboard.dismiss();
-      setSetSheet({ exUid, setId, number: i + 1, exName: ex.name, type: ex.sets[i].type, onlySet: ex.sets.length === 1 });
-      setSetSheetOpen(true);
-    },
-    onOpenExercise: exUid => {
-      const ex = visibleRef.current.find(e => e.uid === exUid);
-      if (!ex) return;
-      Keyboard.dismiss();
-      setExSheet({ uid: ex.uid, name: ex.name, setCount: ex.sets.length, unilateral: !!ex.unilateral });
-      setExSheetOpen(true);
-    },
-  }), [updateSet, onCompleteSet, addSet, reveal]);
+  const openSet = (exUid: string, setId: string) => { setSetTarget({ exUid, setId }); setSetSheetOpen(true); };
+  const openLift = (exUid: string) => { haptic('select'); setLiftTarget(exUid); setLiftSheetOpen(true); };
 
   const deleteFromSheet = () => {
-    const t = setSheet;
-    if (!t) return;
+    if (!sheetSet) return;
+    const { lift, index, set: target } = sheetSet;
     setSetSheetOpen(false);
-    const onUndo = deleteSet(t.exUid, t.setId);
+    setTyping(null);
+    const onUndo = deleteSet(lift.uid, target.id);
     setTimeout(() => showUndo({
-      message: t.onlySet ? `Set deleted. ${t.exName} removed from the workout.` : `Set ${t.number} deleted`,
+      message: lift.sets.length === 1 ? `Set deleted. ${lift.name} removed from the workout.` : `Set ${index + 1} deleted`,
       onUndo,
     }), SHEET_CLOSE_MS);
   };
 
   const removeFromSheet = () => {
-    const t = exSheet;
-    if (!t) return;
-    setExSheetOpen(false);
-    const onUndo = removeExercise(t.uid);
-    setTimeout(() => showUndo({
-      message: `${t.name} removed`,
-      onUndo,
-    }), SHEET_CLOSE_MS);
+    if (!sheetLift) return;
+    setLiftSheetOpen(false);
+    setTyping(null);
+    const onUndo = removeExercise(sheetLift.uid);
+    setTimeout(() => showUndo({ message: `${sheetLift.name} removed`, onUndo }), SHEET_CLOSE_MS);
   };
-
-  const exSheetLive = visible.find(e => e.uid === exSheet?.uid);
 
   // A ref, not state: two taps handled before a re-render would both pass a state check and open it twice
-  const openingInfo = useRef(false);
-  const openInfo = (id: string) => {
-    if (openingInfo.current) return;
-    openingInfo.current = true;
-    setExSheetOpen(false);
+  const leaving = useRef(false);
+  const openInfo = (id: string, wait: number) => {
+    if (leaving.current) return;
+    leaving.current = true;
+    setLiftSheetOpen(false);
     setTimeout(() => {
-      openingInfo.current = false;
+      leaving.current = false;
       router.push({ pathname: '/exercise/[id]', params: { id } });
-    }, SHEET_CLOSE_MS);
+    }, wait);
   };
-
-  // ── Exercise picker ────────────────────────────────────────────────────────
-  const openPicker = () => {
-    Keyboard.dismiss();
-    setPickerKey(k => k + 1);
-    setPickerOpen(true);
-  };
-
-  const onAddExercise = useCallback((ex: Exercise) => {
-    addExercise({ id: ex.id, name: ex.name, muscle: ex.muscle });
-    setPickerOpen(false);
-    // Bring the new exercise into view once the picker has gone
-    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), SHEET_CLOSE_MS);
-  }, [addExercise, scrollRef]);
+  const openPicker = (muscle?: string) => router.push({ pathname: '/add-lift', params: muscle ? { muscle } : {} });
 
   // ── Finish ─────────────────────────────────────────────────────────────────
-  const [phase, setPhase] = useState<'active' | 'summary'>('active');
   const [summary, setSummary] = useState<SummaryData | null>(null);
+  const [finishOpen, setFinishOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   const savingRef = useRef(false);
 
+  const leave = () => { endWorkout(); router.back(); };
+
   const handleFinish = () => {
-    Keyboard.dismiss();
+    if (exercises.length === 0) { leave(); return; }
     // Guests can try the full logger; saving needs an account. The workout stays on the phone meanwhile.
-    if (!uid && visible.length > 0) { requireAccount(uid, 'workout'); return; }
-
-    const save = async () => {
-      if (savingRef.current || !uid || !draftId) return;
-      savingRef.current = true;
-      setSaving(true);
-      const exs = visible;
-      const seconds = getElapsed();
-      const name = workoutName.trim()
-        || `Workout – ${new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
-      const totalVolume = volumeOf(exs);
-      const setsDetail = exs
-        .map(ex => {
-          const prevW = parseFloat(ex.prevWeight) || 0;
-          return {
-            exercise_id: ex.exId,
-            name: ex.name,
-            muscle: ex.muscle,
-            ...(ex.unilateral ? { unilateral: true } : {}),
-            sets: ex.sets
-              .filter(st => st.done)
-              .map(st => ({
-                type: st.type,
-                weight: st.weight,
-                reps: st.reps,
-                ...(ex.unilateral ? { r_weight: st.rWeight ?? '', r_reps: st.rReps ?? '' } : {}),
-                is_pr: prevW > 0 && setTop(ex, st) > prevW,
-              })),
-          };
-        })
-        .filter(ex => ex.sets.length > 0);
-
-      try {
-        await insertWorkoutLog({
-          // Retries and reloads of this draft share a primary key within this account.
-          id: uuid.v5(draftId, uid),
-          user_id: uid,
-          workout_name: name,
-          duration: seconds,
-          exercises: exs.length,
-          total_volume: totalVolume,
-          sets_detail: setsDetail,
-          ...(templateId ? { template_id: templateId } : {}),
-        });
-
-        // The summary owns its snapshot. Back or reload here must not revive a saved draft.
-        endWorkout(draftId);
-        if (templateId) {
-          const updates = exs
-            .filter(ex => ex.sets.some(st => st.done))
-            .map(ex => {
-              const done = ex.sets.filter(st => st.done);
-              const best = done.reduce((b, st) => (setTop(ex, st) >= setTop(ex, b) ? st : b), done[0]);
-              return { exerciseId: ex.exId, prevWeight: setTop(ex, best), prevReps: parseInt(best.reps, 10) || 0 };
-            });
-          // Next-time hints are a bonus: never fail the save over them
-          await updateTemplateProgress(templateId, updates).catch(() => {});
-        }
-
-        haptic('success');
-
-        // Link Up: report in, claim the bonus XP and show the group summary instead
-        if (lsid) {
-          await finishLinkUp(lsid, uid, liveStats(exs, prHistory)).catch(() => 0);
-          setActiveLinkUp(null);
-          router.replace({ pathname: '/partner/summary', params: { id: lsid } });
-          return;
-        }
-
-        setSummary({ exercises: [...exs], seconds, workoutName: name, totalVolume });
-        setPhase('summary');
-      } catch {
-        // The workout stays active (and on the phone), so nothing is lost
-        ask(
-          "Couldn't save your workout",
-          'Check your connection and try again. Your workout stays on this phone until it saves.',
-          [
-            { text: 'Keep editing', style: 'cancel' },
-            { text: 'Try again', isPreferred: true, onPress: () => { void save(); } },
-          ],
-        );
-      } finally {
-        savingRef.current = false;
-        setSaving(false);
-      }
-    };
-
-    if (visible.length === 0) {
-      ask('End this workout?', 'Nothing is logged yet, so nothing will be saved.', [
-        { text: 'Keep going', style: 'cancel', isPreferred: true },
-        { text: 'End workout', style: 'destructive', onPress: () => { endWorkout(); router.back(); } },
-      ]);
-      return;
-    }
-    const open = visible.reduce((n, ex) => n + ex.sets.filter(st => !st.done).length, 0);
-    ask(
-      'Finish workout?',
-      `${plural(visible.length, 'exercise')}, ${plural(setsDone, 'set')} done.`
-        + (open > 0 ? ` ${plural(open, 'set')} not marked done won't be saved.` : ''),
-      [
-        { text: 'Keep going', style: 'cancel' },
-        { text: 'Save and finish', isPreferred: true, onPress: () => { void save(); } },
-      ],
-    );
+    if (!uid && setsDone > 0) { requireAccount(uid, 'workout'); return; }
+    setTyping(null);
+    setSaveFailed(false);
+    setFinishOpen(true);
   };
 
-  // ── Back: an empty workout just ends; otherwise it keeps running ───────────
+  const save = async (typedName: string) => {
+    if (savingRef.current || !uid || !draftId) return;
+    savingRef.current = true;
+    setSaving(true);
+    const exs = exercises;
+    const seconds = getElapsed();
+    const given = workoutName.trim() || typedName.trim();
+    const name = given || `Workout – ${new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+    const totalVolume = volumeOf(exs);
+    const lifts = exs.filter(e => e.sets.some(st => st.done)).map(e => {
+      const before = pastOf(history, e.name);
+      const records = recordsOf(e, before);
+      return {
+        ex: e,
+        record: topRecord(e, before),
+        saved: {
+          exercise_id: e.exId,
+          name: e.name,
+          muscle: e.muscle,
+          ...(e.unilateral ? { unilateral: true } : {}),
+          sets: e.sets
+            .filter(st => st.done)
+            .map(st => ({
+              type: st.type,
+              weight: st.weight,
+              reps: st.reps,
+              ...(e.unilateral ? { r_weight: st.rWeight ?? '', r_reps: st.rReps ?? '' } : {}),
+              is_pr: records.has(st.id),
+            })),
+        },
+      };
+    });
+
+    try {
+      await insertWorkoutLog({
+        // Retries and reloads of this draft share a primary key within this account.
+        id: uuid.v5(draftId, uid),
+        user_id: uid,
+        workout_name: name,
+        duration: seconds,
+        exercises: lifts.length,
+        total_volume: totalVolume,
+        sets_detail: lifts.map(l => l.saved),
+        ...(templateId ? { template_id: templateId } : {}),
+      });
+
+      // The summary owns its snapshot. Back or reload here must not revive a saved draft.
+      if (!lsid) setSummary({ name: given, lifts, seconds, totalVolume, done: setsDone, total: setsTotal });
+      endWorkout(draftId);
+      setFinishOpen(false);
+      if (templateId) {
+        const updates = lifts.map(({ ex: e }) => {
+          const best = bestSet(e)!;
+          return { exerciseId: e.exId, prevWeight: setTop(e, best), prevReps: parseInt(best.reps, 10) || 0 };
+        });
+        // Next-time hints are a bonus: never fail the save over them
+        await updateTemplateProgress(templateId, updates).catch(() => {});
+      }
+      haptic('success');
+
+      // Link Up: report in, claim the bonus XP and show the group summary instead
+      if (lsid) {
+        await finishLinkUp(lsid, uid, liveStats(exs, prHistory)).catch(() => 0);
+        setActiveLinkUp(null);
+        router.replace({ pathname: '/partner/summary', params: { id: lsid } });
+      }
+    } catch {
+      // The workout stays active (and on the phone), so nothing is lost
+      haptic('warning');
+      setSaveFailed(true);
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  };
+
+  // ── Back: one step inside the workout; from the set itself you leave it running ─
   const handleBack = () => {
-    if (visible.length === 0) { endWorkout(); router.back(); return; }
+    if (exercises.length === 0) { leave(); return; }
     ask('Leave the workout running?', 'It keeps going and you can come back to it from Today.', [
       { text: 'Stay', style: 'cancel', isPreferred: true },
       { text: 'Leave', onPress: () => router.back() },
     ]);
   };
+  const stepBack = typing ? () => setTyping(null) : (resting || view === 'lifts') && exercises.length > 0 ? () => setView('log') : null;
+  const stepBackRef = useRef(stepBack);
+  useEffect(() => { stepBackRef.current = stepBack; });
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!stepBackRef.current) return false;
+      stepBackRef.current();
+      return true;
+    });
+    return () => sub.remove();
+  }, []);
 
   const finishSummary = useCallback(() => router.back(), []);
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
 
-  // ── Summary ────────────────────────────────────────────────────────────────
-  if (phase === 'summary' && summary) {
-    return (
-      <>
-        <Stack.Screen options={{ gestureEnabled: false }} />
-        <WorkoutSummary data={summary} onDone={finishSummary} />
-      </>
+  // ── What is on screen ──────────────────────────────────────────────────────
+  const title = workoutName.trim() || 'New workout';
+  const onBack = stepBack ?? handleBack;
+  const inLinkUp = !!lsid && !!uid;
+  const finishAction = { action: 'Finish', onAction: handleFinish, actionLabel: 'Finish and save workout' };
+
+  let body;
+  if (summary) {
+    body = <WorkoutSummary data={summary} onDone={finishSummary} />;
+  } else if (loadingTemplate || !isActive) {
+    // The log has saved, but the partner summary is still pending
+    body = <Screen>{(loadingTemplate || saving) && <LoadingState label={saving ? 'Finishing workout' : 'Loading your workout'} />}</Screen>;
+  } else if (resting) {
+    body = (
+      <RestPage
+        ex={resting.ex}
+        set={resting.set}
+        record={recordsOf(resting.ex, pastOf(history, resting.ex.name)).get(resting.set.id)}
+        past={pastOf(history, resting.ex.name)}
+        next={ex && set ? upNext(ex, ex.uid === resting.ex.uid) : null}
+        title={title}
+        onBack={() => setView('log')}
+        onFinish={handleFinish}
+      />
+    );
+  } else if (!ex) {
+    body = (
+      <Screen>
+        <WorkoutHead title={title} onBack={onBack} action="End" onAction={handleFinish} actionLabel="End workout" />
+        {inLinkUp && <LinkUpBar live={live} myId={uid} onHype={() => { postLinkUpEvent(lsid, uid, 'hype').catch(() => {}); }} />}
+        <View style={s.fill}>
+          <FirstLift
+            workouts={progressData?.workouts ?? []}
+            history={history}
+            now={startedAt ?? 0}
+            onGroup={openPicker}
+            onAdd={lift => { addExercise(lift, setsLikeLastTime(pastOf(history, lift.name))); setView('log'); }}
+            onInfo={id => openInfo(id, 0)}
+          />
+        </View>
+        <View style={[s.dock, { paddingBottom: Math.max(insets.bottom + 8, 16) }]}>
+          <Button label="Add a lift" icon="add" haptic="select" onPress={() => openPicker()} />
+        </View>
+      </Screen>
+    );
+  } else {
+    const index = focus!.index;
+    const allDone = setsDone === setsTotal;
+    const listing = view === 'lifts';
+    const main = set
+      ? { label: `Log set ${index + 1}`, onPress: logSet }
+      : following
+        ? { label: 'Next lift', onPress: () => goTo(following.uid) }
+        : { label: 'Finish workout', onPress: handleFinish };
+    const card = set && (
+      <NowCard
+        ex={ex}
+        index={index}
+        last={lastTime(ex, index, past)}
+        suggested={suggested}
+        side={side}
+        onSide={next => { haptic('select'); setSide(next); setTyping(t => t && { ...t, over: true }); }}
+        typing={typing?.field ?? null}
+        cleared={!!typing && !typing.over && valueOf(set, typing.field, side, suggested).typed === ''}
+        onChange={changes => updateSet(ex.uid, set.id, changes)}
+        onType={type}
+        onTitle={() => openSet(ex.uid, set.id)}
+        onRirHelp={() => setRirOpen(true)}
+      />
+    );
+    body = (
+      <Screen>
+        <WorkoutHead title={title} onBack={onBack} backLabel={stepBack ? 'Back to your set' : undefined} onRest={() => { setTyping(null); setView('rest'); }} {...finishAction} />
+        <WorkoutProgress done={setsDone} total={setsTotal} lifts={exercises.length} onPress={listing ? undefined : () => { setTyping(null); setView('lifts'); }} />
+        {inLinkUp && !typing && (
+          <LinkUpBar live={live} myId={uid} onHype={() => { postLinkUpEvent(lsid, uid, 'hype').catch(() => {}); }} />
+        )}
+
+        {listing ? (
+          <>
+            <View style={s.fill}>
+              <LiftList
+                exercises={exercises}
+                current={ex.uid}
+                history={history}
+                onPick={goTo}
+                onOptions={openLift}
+                onAdd={() => openPicker()}
+                onRename={() => setNaming(n => ({ open: true, key: n.key + 1 }))}
+              />
+            </View>
+            <View style={[s.dock, { paddingBottom: Math.max(insets.bottom + 8, 16) }]}>
+              <Button
+                label={set ? `Back to set ${Math.min(setsDone + 1, setsTotal)}` : allDone ? 'Finish workout' : 'Back to your lift'}
+                haptic="select"
+                onPress={set || !allDone ? () => setView('log') : handleFinish}
+              />
+            </View>
+          </>
+        ) : typing && set ? (
+          <>
+            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={s.fill} contentContainerStyle={s.typing}>
+              {card}
+              {/* The empty part of the screen closes the keypad */}
+              <Pressable onPress={() => setTyping(null)} accessibilityLabel="Close the number pad" accessibilityRole="button" style={{ flexGrow: 1, minHeight: 24 }} />
+            </ScrollView>
+            <Keypad onKey={onKey} point={typing.field === 'weight'}>
+              <Button label={main.label} haptic={null} onPress={main.onPress} />
+            </Keypad>
+          </>
+        ) : (
+          <>
+            <ScrollView
+              ref={scroller}
+              showsVerticalScrollIndicator={false}
+              style={s.fill}
+              contentContainerStyle={s.stack}
+              onContentSizeChange={() => scroller.current?.scrollToEnd({ animated: false })}
+            >
+              <LiftStage
+                key={ex.uid}
+                ex={ex}
+                best={bestBefore(ex, past)}
+                records={recordsOf(ex, past)}
+                onOptions={() => openLift(ex.uid)}
+                onSet={x => openSet(ex.uid, x.id)}
+              />
+              <View style={{ zIndex: 2, marginTop: ex.sets.some(x => x.done) ? -2 : -12 }}>
+                {card ?? (
+                  <AllDone
+                    title={allDone ? 'That is all of it' : `${ex.sets.length === 1 ? 'Set' : 'Sets'} done`}
+                    line={allDone ? `${plural(setsDone, 'set')} in ${plural(exercises.length, 'lift')}. Finish, or keep going.` : 'Go on to the next lift, or do one more.'}
+                    onSet={() => { setPicked(ex.uid); addSet(ex.uid); }}
+                    onAdd={() => openPicker()}
+                  />
+                )}
+              </View>
+              {(set || following) && (
+                <PressableScale
+                  onPress={() => (following ? setView('lifts') : openPicker())}
+                  haptic="select"
+                  accessibilityLabel={following ? `Next: ${following.name}` : 'This is your last lift. Add another'}
+                  accessibilityHint={following ? 'Opens the list of lifts' : undefined}
+                  style={s.next}
+                >
+                  {following
+                    ? <NextLine next={upNext(following)} />
+                    : <Txt variant="sub" tone="soft">Last lift. <Txt variant="subStrong">Add another</Txt></Txt>}
+                </PressableScale>
+              )}
+            </ScrollView>
+            <View style={[s.dock, { paddingBottom: Math.max(insets.bottom + 8, 16) }]}>
+              <Button label={main.label} haptic={null} onPress={main.onPress} />
+            </View>
+          </>
+        )}
+      </Screen>
     );
   }
 
-  // The log has saved, but template hints or the partner summary are still pending.
-  if (saving && !isActive) {
-    return <Screen><LoadingState label="Finishing workout" /></Screen>;
-  }
-
-  // ── Logger ─────────────────────────────────────────────────────────────────
-  const inLinkUp = !!lsid && !!uid;
   return (
-    <Screen>
-      <KeyboardDoneBar />
-      <WorkoutHeader
-        name={workoutName}
-        onChangeName={setWorkoutName}
-        onBack={handleBack}
-        exercises={visible.length}
-        setsDone={setsDone}
-        setsTotal={setsTotal}
-        volume={volume}
-        live={inLinkUp}
-      />
-      {lsid && uid ? (
-        <LinkUpBar live={live} myId={uid} onHype={() => { postLinkUpEvent(lsid, uid, 'hype').catch(() => {}); }} />
-      ) : null}
+    <View style={s.fill}>
+      <Stack.Screen options={{ gestureEnabled: !summary }} />
+      {body}
 
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.fill}>
-        {loadingTemplate ? (
-          <LoadingState label="Loading your workout" />
-        ) : (
-          <ScrollView
-            ref={scrollRef}
-            onScroll={onScroll}
-            onLayout={onLayout}
-            scrollEventThrottle={32}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="interactive"
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={s.content}
-          >
-            <View ref={contentRef} style={s.list}>
-              {visible.length === 0 ? (
-                <EmptyState
-                  icon="barbell-outline"
-                  title="No exercises yet"
-                  body="Add your first exercise to start logging sets."
-                />
-              ) : visible.map(ex => (
-                <Animated.View key={ex.uid} layout={listLayout} entering={listEnter} exiting={listExit}>
-                  <ExercisePanel ex={ex} startedAt={startedAt ?? 0} actions={actions} />
-                </Animated.View>
-              ))}
-            </View>
-          </ScrollView>
-        )}
-      </KeyboardAvoidingView>
-
-      <ActionBar empty={visible.length === 0} saving={saving} onAdd={openPicker} onFinish={handleFinish} />
-
-      <View pointerEvents="box-none" style={[s.toasts, { top: insets.top + space.sm }]}>
-        {prToast && <PRToast key={prToast.key} name={prToast.name} diff={prToast.diff} onDone={clearPR} />}
-        {partnerToast && (
+      {!summary && partnerToast && (
+        <View pointerEvents="box-none" style={[s.toasts, { top: insets.top + space.sm }]}>
           <PartnerToast key={partnerToast.id} event={partnerToast} card={live.cards.get(partnerToast.user_id)} onDone={clearPartner} />
-        )}
-      </View>
+        </View>
+      )}
 
-      <ExercisePicker
-        key={pickerKey}
-        visible={pickerOpen}
-        onClose={() => setPickerOpen(false)}
-        onAdd={onAddExercise}
-        favorites={favorites}
-        onToggleFavorite={toggleFavorite}
+      <FinishSheet
+        visible={finishOpen}
+        onClose={() => setFinishOpen(false)}
+        done={summary?.done ?? (saving && !isActive ? 1 : setsDone)}
+        total={summary?.total ?? (saving && !isActive ? 1 : setsTotal)}
+        saving={saving}
+        failed={saveFailed && !saving}
+        askName={!workoutName.trim() && !summary}
+        onSave={name => { void save(name); }}
+        onEnd={() => { setFinishOpen(false); setTimeout(leave, SHEET_CLOSE_MS); }}
       />
-      {setSheet && (
+      {sheetSet && (
         <SetSheet
           visible={setSheetOpen}
           onClose={() => setSetSheetOpen(false)}
-          setNumber={setSheet.number}
-          exerciseName={setSheet.exName}
-          current={setSheet.type}
-          onlySet={setSheet.onlySet}
-          onSelectType={t => { changeSetType(setSheet.exUid, setSheet.setId, t); setSetSheetOpen(false); }}
+          setNumber={sheetSet.index + 1}
+          exerciseName={sheetSet.lift.name}
+          current={sheetSet.set.type}
+          done={sheetSet.set.done}
+          onlySet={sheetSet.lift.sets.length === 1}
+          onSelectType={t => { changeSetType(sheetSet.lift.uid, sheetSet.set.id, t); setSetSheetOpen(false); }}
+          onEdit={() => {
+            setSetSheetOpen(false);
+            updateSet(sheetSet.lift.uid, sheetSet.set.id, { done: false, doneAt: null });
+            setPicked(sheetSet.lift.uid);
+          }}
           onDelete={deleteFromSheet}
         />
       )}
-      {exSheet && (
+      {sheetLift && (
         <ExerciseSheet
-          visible={exSheetOpen}
-          onClose={() => setExSheetOpen(false)}
-          name={exSheet.name}
-          setCount={exSheetLive?.sets.length ?? exSheet.setCount}
-          unilateral={exSheetLive ? !!exSheetLive.unilateral : exSheet.unilateral}
-          onInfo={exSheetLive && hasDetailPage(exSheetLive.exId) ? () => openInfo(exSheetLive.exId) : undefined}
-          onToggleUnilateral={() => toggleUnilateral(exSheet.uid)}
+          visible={liftSheetOpen}
+          onClose={() => setLiftSheetOpen(false)}
+          name={sheetLift.name}
+          setCount={sheetLift.sets.length}
+          unilateral={!!sheetLift.unilateral}
+          onAddSet={() => { haptic('light'); addSet(sheetLift.uid); setLiftSheetOpen(false); }}
+          onInfo={hasDetailPage(sheetLift.exId) ? () => openInfo(sheetLift.exId, SHEET_CLOSE_MS) : undefined}
+          onToggleUnilateral={() => toggleUnilateral(sheetLift.uid)}
           onRemove={removeFromSheet}
         />
       )}
       <RirSheet visible={rirOpen} onClose={() => setRirOpen(false)} />
+      <NameSheet
+        key={naming.key}
+        visible={naming.open}
+        initial={workoutName}
+        onClose={() => setNaming(n => ({ ...n, open: false }))}
+        onSave={name => { setWorkoutName(name); setNaming(n => ({ ...n, open: false })); }}
+      />
       {prompt}
-    </Screen>
+    </View>
   );
 }
 
-const useStyles = makeStyles(() => ({
+/** The last value that was there, for a sheet that is still sliding away. `value` has to be the same object until it changes. */
+function useKept<T>(value: T | null): T | null {
+  const [kept, setKept] = useState(value);
+  if (value !== null && value !== kept) setKept(value);
+  return value ?? kept;
+}
+
+const useStyles = makeStyles(c => ({
   fill: { flex: 1 },
-  content: { paddingHorizontal: layout.screenPad, paddingBottom: space.xl, flexGrow: 1 },
-  list: { gap: space.md },
+  stack: { flexGrow: 1, paddingHorizontal: layout.dockPad },
+  typing: { flexGrow: 1, paddingHorizontal: layout.dockPad },
+  next: {
+    marginTop: -12, marginHorizontal: 10, paddingTop: 22, paddingHorizontal: 16, paddingBottom: 12, minHeight: 56,
+    borderBottomLeftRadius: 22, borderBottomRightRadius: 22, backgroundColor: c.panel, borderWidth: 1, borderTopWidth: 0, borderColor: '#222227',
+  },
+  allDone: {
+    borderRadius: 26, backgroundColor: '#16161A', padding: 16,
+    boxShadow: '0px -14px 26px -6px rgba(0,0,0,0.85), inset 0px 1.5px 0px rgba(255,255,255,0.22), inset 0px 0px 0px 1px rgba(255,255,255,0.08)',
+  },
+  dock: { paddingTop: 14, paddingHorizontal: layout.dockPad, backgroundColor: c.bg },
   toasts: { position: 'absolute', left: layout.screenPad, right: layout.screenPad, gap: space.sm },
 }));

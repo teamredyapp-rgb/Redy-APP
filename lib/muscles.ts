@@ -10,7 +10,14 @@ import type { BodyColour, BodyPart, BodyView } from '@/constants/bodyPictures';
 export type BodyColours = Partial<Record<BodyPart, BodyColour>>;
 export interface BodyLook { view: BodyView; colours: BodyColours }
 
-export interface LiftMuscles { main: BodyPart[]; help: BodyPart[]; view: BodyView }
+export interface LiftMuscles {
+  main: BodyPart[];
+  /** From the one that helps most to the one that helps least. */
+  help: BodyPart[];
+  /** Works a little. Only shown where a lift has the screen to itself. */
+  little?: BodyPart[];
+  view: BodyView;
+}
 interface Rule extends LiftMuscles { name: RegExp }
 
 const CHEST: BodyPart[] = ['chestUp', 'chestLow'];
@@ -19,9 +26,9 @@ const ANY = /./;
 /** First match wins. The last rule of each group takes everything else. */
 const RULES: Record<string, Rule[]> = {
   Chest: [
-    { name: /incline/i, main: ['chestUp'], help: ['chestLow', 'frontDelt', 'triceps'], view: 'front' },
+    { name: /incline/i, main: ['chestUp'], help: ['frontDelt', 'chestLow', 'triceps'], little: ['sideDelt'], view: 'front' },
     { name: /fly|pec deck|crossover/i, main: CHEST, help: ['frontDelt'], view: 'front' },
-    { name: ANY, main: CHEST, help: ['frontDelt', 'triceps'], view: 'front' },
+    { name: ANY, main: CHEST, help: ['frontDelt', 'triceps'], little: ['sideDelt'], view: 'front' },
   ],
   Back: [
     { name: /shrug/i, main: ['traps'], help: ['rearDelt'], view: 'back' },
@@ -80,6 +87,49 @@ export function liftLook(lift: NamedLift): BodyLook {
   paint(main, 'main', colours);
   paint(help, 'help', colours);
   return { view, colours };
+}
+
+// ─── One lift, muscle by muscle ────────────────────────────────────────────────
+
+/** How hard a muscle works, or how many sets it got, from most to least. */
+export const HEAT: Record<'main' | 'lots' | 'some' | 'few', string> = { main: '#C6FF3D', lots: '#FF6B57', some: '#B455F0', few: '#5F3FD0' };
+
+const PART_WORD: Record<BodyPart, string> = {
+  chestUp: 'Upper chest', chestLow: 'Lower chest', frontDelt: 'Front delts', sideDelt: 'Side delts', rearDelt: 'Rear delts',
+  biceps: 'Biceps', triceps: 'Triceps', forearm: 'Forearms', traps: 'Traps', lats: 'Back', abs: 'Abs', obliques: 'Obliques',
+  glutes: 'Glutes', quads: 'Quads', hams: 'Hamstrings', calves: 'Calves',
+};
+
+/** Muscles that work as one share a colour and a place in the key. */
+const TOGETHER: readonly (readonly BodyPart[])[] = [CHEST, ['hams', 'calves']];
+
+/** A lift on its own: every muscle in the colour of how hard it works, and the key to go with it. */
+export function gradedLook(lift: NamedLift): BodyLook & { key: { color: string; label: string }[] } {
+  const { main, help, little = [], view } = liftMuscles(lift);
+  const colours: BodyColours = {};
+  const key: { color: string; label: string }[] = [];
+  const add = (parts: readonly BodyPart[], step: keyof typeof HEAT) => {
+    if (parts.length === 0) return;
+    paint(parts, step, colours);
+    const label = parts.length === 2 && parts[0] === 'chestUp'
+      ? 'Chest, upper and lower'
+      : parts.map((p, i) => (i ? PART_WORD[p].toLowerCase() : PART_WORD[p])).join(', ');
+    key.push({ color: HEAT[step], label });
+  };
+  const inGroups = (parts: readonly BodyPart[]) => {
+    const groups: BodyPart[][] = [];
+    for (const p of parts) {
+      const mates = TOGETHER.find(t => t.includes(p));
+      const group = mates && groups.find(g => mates.includes(g[0]));
+      if (group) group.push(p); else groups.push([p]);
+    }
+    return groups;
+  };
+  add(main, 'main');
+  const helpers = inGroups(help);
+  helpers.forEach((parts, i) => add(parts, i === 0 ? 'lots' : i === 1 && helpers.length > 2 ? 'some' : i === 1 && little.length > 0 ? 'some' : 'few'));
+  add(little, 'few');
+  return { view: HEAT_VIEW[view] ?? view, colours, key };
 }
 
 /** A muscle group on its own, as on the "New lift" form. */
@@ -198,7 +248,7 @@ export const HEAT_KEY = [
 
 /** Only these sides of the body are drawn in all the "how many sets" colours. */
 const HEAT_VIEW: Partial<Record<BodyView, BodyView>> = {
-  chest: 'front', backBiceps: 'back', shoulder: 'upper', press: 'upper', lateral: 'upper', triceps: 'back', biceps: 'upper', squat: 'legs', calves: 'legsBack',
+  chest: 'front', backBiceps: 'back', shoulder: 'upper', press: 'upper', lateral: 'upper', triceps: 'back', biceps: 'upper', squat: 'pairFront', calves: 'legsBack',
 };
 
 /** A finished workout, coloured by the sets each muscle got. */

@@ -8,7 +8,6 @@ export function phone(page: Page) {
   const app = page.frameLocator('iframe[title="Redy"]');
   const button = (name: string | RegExp) => app.getByRole('button', { name, exact: true });
   const input = (name: string) => app.getByRole('textbox', { name, exact: true });
-  const check = (name: string) => app.getByRole('checkbox', { name, exact: true });
   const train = async () => {
     await app.getByRole('tab', { name: 'Train' }).click();
     await expect(app.getByText('Done lately', { exact: true })).toBeVisible();
@@ -25,21 +24,41 @@ export function phone(page: Page) {
   };
   const resume = button(/^Resume workout\./);
   const start = button('Start empty workout').last(); // pinned Train bar
+  /** Types a number for the set on screen, on the app's own keypad. */
+  const type = async (field: 'weight' | 'reps', value: string) => {
+    await button(field === 'weight' ? /^Set \d+, weight \S+ pounds$/ : /^Set \d+, \d+ reps?$/).click();
+    for (const key of value) await button(key).click();
+  };
+  const addLift = async (name: string) => {
+    await button('Add a lift').click();
+    await input('Search lifts').fill(name);
+    await button(`Add ${name}`).click();
+    await button('Done, 1 added').click();
+  };
+  /** Bench Press with three sets to do, the first one done. */
   const addBench = async () => {
-    await button('Add exercise').click();
-    await input('Search exercises').fill('Bench');
-    await button('Add Bench Press').click();
-    await input('Set 1 weight in pounds').fill('95');
-    await input('Set 1 reps').fill('8');
-    await check('Log set 1').click();
-    await expect(app.getByText('760 lbs', { exact: true })).toBeVisible();
+    await addLift('Bench Press');
+    await type('weight', '95');
+    await type('reps', '8');
+    await button('Log set 1').click();
+    await expect(app.getByText('760 lb moved so far', { exact: true })).toBeVisible();
   };
   const log = async () => {
     await start.click();
-    await input('Workout name').fill('Rail Press');
     await addBench();
+    await button(/ done\. All 1 lift$/).click();
+    await button('Rename this workout').click();
+    await input('Workout name').fill('Rail Press');
+    await button('Save name').click();
+    await expect(input('Workout name')).toBeHidden();
+    await button('Back to set 2').click();
   };
-  return { page, app, button, input, check, train, ready, reload, resume, start, addBench, log };
+  /** Saves the workout from the logger. */
+  const finish = async () => {
+    await button('Finish and save workout').click();
+    await button('Save and finish').click();
+  };
+  return { page, app, button, input, type, train, ready, reload, resume, start, addLift, addBench, log, finish };
 }
 
 export async function openPhone(page: Page, { profile = true, name = 'Runner' } = {}) {

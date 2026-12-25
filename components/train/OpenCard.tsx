@@ -4,22 +4,21 @@
  */
 
 import { useRef, useState } from 'react';
-import { TextInput, View } from 'react-native';
+import { Modal, TextInput, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
+import { LiftPicker, type PickedLift } from '@/components/lifts/LiftPicker';
 import { Button, Icon, IconButton, PressableScale, Txt } from '@/components/ui';
 import { BigName, ColourKey, Num, Row, SetFigure } from '@/components/ui/figures';
 import { FullSheet, type PageArt } from '@/components/ui/FullSheet';
-import { ExercisePicker } from '@/components/workout/ExercisePicker';
 import { listEnter, listExit, listLayout } from '@/components/workout/layout';
 import { nameSize, planLine } from '@/components/WorkoutCard';
 import { workoutLook } from '@/lib/muscles';
 import type { Plan, PlanLift } from '@/lib/plans';
-import { useFavorites } from '@/lib/useFavorites';
 import { bigType, haptic, layout, makeStyles, radius, space, useTheme } from '@/theme';
 import { hasDetailPage, plural } from './format';
 
-const ART: Omit<PageArt, 'look'> = { width: 440, top: -16, fade: [0.22, 0.38, 0.45], dark: 0.8 };
+const ART: Omit<PageArt, 'look'> = { width: 440, top: -16, fade: [[0.22, 0], [0.38, 0.8], [0.45, 1]] };
 /** The violet of a muscle that helps, as it looks on the body. */
 const HELP = '#8F70FF';
 
@@ -46,10 +45,11 @@ export function OpenCard({ plan, visible, editing, onEditing, onClose, onStart, 
 }) {
   const { c } = useTheme();
   const s = useStyles();
-  const { favorites, toggle } = useFavorites();
   const [name, setName] = useState(plan.name);
   const [lifts, setLifts] = useState(plan.lifts);
   const [picking, setPicking] = useState(false);
+  /** Counts the times the list of lifts was opened, so it knows what was added this time. */
+  const [visit, setVisit] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [textWidth, setTextWidth] = useState(0);
@@ -64,6 +64,14 @@ export function OpenCard({ plan, visible, editing, onEditing, onClose, onStart, 
 
   /** Lifts added so far, so the same lift can be in a workout twice. */
   const added = useRef(0);
+
+  const addedNow = lifts.filter(l => l.key.startsWith(`new-${visit}-`));
+  const onPick = (lift: PickedLift) => {
+    const again = addedNow.find(l => l.exId === lift.id);
+    if (again) { setLifts(list => list.filter(l => l.key !== again.key)); return; }
+    const key = `new-${visit}-${++added.current}`;
+    setLifts(list => [...list, { key, exId: lift.id, name: lift.name, muscle: lift.muscle }]);
+  };
 
   const look = editing ? workoutLook(name, lifts) : plan.look;
   const isKit = plan.source.kind === 'kit';
@@ -191,22 +199,19 @@ export function OpenCard({ plan, visible, editing, onEditing, onClose, onStart, 
               />
             </Animated.View>
           ))}
-          <Button label="Add a lift" icon="add" variant="secondary" onPress={() => setPicking(true)} style={{ marginTop: 12, marginHorizontal: layout.dockPad - layout.screenPad }} />
+          <Button label="Add a lift" icon="add" variant="secondary" onPress={() => { setVisit(v => v + 1); setPicking(true); }} style={{ marginTop: 12, marginHorizontal: layout.dockPad - layout.screenPad }} />
         </>
       )}
 
-      <ExercisePicker
-        visible={picking}
-        onClose={() => setPicking(false)}
-        favorites={favorites}
-        onToggleFavorite={toggle}
-        onAdd={(ex) => {
-          setPicking(false);
-          haptic('light');
-          const key = `${ex.id}-new-${++added.current}`;
-          setLifts(list => [...list, { key, exId: ex.id, name: ex.name, muscle: ex.muscle }]);
-        }}
-      />
+      <Modal visible={picking} animationType="slide" onRequestClose={() => setPicking(false)} statusBarTranslucent>
+        <LiftPicker
+          inModal
+          addedIds={addedNow.map(l => l.exId)}
+          onToggle={onPick}
+          onBack={() => setPicking(false)}
+          onDone={() => setPicking(false)}
+        />
+      </Modal>
     </FullSheet>
   );
 }

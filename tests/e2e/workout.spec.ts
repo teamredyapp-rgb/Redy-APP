@@ -1,18 +1,24 @@
 import { expect, test } from '@playwright/test';
 import { openPhone, phone } from './phone';
 
+const doneTitle = (app: Awaited<ReturnType<typeof openPhone>>['app'], name = 'Rail Press') => app.getByLabel(`${name} done`, { exact: true });
+
+// The app may still be loading something when the last check passes
+test.afterEach(({ context }) => context.unrouteAll({ behavior: 'ignoreErrors' }));
+
 test('edit a set, leave, resume, finish once and undo or commit history deletion', async ({ page }) => {
-  const { app, button, input, check, log, resume, reload } = await openPhone(page);
+  const { app, button, type, log, resume, reload } = await openPhone(page);
   await log();
-  await check('Set 1 done').click();
-  await input('Set 1 reps').fill('9');
-  await check('Log set 1').click();
-  await button('Add a set to Bench Press').click();
-  await expect(input('Set 2 reps')).toHaveValue('9');
+  await button('Set 1 done, 95 pounds for 8 reps').click();
+  await button('Change weight or reps').click();
+  await type('reps', '9');
+  await button('Log set 1').click();
+  await expect(button('Set 2, 9 reps')).toBeVisible(); // starts with what you just did
   await button('Set 2, Working set').click();
   await button('Delete set').click();
+  await expect(button('1 set of 2 done. All 1 lift')).toBeVisible();
   await button('Undo').click();
-  await expect(input('Set 2 reps')).toHaveValue('9');
+  await expect(button('1 set of 3 done. All 1 lift')).toBeVisible();
 
   await button('Leave workout').click();
   const title = app.getByText('Leave the workout running?');
@@ -22,16 +28,16 @@ test('edit a set, leave, resume, finish once and undo or commit history deletion
   await button('Leave workout').click();
   await button('Leave').click();
   await resume.click();
-  await expect(input('Set 1 reps')).toHaveValue('9');
-  await expect(app.getByText('855 lbs', { exact: true })).toBeVisible();
+  await expect(button('Set 1 done, 95 pounds for 9 reps')).toBeVisible();
+  await expect(app.getByText('855 lb moved so far', { exact: true })).toBeVisible();
 
   await button('Finish and save workout').click();
-  await expect(app.getByText(/1 set not marked done/)).toBeVisible();
+  await expect(app.getByText('You have done 1 of 3 sets. The other 2 will not be saved.')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(button('Save and finish')).toBeHidden();
   await button('Finish and save workout').click();
   await button('Save and finish').click();
-  await expect(app.getByText('Workout complete', { exact: true })).toBeVisible();
+  await expect(doneTitle(app)).toBeVisible();
   await button('Done').click();
   const session = button('Rail Press');
   await expect(session).toHaveCount(1);
@@ -57,24 +63,24 @@ test('edit a set, leave, resume, finish once and undo or commit history deletion
 });
 
 test('immediate reload preserves the latest edit', async ({ page }) => {
-  const { input, check, log, resume, reload } = await openPhone(page);
+  const { button, type, log, resume, reload } = await openPhone(page);
   await log();
   await page.evaluate(() => history.back());
   await resume.click();
-  await check('Set 1 done').click();
-  await input('Set 1 reps').fill('11');
+  await type('reps', '11');
   await reload();
   await resume.click();
-  await expect(input('Set 1 reps')).toHaveValue('11');
-  await expect(check('Log set 1')).toBeVisible();
+  await expect(button('Set 2, 11 reps')).toBeVisible();
+  await expect(button('Log set 2')).toBeVisible();
 });
 
 test('ending the empty draft survives immediate reload', async ({ page }) => {
-  const { button, log, resume, reload, start } = await openPhone(page);
+  const { app, button, log, resume, reload, start } = await openPhone(page);
   await log();
-  await button('Set 1, Working set').click();
-  await button('Delete set and remove exercise').click();
+  await button(/^Bench Press\. /).click();
+  await button('Remove lift').click();
   await expect(button('Undo')).toBeVisible();
+  await expect(app.getByLabel('Pick your first lift')).toBeVisible();
   await expect(button('Undo')).toBeHidden({ timeout: 9_000 });
   await button('Leave workout').click();
   await expect(start).toBeVisible();
@@ -83,25 +89,25 @@ test('ending the empty draft survives immediate reload', async ({ page }) => {
 });
 
 test('Back and Forward during Undo keep a deleted set out of totals', async ({ page }) => {
-  const { app, button, log, input, check, resume } = await openPhone(page);
+  const { app, button, log, type, resume } = await openPhone(page);
   await log();
-  await button('Add a set to Bench Press').click();
-  await input('Set 2 reps').fill('3');
-  await check('Log set 2').click();
-  await button('Set 2, Working set').click();
+  await type('reps', '2');
+  await button('Log set 2').click();
+  await expect(app.getByText('950 lb moved so far', { exact: true })).toBeVisible();
+  await button('Set 2 done, 95 pounds for 2 reps').click();
   await button('Delete set').click();
   await expect(button('Undo')).toBeVisible();
   await page.evaluate(() => history.back());
   await expect(resume).toBeVisible();
   await page.evaluate(() => history.forward());
   await expect(button('Leave workout')).toBeVisible();
-  await expect(app.getByText('760 lbs', { exact: true })).toBeVisible({ timeout: 1500 });
+  await expect(app.getByText('760 lb moved so far', { exact: true })).toBeVisible({ timeout: 1500 });
   await button('Undo').click();
-  await expect(input('Set 2 reps')).toHaveValue('3');
+  await expect(button('Set 2 done, 95 pounds for 2 reps')).toBeVisible();
 });
 
 test('a competing start offers cancel, resume and explicit discard', async ({ page }) => {
-  const { app, button, input, log, resume } = await openPhone(page);
+  const { app, button, log, resume } = await openPhone(page);
   await log();
   await page.evaluate(() => history.back());
   await expect(resume).toBeVisible();
@@ -111,24 +117,74 @@ test('a competing start offers cancel, resume and explicit discard', async ({ pa
   await button('Cancel').click();
   await replace.click();
   await button('Resume Current').click();
-  await expect(input('Workout name')).toHaveValue('Rail Press');
+  await expect(button('Leave workout')).toContainText('Rail Press');
   await page.evaluate(() => history.back());
   await replace.click();
   await button('Discard & Start New').click();
-  await expect(app.getByText('No exercises yet')).toBeVisible();
+  await expect(app.getByLabel('Pick your first lift')).toBeVisible();
 });
 
-test('empty workout can be kept or ended without saving', async ({ page }) => {
-  const { app, button, start, resume } = await openPhone(page);
+test('a workout with nothing in it just ends, and one with no set done asks first', async ({ page }) => {
+  const { app, button, start, addLift, resume } = await openPhone(page);
   await start.click();
   await button('End workout').click();
-  await expect(app.getByText('End this workout?')).toBeVisible();
+  await expect(app.getByText(/^Finish your first workout/)).toBeVisible();
+  await expect(resume).toBeHidden();
+
+  await start.click();
+  await addLift('Bench Press');
+  await button('Finish and save workout').click();
+  await expect(app.getByText('End it here?')).toBeVisible();
   await button('Keep going').click();
+  await expect(button('Log set 1')).toBeVisible();
+  await button('Finish and save workout').click();
   await button('End workout').click();
-  await app.getByRole('dialog').getByRole('button', { name: 'End workout' }).click();
   await expect(button('Leave workout')).toBeHidden();
   await expect(app.getByText(/^Finish your first workout/)).toBeVisible();
   await expect(resume).toBeHidden();
+});
+
+test('lifts can be added and taken out again before Done, and a favorite is kept', async ({ page }) => {
+  const { app, button, input, start } = await openPhone(page);
+  await start.click();
+  await button('Add a lift').click();
+  await input('Search lifts').fill('Bench Press');
+  await button('Add Bench Press').click();
+  await button('Add Decline Bench Press').click();
+  await expect(button('Done, 2 added')).toBeVisible();
+  await button('Take Bench Press out again').click();
+  const kept = page.waitForResponse(r => r.request().method() === 'POST' && r.url().includes('/rest/v1/exercise_favorites'));
+  await button('Add Decline Bench Press to favorites').click();
+  expect((await kept).ok()).toBe(true);
+  await button('Done, 1 added').click();
+  await expect(button(/^Decline Bench Press\. 3 sets\./)).toBeVisible();
+  await button('0 sets of 3 done. All 1 lift').click();
+  await button('Add a lift').click();
+  await expect(app.getByRole('heading', { name: 'Favorites' })).toBeVisible();
+});
+
+test('a set over your best is a record: it says so, opens the rest timer and is saved', async ({ page }) => {
+  const { app, button, type, log, finish, start, addLift, db, id } = await openPhone(page);
+  await log();
+  await finish();
+  await button('Done').click();
+
+  await start.click();
+  await addLift('Bench Press');
+  await expect(app.getByText('Last time 95 lb × 8 reps')).toBeVisible();
+  await type('weight', '100');
+  await button('Log set 1').click();
+  await expect(app.getByText('New record, up 5 lb')).toBeVisible();
+  await button('Rest 15 seconds more').click();
+  await button('Skip rest').click();
+  // One set last time, so one set this time
+  await expect(app.getByText('That is all of it')).toBeVisible();
+  await expect(app.getByText('Record +5 lb')).toBeVisible();
+  await finish();
+  await expect(doneTitle(app, 'Workout')).toBeVisible();
+  await expect(app.getByText('Record, up 5 lb')).toBeVisible();
+  const { data } = await db.from('workout_logs').select('sets_detail').eq('user_id', id).order('logged_at').throwOnError();
+  expect(data?.map(row => row.sets_detail[0].sets.map((set: { is_pr: boolean }) => set.is_pr))).toEqual([[false], [true]]);
 });
 
 test('a saved summary never resumes as a draft after reload', async ({ page }) => {
@@ -137,7 +193,7 @@ test('a saved summary never resumes as a draft after reload', async ({ page }) =
   await button('Finish and save workout').click();
   await expect(button('Save and finish')).toBeVisible();
   await button('Save and finish').click();
-  await expect(app.getByText('Workout complete', { exact: true })).toBeVisible();
+  await expect(doneTitle(app)).toBeVisible();
   await reload();
   await expect(button('Rail Press')).toHaveCount(1);
   await expect(resume).toBeHidden();
@@ -149,10 +205,10 @@ test('retry after a lost save response produces one session', async ({ page }) =
   net.loseNextReply = true;
   await button('Finish and save workout').click();
   await button('Save and finish').click();
-  await expect(app.getByText("Couldn't save your workout")).toBeVisible();
+  await expect(app.getByText("Couldn't save it")).toBeVisible();
   expect(net.loseNextReply).toBe(false);
   await button('Try again').click();
-  await expect(app.getByText('Workout complete', { exact: true })).toBeVisible();
+  await expect(doneTitle(app)).toBeVisible();
   await button('Done').click();
   await expect(button('Rail Press')).toHaveCount(1);
   await reload();
@@ -233,7 +289,7 @@ test('an account with no profile can still save a workout', async ({ page }) => 
   await log();
   await button('Finish and save workout').click();
   await button('Save and finish').click();
-  await expect(app.getByText('Workout complete', { exact: true })).toBeVisible();
+  await expect(doneTitle(app)).toBeVisible();
   await button('Done').click();
   await expect(button('Rail Press')).toHaveCount(1);
   await reload();
@@ -245,47 +301,45 @@ test('a finished workout can be saved to My workouts and started again', async (
   await log();
   await button('Finish and save workout').click();
   await button('Save and finish').click();
-  await expect(app.getByText('Workout complete', { exact: true })).toBeVisible();
+  await expect(doneTitle(app)).toBeVisible();
   await button('Save as my workout').click();
   await input('Workout name').fill('Push day');
-  await button('Save').click();
-  await expect(app.getByText('Saved to your workouts')).toBeVisible();
+  await button('Save workout').click();
+  await expect(button('Saved to your workouts')).toBeVisible();
   await button('Done').click();
 
   await button(/^Push day\. /).click();
   await app.getByRole('dialog').getByRole('button', { name: 'Start Push day', exact: true }).click();
-  await expect(input('Workout name')).toHaveValue('Push day');
-  await expect(input('Set 1 weight in pounds')).toBeVisible();
-  await expect(app.getByText('Last time 95 lbs × 8')).toBeVisible();
+  await expect(button('Leave workout')).toContainText('Push day');
+  await expect(button('Set 1, weight 95 pounds')).toBeVisible();
+  await expect(app.getByText('Last time 95 lb × 8 reps')).toBeVisible();
 });
 
 test('with no signal a set survives a reload, the save fails, and Try again online saves once', async ({ page }) => {
-  const { app, button, input, check, log, net, db, id, ready, reload, resume } = await openPhone(page);
+  const { app, button, type, log, net, db, id, ready, reload, resume } = await openPhone(page);
   const saved = async () => (await db.from('workout_logs').select('total_volume, sets_detail').eq('user_id', id)
     .throwOnError()).data ?? [];
   await log();
 
   net.offline = true;
-  await button('Add a set to Bench Press').click();
-  await input('Set 2 reps').fill('2');
-  await check('Log set 2').click();
-  await expect(app.getByText('950 lbs', { exact: true })).toBeVisible();
+  await type('reps', '2');
+  await button('Log set 2').click();
+  await expect(app.getByText('950 lb moved so far', { exact: true })).toBeVisible();
   await page.reload();
   await ready();
   await app.getByRole('tab', { name: 'Train' }).click();
   await resume.click();
-  await expect(input('Set 2 reps')).toHaveValue('2');
-  await expect(check('Set 2 done')).toBeVisible();
-  await expect(app.getByText('950 lbs', { exact: true })).toBeVisible();
+  await expect(button('Set 2 done, 95 pounds for 2 reps')).toBeVisible();
+  await expect(app.getByText('950 lb moved so far', { exact: true })).toBeVisible();
 
   await button('Finish and save workout').click();
   await button('Save and finish').click();
-  await expect(app.getByText("Couldn't save your workout")).toBeVisible();
+  await expect(app.getByText("Couldn't save it")).toBeVisible();
   expect(await saved()).toHaveLength(0);
 
   net.offline = false;
   await button('Try again').click();
-  await expect(app.getByText('Workout complete', { exact: true })).toBeVisible();
+  await expect(doneTitle(app)).toBeVisible();
   await button('Done').click();
   await expect(button('Rail Press')).toHaveCount(1);
   const rows = await saved();
@@ -301,8 +355,7 @@ test('a closed tab keeps the last edit for the next tab, and it saves once', asy
   const saved = async () => (await first.db.from('workout_logs').select('sets_detail').eq('user_id', first.id)
     .throwOnError()).data ?? [];
   await first.log();
-  await first.check('Set 1 done').click();
-  await first.input('Set 1 reps').fill('11');
+  await first.type('reps', '11');
   const context = page.context();
   await page.close(); // no unload handlers run, like a killed tab
 
@@ -311,18 +364,17 @@ test('a closed tab keeps the last edit for the next tab, and it saves once', asy
   await next.ready();
   await next.train();
   await next.resume.click();
-  await expect(next.input('Workout name')).toHaveValue('Rail Press');
-  await expect(next.input('Set 1 reps')).toHaveValue('11');
-  await expect(next.check('Log set 1')).toBeVisible();
+  await expect(next.button('Leave workout')).toContainText('Rail Press');
+  await expect(next.button('Set 2, 11 reps')).toBeVisible();
   expect(await saved()).toHaveLength(0); // the draft lives on the device only
 
-  await next.check('Log set 1').click();
+  await next.button('Log set 2').click();
   await next.button('Finish and save workout').click();
   await next.button('Save and finish').click();
-  await expect(next.app.getByText('Workout complete', { exact: true })).toBeVisible();
+  await expect(doneTitle(next.app)).toBeVisible();
   await next.button('Done').click();
   await expect(next.button('Rail Press')).toHaveCount(1);
   const rows = await saved();
   expect(rows).toHaveLength(1);
-  expect(rows[0].sets_detail[0].sets.map((set: { reps: string }) => set.reps)).toEqual(['11']);
+  expect(rows[0].sets_detail[0].sets.map((set: { reps: string }) => set.reps)).toEqual(['8', '11']);
 });

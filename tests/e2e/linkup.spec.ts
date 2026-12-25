@@ -66,8 +66,7 @@ async function seeSet(viewers: Person[], who: Person, count: number) {
 }
 
 async function finish(person: Person) {
-  await person.button('Finish and save workout').click();
-  await person.button('Save and finish').click();
+  await person.finish();
   await expect(person.app.getByText('Link Up complete')).toBeVisible(live);
 }
 
@@ -201,8 +200,7 @@ test('three people: one leaves mid-session and the other two carry on and finish
   await expect.poll(async () => sorted((await rows(ana, code)).members), live)
     .toEqual(memberOf([ana, ben], { sets: 1, volume: 760, finished: false }));
 
-  await ana.button('Add a set to Bench Press').click();
-  await ana.check('Log set 2').click();
+  await ana.button('Log set 2').click(); // the same numbers again
   await expect(ben.app.getByLabel('Ana: 2 sets')).toBeVisible(live);
   await finish(ana);
   await seeFinish([ben], ana, 2);

@@ -3,6 +3,8 @@ import { useAuth } from './authContext';
 import { addFavorite, fetchFavoriteIds, removeFavorite } from './database';
 
 const NO_FAVORITES: Set<string> = new Set();
+/** What was loaded last, by user, so a list that opens again starts out right. */
+const known = new Map<string, Set<string>>();
 
 /**
  * Shared hook for exercise favorites of the signed-in user.
@@ -11,8 +13,8 @@ const NO_FAVORITES: Set<string> = new Set();
  */
 export function useFavorites() {
   const { userId } = useAuth();
-  const [favorites, setFavorites] = useState<Set<string>>(new Set());
-  const [loading,   setLoading]   = useState(true);
+  const [favorites, setFavorites] = useState<Set<string>>(() => known.get(userId ?? '') ?? NO_FAVORITES);
+  const [loading,   setLoading]   = useState(() => !known.has(userId ?? ''));
 
   useEffect(() => {
     if (!userId) return;
@@ -23,6 +25,8 @@ export function useFavorites() {
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [userId]);
+
+  useEffect(() => { if (userId && !loading) known.set(userId, favorites); }, [userId, loading, favorites]);
 
   const toggle = useCallback((exerciseId: string) => {
     if (!userId) return;
